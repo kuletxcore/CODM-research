@@ -9,7 +9,7 @@ Preconditions (see [PREPWORK.md](PREPWORK.md)): the APK is in `workspace/apk/` w
 - `sha256sum` every file; fill in artifact register A-1 (and A-2… for splits).
 - REA `inspect_android_package` and `inspect_apk_signature`: package name, version code, min/target SDK, splits.
 - List `lib/arm64-v8a/` and `assets/` (or run `scripts/inventory_bundle.py`). **Already known (E-0008):** `global-metadata.dat` is in `base.apk`, and there is **no `libil2cpp.so`**: the compiled game code is most likely inside the 275 MB `libunity.so` in `split_config.arm64_v8a.apk`. Everywhere below that says `libil2cpp.so`, use `libunity.so`.
-- Note any protection or packing (encrypted metadata, a packer's stub library) **only as "present: yes/no"**, and don't analyse it. If the metadata is encrypted, the IL2CPP route is closed, so move to step 5 (shaders) and step 7 (observation).
+- Note any protection or packing (encrypted metadata, a packer's stub library) **only as "present: yes/no"**, and don't analyse it. If the metadata is encrypted, the IL2CPP route is closed, so move to step 5 (shaders) and step 7 (observation). Breaking encryption is allowed only under AGENTS.md rule 1's last-resort clause (colour-filter files and values only).
 
 ## Step 2: Java/Kotlin layer (Q-0)
 
@@ -34,7 +34,7 @@ Preconditions (see [PREPWORK.md](PREPWORK.md)): the APK is in `workspace/apk/` w
 
 ## Step 6: Shaders and assets (Q-2, Q-4)
 
-- The asset packs are custom `.pak` archives, not Unity bundles (E-0009), so UnityPy won't open them directly. Check whether the format is readable; if it's encrypted, record "present" and work from code instead.
+- The asset packs are custom `.pak` archives, not Unity bundles (E-0009), so UnityPy won't open them directly. Check whether the format is readable; if it's encrypted, record "present" and work from code instead; breaking it is only for AGENTS.md rule 1's last-resort clause (colour-filter files and values only).
 
 - Use REA `inspect_asset_catalog`, or UnityPy in `workspace/`, to find shader assets named after step 5's property names. They may be in the APK's `assets/` or in downloaded resource packs (T-4).
 - If a band shape, swatch table or LUT shows up here, it supersedes the corresponding fit in [FILTERLAB_MODEL.md](FILTERLAB_MODEL.md) (the Highlights band and the swatch colours first).
@@ -47,4 +47,4 @@ Preconditions (see [PREPWORK.md](PREPWORK.md)): the APK is in `workspace/apk/` w
 ## Stop conditions
 
 - Usage limits approaching: commit Evidence.md and PROGRESS.md as they are, so the next agent can resume.
-- Encrypted or packed code paths: record "present" and go around them. Don't analyse protection.
+- Encrypted or packed code paths: record "present" and go around them. Don't analyse protection. The only exception is AGENTS.md rule 1's last-resort clause, for encryption that blocks the required colour-filter files and values.

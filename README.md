@@ -66,7 +66,7 @@ In scope:
 Out of scope, and not accepted here:
 
 - Cheats, ESP, aim assistance, wallhacks, or anything that gives a gameplay advantage.
-- Bypassing, studying or disabling anti-cheat, integrity checks, encryption keys or DRM. The one exception is in [AGENTS.md](AGENTS.md): encryption may be broken only as a last resort when it is blocking colour-filter research, and only for that.
+- Bypassing, studying or disabling anti-cheat, integrity checks, encryption keys or DRM. The one exception is rule 1's last-resort clause in [AGENTS.md](AGENTS.md): encryption may be broken only as a last resort when it is blocking the required colour-filter files and values, and only for those.
 - Patching, repackaging, injecting into, or running modified builds of the game, and using anything here online.
 - Account, server, network-protocol or monetisation (store, currency, gacha) research.
 - Publishing the game's binaries, assets, shaders or decompiled source anywhere public. Findings are written up as behaviour and maths, with short excerpts only where a claim needs one.
