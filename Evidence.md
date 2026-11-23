@@ -72,7 +72,7 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 | --- | --- | --- | --- |
 | H-1 | The share code is 22 integers: preset slot, enabled, 4 Range values (shadows handle, shadows falloff, highlights handle, highlights falloff), then 4 groups (Simple, Shadows, Midtones, Highlights) of `hue_tint_brightness_saturation`. | L3 in shape, count and order: 22 decimal ints joined by `_` (E-0063, E-0064). Field 1 is stored per profile slot (`{0}{1}_Profile{2}`), not a global "enabled" bit, and the groups are Master/Dark/Middle/Bright. | E-0002, E-0042, E-0044, E-0045, E-0049, E-0061 to E-0064 |
 | H-2 | Hue is stored as `swatch × 125 + slider × 1.25` over 8 swatches 45° apart. | L3 (8 swatches × 45°, hue key `(swatch+slider)×45/360`) | E-0002, E-0044 |
-| H-3 | Grading runs in linear HDR light **before** a Reinhard-style tone map (`v = l / (1 − l)` undoes it). | L3 refuted as written (Reinhard): grade runs in linear light before an ACES-family tone map + `pow(1/2.2)` (E-0050, E-0051); the `+0.14` denominator is code-confirmed (E-0056) but the four coefficients are **not** Narkowicz's reference values, which appear nowhere in the binary (E-0057), and their setter side is data-driven (E-0056). Linear-before-tonemap half stands. | E-0003, E-0022, E-0034, E-0050, E-0051, E-0056, E-0057 , E-0072 |
+| H-3 | Grading runs in linear HDR light **before** a Reinhard-style tone map (`v = l / (1 − l)` undoes it). | L3 refuted as written (Reinhard): grade runs in linear light before an ACES-family tone map + `pow(1/2.2)` (E-0050, E-0051); the `+0.14` denominator is code-confirmed (E-0056) and the four coefficients are settings data whose names and order are now read from metadata: `RuntimeData` = `aces_a, aces_b, aces_c, aces_d, aces_pack, whitePoint` (E-0073). 12 of the 14 shipped profiles store Narkowicz's `(2.51, 0.03, 2.43, 0.59)/0.14` with `whitePoint` 50.0; two named profiles differ (E-0074, E-0075). Linear-before-tonemap half stands. | E-0003, E-0022, E-0034, E-0050, E-0051, E-0056, E-0057, E-0072 to E-0075 |
 | H-4 | Tint multiplies by a per-swatch colour with weight `1 − (1 − tint/100)^1.5`; the swatch colours are not a plain hue wheel. | L3 refuted as written: colour is `HSVToRGB(hue, tint, 1)`, linear in tint (E-0046) | E-0003, E-0046 |
 | H-5 | A Shadows/Midtones/Highlights tint also darkens, by an amount that depends on the swatch's luminance. | L3 supported: zone key × Rec.601 luma of its colour; master not scaled | E-0003, E-0046 |
 | H-6 | Saturation is applied before tint; Saturation 100 ≈ 1.75× chroma. | L3 order supported (sat before colour multiply, E-0050); 1.75× top refuted (key 0–2, ×2 at panel 100, E-0046) | E-0003, E-0046, E-0050 |
@@ -1332,3 +1332,59 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 - **Location**: decoded Main stream; examples at the 6500 K slot of the E-0035 profiles in `scenes#other.pak` / `CAB-0cf421f670c1c36086b0400f75d98eee`
 - **Interpretation**: E-0057 is still right that the literals 2.51 / 2.43 / 0.59 do not occur in `libunity.so` or the metadata. The common *asset* values are those literals divided by 0.14, and `SetACESParam` multiplies 0.14 back on (E-0056), so a profile that stores this group uploads the Narkowicz pack at runtime. The field mapping (`aces_a..d`, then perhaps `whitePoint`) is inferred from that arithmetic, from the repeated 4-tuple, and from the metadata names — not from a type tree — so this stays L2. The trailing 50 / 5.16 / 4.65 may be white point (unconfirmed). Because some profiles store a different group, a Filter Lab preview should not assume one global curve: the uniforms come from the active post-effect profile, not from the share code. T-18 remains open for a type-tree confirmation.
 - **Relates to**: E-0035, E-0056, E-0057; H-3; issue #49, T-18
+
+### E-0073: The ACES settings class is `RuntimeData`, whose six fields are `aces_a, aces_b, aces_c, aces_d, aces_pack, whitePoint` in that order, and `CODPostEffectProfile`'s fields begin `BCGS, Exposure, ACES, …`
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2, Q-4
+- **Artifact**: A-1.1 `assets/bin/Data/Managed/Metadata/global-metadata.dat` (63,951,972 bytes, sanity `0xFAB11BAF`, version 23)
+- **Method**: Parsed the metadata header's table directory in Python (`u32 sanity`, `i32 version`, then 31 `(offset,size)` pairs from byte 8). Identified the tables by matching known offsets: identifier strings at 2,924,284 (9,775,616 bytes, so `nameIndex` = file offset − 2,924,284), methods at 13,234,504 (42-byte rows, as E-0043 found), field definitions at 39,638,164 (**10-byte** rows `nameIndex i32, typeIndex i32, token u16`), type definitions at 50,016,788 (**80-byte** rows, `fieldStart` at +32, `field_count` at u16 offset 66). Searched the field table for each `aces_*` name index, printed the rows around it, then looked up the type row whose `fieldStart` matched.
+- **Observation**: `aces_a` occurs **exactly once** as a field name (field index 131,557). The type row with `fieldStart` 131,557 is `RuntimeData`, `field_count` 6, and its fields in order are `aces_a`, `aces_b`, `aces_c`, `aces_d`, `aces_pack`, `whitePoint`; the first four and the last are the float type index (142,989), and `aces_pack` has a 4-component type index (144,147) that it shares with `MotionBlurCameraThreholdValue`. `CODPostEffectProfile`'s row has `fieldStart` 131,798 and 18 fields in this order: `<changed>k__BackingField, BCGS, Exposure, ACES, Bloom, GaussianBloom, SimpleBlurSetting, RadBlur, Distort, Godray, CharacterMotionBlur, WaterWave, CSAEConfig, SSAOConfig, LobbyDofConfig, VulkanVRSConfig, mDefault, lerpProfile`. `BCGSColorGradingSetting` (`fieldStart` 131,714) is `masterKey, masterTemperature, darkKey, middleKey, brightKey`, and the key class's fields are `tintColor, brightnessOffset, saturation, minEffectiveLumaRange, maxEffectiveLumaRange, runtimeColor`. A second string cluster holds `_aces_a`..`_aces_d` and `_whitePoint`; those occur only as **parameter** names (twice each) and never as field names, so they are a different set of identifiers from the fields above.
+- **Location**: metadata field rows 131,555–131,562 (`enabled`, `m_IsPrivateCopy`, then the six `RuntimeData` fields); type rows `RuntimeData` at typeDefinitions offset 1,563,200, `BCGSColorGradingSetting` at 1,564,560, `CODPostEffectProfile` at 1,565,520
+- **Excerpt**:
+  ```
+  131556  m_IsPrivateCopy      bool
+  131557  aces_a               float
+  131558  aces_b               float
+  131559  aces_c               float
+  131560  aces_d               float
+  131561  aces_pack            4-component (144147)
+  131562  whitePoint           float
+  131563  exposureEV           float   <- ExposureSetting starts here
+  ```
+- **Interpretation**: The six ACES values are one unit, and the value after the four coefficients is `whitePoint`, which settles the field identity E-0072 inferred from arithmetic alone. The `ACES` member of `CODPostEffectProfile` is a `RuntimeData`, which is why the asset shows four floats, four more, then one (E-0074). This is metadata field order, not an embedded type tree: these classes are only used by format-18 files that carry no type tree (E-0026, E-0074), so the byte offsets in E-0074 come from the field order rather than from a type tree. Nothing here is code behaviour, so the level stays L2.
+- **Relates to**: E-0035, E-0056, E-0072, E-0074; H-3; issue #49 (T-18)
+
+### E-0074: The serialized `CODPostEffectProfile` matches that field order, so the "written twice" group is `aces_pack` — a separate Vector4 field that stores the same four values as `aces_a..d` — and the trailing float is `whitePoint`
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2, Q-4
+- **Artifact**: A-1.4 `split_AssetPackMain.apk`, decoded as in E-0024/E-0025; bundle `scenes#other.pak`, node `CAB-0cf421f670c1c36086b0400f75d98eee`, inline MonoBehaviours path IDs 8 (`WinnerCircle Profile`), 443 (`Nightvision-Effect Profile`), 444 (`GameFrontEnd Post-Effect Profile`)
+- **Method**: Decoded Main's 147,927 records into 16 KiB blocks with the approved decoder (E-0024 cut), parsed every UnityFS bundle and its format-18 "qtc split" node by hand (big-endian header, `i32` platform stored little-endian, type-tree flag, `u32` string count, strings, `u32` type count, type rows, `u32` object count, object rows), resolved each inline MonoBehaviour's `m_Script` to its `MonoScript.m_ClassName`, and read the class fields as little-endian floats from the end of `m_Name`.
+- **Observation**: The node holds 154 inline MonoBehaviours and **none** has an external `m_Script` (all file IDs are 0), so same-file resolution is complete for it. Thirteen of the fourteen profile objects are 232 floats; one is 236. Index 0 reads `0.0`; 1–8 are `masterKey` (a colour then four floats); 9 is `masterTemperature` (6500 here; 6200/6800/7000/5800 in other bundles); 10–17 `darkKey`; 18–25 `middleKey`; 26–33 `brightKey`; 34–76 the Exposure block; 77–80 the ACES group; 81–84 the same four values again; 85 the trailing float. In every profile `aces_pack` equals `aces_a..d` bit for bit. One object (`MP_FiringRange_BO4_PostEffectProfile_NEW_OUT`) is 236 floats and its group sits at 81, i.e. the Exposure block is four floats longer there. Every one of these nodes has `typeTreeFlag` 0.
+  ```
+  WinnerCircle Profile, indices 77..85:
+    1.429277 0.702480 1.367991 0.794256   <- aces_a..aces_d
+    1.429277 0.702480 1.367991 0.794256   <- aces_pack (Vector4)
+    5.160023                                <- whitePoint
+  ```
+- **Location**: decoded Main stream, `scenes#other.pak` at decoded offset 8,437,760 (block 515), node `CAB-0cf421f670c1c36086b0400f75d98eee`
+- **Interpretation**: E-0072's "written twice" is two different fields, not a duplicated write: `aces_a..aces_d` and the Vector4 `aces_pack`, which the asset stores with the same values. That matters because `SetACESParam` multiplies `aces_a..aces_d` by 0.14 and uploads one Vector4 (E-0056), so the stored `aces_pack` is *not* what the shader receives. The trailing float is `whitePoint`, which E-0072 could only guess. The 4-byte slot at index 0 and the one at the start of the Exposure block are consistent with `BaseSetting`'s two bool fields plus alignment, but that identification is not proven. The index-based statement is deliberate: with no type tree in these files the offsets are derived from E-0073's field order, so this stays L2.
+- **Relates to**: E-0056, E-0072, E-0073, E-0075; H-3; issue #49 (T-18)
+
+### E-0075: Fourteen `CODPostEffectProfile` assets ship in A-1.4; twelve store Narkowicz's coefficients divided by 0.14 with `whitePoint` 50.0, and two named profiles store a different curve
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.4 `split_AssetPackMain.apk`, decoded Main stream (all 4,523 bundles scanned as in E-0025)
+- **Method**: Streamed every bundle in Main, parsed each format-18 node as in E-0074, and kept every inline MonoBehaviour whose `MonoScript.m_ClassName` is `CODPostEffectProfile`. Located the ACES block as the first 4-float run after index 34 that repeats verbatim in the following four floats, which is the `aces_pack` == `aces_a..d` property E-0074 established; read `whitePoint` as the float after it.
+- **Observation**: 14 profiles, in four nodes (`CAB-0cf421…`, `CAB-b5a28f7e…`, `CAB-6653a411…`, `CAB-a017ff9a…`). Twelve store `(17.928499, 0.214285, 17.3571, 4.21428)`, which times 0.14 is `(2.50999, 0.03000, 2.42999, 0.589999)` — Narkowicz's `(2.51, 0.03, 2.43, 0.59)` to working precision — with `whitePoint` 50.0. Two exceptions: `WinnerCircle Profile` `(1.429277, 0.702480, 1.367991, 0.794256)` → `(0.2001, 0.0983, 0.1915, 0.1112)`, `whitePoint` 5.160023; `GameFrontEnd Post-Effect Profile` `(11.85357, 0.410767, 11.04023, 3.768189)` → `(1.6595, 0.0575, 1.5456, 0.5275)`, `whitePoint` 4.650012. A fifteenth object, `GameFrontEnd_PostEffectProfile_Custom01`, has the same script but its field bytes are not a valid profile (mostly zero, with a few huge values and a NaN). With E-0056's `+0.001` the shader-side white points are 50.001, 5.161 and 4.651.
+- **Location**: decoded Main stream; e.g. `scenes#other.pak` / `CAB-0cf421f670c1c36086b0400f75d98eee` path IDs 8, 443, 444; `scenes$map$pvp$mp_firingrange_bo4#other.pak` / `CAB-b5a28f7eddf56534a5eb3685b03b402f`; `CAB-6653a411b39dcf0616da2a29083f4c95`; `CAB-a017ff9a6e00f9bbf1c603369e154b9d`
+- **Interpretation**: The common curve is the Narkowicz reference after the CPU's `×0.14`, so a preview can use that inverse as the default gameplay stand-in, and the two exceptions confirm E-0072's warning that there is no single global curve. Because these numbers are asset data rather than code constants (E-0057), replacing them means shipping a different profile asset or assigning the fields at runtime; the only `_aces_a`..`_aces_d` identifiers in the metadata are parameters of two methods (E-0073), and nothing in A-1 shows a downloaded table writing them. Whether a hot fix takes either route is **not established** by these artifacts. The census also shows the same group reused across maps, so the exceptions are per-profile, not per-mode or per-quality.
+- **Relates to**: E-0056, E-0057, E-0072, E-0073, E-0074; H-3; issue #49 (T-18)
