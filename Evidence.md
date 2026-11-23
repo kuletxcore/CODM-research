@@ -2,7 +2,7 @@
 
 The single record of what this project knows about how CODM's colour filters work, and how strongly it knows it. Every conclusion in the README, the docs or the companion [CODM Filter Lab](https://github.com/kuletxcore/CODM-share-code-generator) should trace back to an entry here.
 
-> Fan-made research, not affiliated with, endorsed by or connected to Activision, TiMi Studio Group or Tencent. No game files, assets or decompiled source are stored here; excerpts are kept to the few lines a claim needs.
+> Fan-made research, not affiliated with, endorsed by or connected to Activision, TiMi Studio Group or Tencent. Apart from A-1's two code splits, chunked under `apk/A-1/` while this repo is private, no game files, assets or decompiled source are stored here; excerpts are kept to the few lines a claim needs.
 
 ## How to use this log
 

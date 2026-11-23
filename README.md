@@ -40,7 +40,11 @@ Out of scope, and not accepted here:
 - Bypassing, studying or disabling anti-cheat, integrity checks, encryption keys or DRM.
 - Patching, repackaging, injecting into, or running modified builds of the game, and using anything here online.
 - Account, server, network-protocol or monetisation (store, currency, gacha) research.
-- Redistributing the game's binaries, assets, shaders or decompiled source. Findings are written up as behaviour and maths, with short excerpts only where a claim needs one.
+- Publishing the game's binaries, assets, shaders or decompiled source anywhere public. Findings are written up as behaviour and maths, with short excerpts only where a claim needs one.
+
+## Game files (private repo only)
+
+This repository is **private**. So that sandboxed agents (Arena and others) can work without file-host access, it carries A-1's two code splits, `base.apk` and `split_config.arm64_v8a.apk`, as chunks under `apk/A-1/`. Rebuild and verify them with `scripts/assemble_apk.sh`. **The repo must not be made public while `apk/` exists**; to publish the research, remove `apk/` and purge it from history first. Nothing else from the game is committed, and no copy is hosted anywhere else.
 
 ## Contributing
 
@@ -48,7 +52,7 @@ Humans and agents follow the same rules: read [AGENTS.md](AGENTS.md), pick a tas
 
 ## Disclaimer
 
-A fan-made research project, for research and educational purposes only. Not affiliated with, endorsed by or connected to Activision, TiMi Studio Group or Tencent. Call of Duty and Call of Duty: Mobile are trademarks of their respective owners. Nothing here is an official specification: every finding is the contributors' interpretation of observed behaviour and of the publicly downloadable app, and may be wrong. No game files, assets or decompiled source are distributed in this repository.
+A fan-made research project, for research and educational purposes only. Not affiliated with, endorsed by or connected to Activision, TiMi Studio Group or Tencent. Call of Duty and Call of Duty: Mobile are trademarks of their respective owners. Nothing here is an official specification: every finding is the contributors' interpretation of observed behaviour and of the publicly downloadable app, and may be wrong. This private repository holds A-1's two code splits for its contributors only (see Game files); no assets or decompiled source are stored.
 
 ## Licence
 

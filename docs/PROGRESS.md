@@ -29,4 +29,4 @@ States: `open` · `claimed` · `blocked` · `done`.
 | T-7 | First pass, Q-1: find the share-code parser (runbook step 4) | open | | |
 | T-8 | First pass, Q-2/Q-4: find the colour-grading shader or LUT builder (runbook step 5–6) | open | | |
 | T-9 | Compare code-level findings with Filter Lab's calibrated model and open issues in the companion repo where they differ | open | | |
-| T-10 | **Arena-style sandboxes only:** the shell can't reach the file hosts and the Drive connector caps downloads at 100 MB (E-0006), so upload the files instead. Code-level work needs only `base.apk` + `split_config.arm64_v8a.apk` (~210 MB, E-0008); the asset packs only for T-4's shader question | open | | E-0006, E-0008 |
+| T-10 | Give sandboxed agents (Arena) the code splits without file-host access | done | owner + Claude Code, 2026-11-23 | `apk/A-1/` chunks + `scripts/assemble_apk.sh` (private repo only) |

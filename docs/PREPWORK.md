@@ -61,7 +61,7 @@ The script copies or downloads into `workspace/apk/` (git-ignored) and refuses t
 unzip -o -d workspace/apk/splits workspace/apk/*.apkm
 ```
 
-Any copy is fine if the hash matches. Never commit the file or a link to a copy of it (link the public source pages above instead), attach it to a release, or upload it anywhere yourself: it's a copyrighted ~2 GB binary, and redistribution is out of scope (AGENTS.md rule 2).
+Any copy is fine if the hash matches. Never commit the full bundle or a link to a copy of it (link the public source pages above instead), attach it to a release, or upload it anywhere yourself. The only committed game files are A-1's two code splits, chunked under `apk/A-1/` for agents in sandboxes, and only because the repo is private: it's a copyrighted ~2 GB binary, and redistribution is out of scope (AGENTS.md rule 2).
 
 The bundle is an APKMirror `.apkm` (zip of split APKs, versionCode 17120): `base.apk`, `split_config.arm64_v8a.apk` and `split_config.armeabi_v7a.apk`, plus Play Asset Delivery packs `split_AssetPackMain.apk`, `split_AssetPackPatch1.apk`, `split_AssetPackConfig.apk`, `split_AssetPackAudioLQ.apk` and `split_AssetPackVideo.apk`. Per-split hashes are A-1.1 to A-1.8. Use the arm64 split for native analysis.
 
@@ -84,7 +84,7 @@ An Arena-style agent sandbox is not the container described above: it has no roo
 | Java | ❌ no `java` on the image | `pip download jdk4py` (a wheel with a JDK) if a JAR ever needs running |
 | JADX 0.7.1 / Ghidra ≥ 12.2 | ❌ Maven Central, Gradle, `dl.google.com`, and GitHub **release assets** (`objects.githubusercontent.com`) are all unreachable; npm JADX wrappers do not carry the pinned `-all.jar` | run runbook steps 2 and 5 on a desktop, or give REA a JAR you obtained elsewhere (E-0007) |
 | Python analysis stack | ✅ `pip install lief androguard UnityPy` (1.0.0, 4.1.4, 1.25.4) from PyPI | covers runbook steps 1, 3 and 6 at name/metadata level |
-| A-1's bytes | ❌ no route to APKMirror, APKPure, filebin, Drive or Google storage; the Drive connector base64s a download into the model's context with a 100 MB cap | upload only what the task needs (E-0008): `base.apk` (A-1.1, 89 MB) + `split_config.arm64_v8a.apk` (A-1.2, 120 MB) cover all code-level work; check each against its hash in Evidence.md. The asset packs are needed only for T-4's shader question (T-10) |
+| A-1's bytes | ❌ from file hosts: no route to APKMirror, APKPure, filebin, Drive or Google storage; the Drive connector base64s a download into the model's context with a 100 MB cap | ✅ via the repo: `scripts/assemble_apk.sh` rebuilds them from the chunks in `apk/A-1/` (private repo; plain git, no LFS, so a normal clone works). Code-level work needs only these two (E-0008): `base.apk` (A-1.1, 89 MB) + `split_config.arm64_v8a.apk` (A-1.2, 120 MB) cover all code-level work; check each against its hash in Evidence.md. The asset packs are needed only for T-4's shader question (T-10) |
 
 Notes for the next agent:
 
