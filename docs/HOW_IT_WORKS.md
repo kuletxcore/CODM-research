@@ -123,7 +123,7 @@ Filter Lab (and any web preview) grades **already-tonemapped LDR screenshots**. 
 **Best practical approximation**, with error bounds:
 
 1. Undo display gamma: `lin = srgb ^ 2.2` (or the piecewise sRGB transfer — difference is small here).
-2. Approximate inverse tone map. The shader's curve is `x(ax+b)/(x(cx+d)+0.14)`, and the CPU side uploads `_aces_pack = (a,b,c,d) × 0.14` (E-0056). The literals 2.51 / 2.43 / 0.59 are not in the binary (E-0057), but many `CODPostEffectProfile` records store exactly those values divided by 0.14, so after the CPU multiply the uploaded pack *is* the Narkowicz reference (E-0072, L2). Some named profiles (WinnerCircle, GameFrontEnd) store a different group, so a preview should use the active profile's coefficients, not one global curve. Until the field mapping has a type tree (T-18), treat the common Narkowicz inverse as the default gameplay stand-in and fit the others against screenshots.
+2. Approximate inverse tone map. The shader's curve is `x(ax+b)/(x(cx+d)+0.14)`, and the CPU side uploads `_aces_pack = (a,b,c,d) × 0.14` (E-0056). The literals 2.51 / 2.43 / 0.59 are not in the binary (E-0057), but many `CODPostEffectProfile` records store exactly those values divided by 0.14, so after the CPU multiply the uploaded pack *is* the Narkowicz reference (E-0072, L2). Some named profiles (WinnerCircle, GameFrontEnd) store a different group, so a preview should use the active profile's coefficients, not one global curve. The field mapping is confirmed at L2 (E-0080), so the common Narkowicz inverse is the default gameplay stand-in; fit the named exceptions against screenshots. Whether a downloaded hot-fix can replace the values is open (E-0081, T-22).
 3. Run the §4 grade in that estimated linear light (Rec.709 luma, linear ramps, sat then colour).
 4. Re-apply ACES and `pow(., 1/2.2)`.
 
@@ -141,7 +141,7 @@ Filter Lab (and any web preview) grades **already-tonemapped LDR screenshots**. 
 | ACES tonemapper + gamma encode | L3 (form); common profile pack is Narkowicz after ×0.14 (L2) | E-0051, E-0056, E-0072 |
 | No LUT on this path | L3 | E-0050 (updates H-10) |
 | Share-code parse/build in code | L3 (supersedes E-0049, E-0052) | E-0061 to E-0064 |
-| Exact `_aces_pack` / white point | L2 from profile floats; type tree and white point unconfirmed | E-0051, E-0056, E-0057, E-0072 |
+| Exact `_aces_pack` / white point | L2: from profile floats, field identity confirmed (E-0080); hot-fix replaceability open (E-0081) | E-0051, E-0056, E-0057, E-0072, E-0080, E-0081 |
 | Bloom vs grade order | L3: bloom added before grade | E-0071 |
 | HUD coverage | L1: scene only, not HUD | E-0067 |
 | Quality / API variants | L3: GLES=Vulkan variant set; grade always with ACES; `ONEPASS_TONEMAPPING` strips both | E-0069, E-0070 |
@@ -151,7 +151,7 @@ Filter Lab (and any web preview) grades **already-tonemapped LDR screenshots**. 
 ## 7. What's still unknown
 
 1. The parser's numeric rejection rules beyond the exact 22-part count (out-of-range values, a single bad field, falloff upper bound), and what field 1 actually does at runtime. `ConstrainKeys` was not read. No further protection work beyond E-0061–E-0064.
-2. A type-tree confirmation of E-0072's profile 4-float group (`aces_a..d`) and of the trailing value that may be `whitePoint` (T-18). Common gameplay profiles reconstruct Narkowicz after ×0.14; some named profiles do not.
+2. Whether a downloaded hot-fix can replace the profile's ACES values. A-1.5 demonstrably ships the Uber shader's property table (`_aces_pack`, `_aces_whitePoint_scalar`) but no `CODPostEffectProfile` settings asset or coefficient groups, and A-1.6 names no colour-filter data (E-0081); PR #65 frames the open question as T-22. Common gameplay profiles reconstruct Narkowicz after ×0.14; some named profiles do not (E-0072; field identity confirmed E-0080).
 3. Whether a downloaded hot fix can replace any of the above (the per-method guard in E-0049 allows it); findings describe what 1.0.60 ships.
 4. Pixel-exact L4 confirmation against in-game screenshots.
 5. The rest of the post-chain: sharpening, killcam/spectate/menus/ADS (issue #54). Bloom-before-grade in Uber is settled (E-0071); the HUD is not graded (E-0067). What drives `ONEPASS_TONEMAPPING` / `_VistaApplyLowTierTonemap` (T-19), and a Low vs Max in-game comparison (issue #50), are still open.
