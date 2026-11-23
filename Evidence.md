@@ -1332,3 +1332,102 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 - **Location**: decoded Main stream; examples at the 6500 K slot of the E-0035 profiles in `scenes#other.pak` / `CAB-0cf421f670c1c36086b0400f75d98eee`
 - **Interpretation**: E-0057 is still right that the literals 2.51 / 2.43 / 0.59 do not occur in `libunity.so` or the metadata. The common *asset* values are those literals divided by 0.14, and `SetACESParam` multiplies 0.14 back on (E-0056), so a profile that stores this group uploads the Narkowicz pack at runtime. The field mapping (`aces_a..d`, then perhaps `whitePoint`) is inferred from that arithmetic, from the repeated 4-tuple, and from the metadata names — not from a type tree — so this stays L2. The trailing 50 / 5.16 / 4.65 may be white point (unconfirmed). Because some profiles store a different group, a Filter Lab preview should not assume one global curve: the uniforms come from the active post-effect profile, not from the share code. T-18 remains open for a type-tree confirmation.
 - **Relates to**: E-0035, E-0056, E-0057; H-3; issue #49, T-18
+
+### E-0073: The common profile's tone curve has an exact closed-form inverse over the whole LDR range and saturates at a finite pre-tonemap value (`x = 7.242` in reference form); this replaces E-0054's "approximate inverse / fitted Reinhard stand-in"
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: superseded by E-0076
+- **Question**: Q-2
+- **Artifact**: derived from E-0051, E-0056 and E-0072 (no new game bytes read)
+- **Method**: Substituted the CPU's `_aces_pack = (a,b,c,d) × 0.14` (E-0056) into the shader's `num`/`den` (E-0051) and simplified by hand; solved the resulting rational equation for `x`; evaluated forward and inverse numerically in Python (IEEE double) over 200,000 samples of `y ∈ (0,1]` and a grid of linear `x`.
+- **Observation**: The `0.14` cancels: `x·(0.14a·x + 0.14b) / (x·(0.14c·x + 0.14d) + 0.14) = x(ax+b) / (x(cx+d) + 1)`, so the effective curve is the profile's **stored** quadruple with constant term 1. Writing `y = x(Ax+B)/(x(Cx+D)+1)` and solving for `x` gives `(yC − A)x² + (yD − B)x + y = 0`, hence `x = [−(yD−B) + sqrt((yD−B)² − 4(yC−A)y)] / (2(yC−A))`, taking the root in `[0, ∞)`. In reference form (`a,b,c,d,e = 2.51, 0.03, 2.43, 0.59, 0.14`) the same expression reads `x = [−(yd−b) + sqrt((yd−b)² − 4(yc−a)(ye))] / (2(yc−a))`. Round-trip: `max |fwd(inv(y)) − y| = 5.6e−16` over 200,000 samples, i.e. exact to double precision. The curve reaches `y = 1` at `x = 7.242` and then keeps rising to its asymptote `a/c = 1.0329`, so every linear value above 7.242 maps to the same output.
+- **Location**: n/a (derived)
+- **Excerpt**:
+  ```
+  num = x * (0.14a*x + 0.14b)
+  den = x * (0.14c*x + 0.14d) + 0.14
+  y   = num/den = x*(a*x+b) / (x*(c*x+d) + 1)
+  solve for x:  (yC - A)x^2 + (yD - B)x + y = 0
+  ```
+- **Interpretation**: E-0054 told a web preview to use "a fitted Reinhard-style stand-in until `_aces_pack` is known". For the common gameplay profile the coefficients are now known (E-0072, L2) and the inverse is a closed-form quadratic root, so nothing needs fitting and nothing is approximated on `y ∈ [0,1]`. What is genuinely unrecoverable is sharper than E-0054's "the brightest pixels": it is exactly the pre-tonemap region `x > 7.242`, a computable threshold rather than a vague highlight band. Two caveats travel with this entry: the coefficient group is inferred from asset floats and not from a type tree (T-18), and the whole result assumes the E-0072 group is the one uploaded for the profile being replicated. E-0054's default-Range Highlights observation is untouched here, and is already qualified by E-0071.
+- **Relates to**: E-0051, E-0054, E-0056, E-0057, E-0072; H-3
+
+### E-0074: The tone curve is per-profile, so a single global reference inverse is not safe: on WinnerCircle footage it misestimates midtones by up to 45%, and by up to 15% with GameFrontEnd
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: derived from E-0072 (no new game bytes read)
+- **Method**: For each of the three groups in E-0072, built the effective curve from its stored quadruple (E-0073), then measured the error a preview makes by assuming the common Narkowicz inverse: `x̂ = inv_common(min(fwd_profile(x), 1))`, scanning linear `x` over `[0.02, 1]` at 100,000 steps and reporting the worst relative error. The `min(.,1)` is the LDR screenshot's own clip.
+- **Observation**: The three curves saturate at different pre-tonemap values (7.242 / 4.857 / 4.407) and have different asymptotes (1.0329 / 1.0448 / 1.0737), so the "crushed highlight" band starts in a different place for each. Applying the common inverse to footage rendered by another profile gives:
+  ```
+  footage profile      worst midtone error from the common inverse
+  common (Narkowicz)    0.0%   (the inverse is exact, E-0073)
+  WinnerCircle         45.0%   at linear 0.473  (inverse returns 0.260)
+  GameFrontEnd         15.2%   at linear 0.401  (inverse returns 0.340)
+  ```
+- **Location**: n/a (derived)
+- **Interpretation**: "Use the Narkowicz inverse as the default" is right only in the sense of *default for the common gameplay profile*; it is not a global curve. For the two named exceptions the preview must key the inverse off the active post-effect profile, or fit it per screenshot — a 45% midtone error is far too large to absorb into an "error bound". Since the uniforms come from the active `CODPostEffectProfile` and not from the share code (E-0072), the profile identity is knowable per scene but not from the code string alone. Field identity is still inferred, not type-tree confirmed (T-18), so the two exception figures are only as good as E-0072's group.
+- **Relates to**: E-0072, E-0073, E-0075; H-3
+
+### E-0075: The white-point clamp does not bind for any of the three profile groups in E-0072, so ignoring it costs nothing on those profiles — but the field that carries it is still unidentified
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: derived from E-0051, E-0056 and E-0072 (no new game bytes read)
+- **Method**: E-0056 gives `_aces_whitePoint_scalar = whitePoint + 0.001`; E-0051 gives `x = min(rgb, _aces_whitePoint_scalar + 0.001)` before the curve. Compared each group's trailing float from E-0072 with that group's own saturation point from E-0073.
+- **Observation**: The clamp only changes the output when the white point is *below* the curve's own `y = 1` point, because then it truncates the curve and the effective ceiling becomes `y(whitePoint) < 1` instead of 1. For all three groups it sits above:
+  ```
+  group             asymptote a/c   x at y=1   whitePoint   clamp binds?
+  common (Narkowicz)      1.0329       7.242      50.000           no
+  WinnerCircle            1.0448       4.857       5.160           no
+  GameFrontEnd            1.0737       4.407       4.650           no
+  ```
+- **Location**: n/a (derived)
+- **Interpretation**: For these three profiles a preview that ignores the white point and clips at 1.0 makes no extra error, which is the "white-point check" T-17 asked for — with the result *negative* rather than a new parameter to model. Two limits on that: it covers only the three groups E-0072 read, and it is conditional on E-0072's trailing float actually being `whitePoint` (inferred from position in the record, not from a type tree, T-18). A profile that stores a white point below its own saturation point would show a hard ceiling under 1.0; a cheap in-game tell is a scene that should clip but whose brightest pixels stop measurably short of white.
+- **Relates to**: E-0051, E-0056, E-0072, E-0073; H-3
+
+### E-0076: The closed-form tone-map inverse published in E-0073 selects the wrong quadratic root and returns a negative value for every input; the corrected root is the minus one, and all of E-0073 to E-0075's numerical results are otherwise confirmed
+
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: derived from E-0051, E-0056, E-0072 (no new game bytes read); implementation in `scripts/aces_inverse.py`
+- **Method**: Re-derived E-0073's quadratic independently and checked it against a bisection on the forward curve (monotone on `[0, 10^4]`, 200 iterations) for all three profile groups of E-0072, over `y ∈ (0, 1]` in 200,000 steps. Compared both roots of `(yC − A)x² + (yD − B)x + y = 0` against the bisection, then round-tripped the chosen root through the forward curve.
+- **Observation**: E-0073 gives `x = [−(yD−B) + sqrt((yD−B)² − 4(yC−A)y)] / (2(yC−A))`. The **plus** root is wrong for every profile group read so far. With the stored quadruples of E-0072, `A > C` always, so the leading coefficient `(yC − A)` is negative and the product of the roots, `y/(yC − A)`, is negative; the plus root is therefore the negative one. Measured on the common group:
+  ```
+  y      E-0073 root (+sqrt)   corrected (−sqrt)   bisection
+  0.10        -0.072449             0.085241        0.085241
+  0.50        -0.151697             0.356331        0.356331
+  0.90        -0.220229             1.771333        1.771333
+  1.00        -0.241658             7.242012        7.242012
+  ```
+  Round-tripping E-0073's form through the forward curve gives `max |fwd(inv(y)) − y| = 1.000` (it clamps to 0 because the root is negative), against E-0073's claimed `5.6e−16`. With the minus root the round trip is `5.6e−16` on the common group and `4.4e−16` on the other two, matching E-0073's claim.
+- **Location**: n/a (derived); `scripts/aces_inverse.py` `selftest()` reproduces every line above
+- **Excerpt**:
+  ```
+  (y*c - a)*x^2 + (y*d - b)*x + y = 0
+  corrected:  x = (-(y*d-b) - sqrt((y*d-b)^2 - 4*(y*c-a)*y)) / (2*(y*c-a))
+  ```
+- **Interpretation**: This is a **sign error in the formula, not in the findings**. Every numerical result E-0073, E-0074 and E-0075 report — the `5.6e−16` round trip, the `7.242 / 4.857 / 4.407` saturation points, the `45% / 15%` wrong-profile errors, and the white-point table — is confirmed here by independent bisection. Only the published expression for `x` is wrong, and it would have failed loudly (a negative pre-tonemap value) for anyone implementing the recipe in `docs/HOW_IT_WORKS.md` §5. Two related traps found while checking, both now handled in `scripts/aces_inverse.py`: the root cannot be picked by a fixed sign symbol, because the saturation point `y = 1` uses a *negative* constant term and its positive root is the **plus** one — with `a > c` on all three groups the constant term alone decides the sign, so the code selects by sign and asserts positivity; and `y` at or above the asymptote `a/c` has no inverse, which now raises instead of returning junk. E-0073's own text is left as written per AGENTS.md rule 4; this entry is the correction to apply when implementing.
+- **Relates to**: E-0051, E-0056, E-0072, E-0073, E-0074, E-0075, E-0077; H-3
+
+### E-0077: E-0073 to E-0075's numbers reproduce from an independent implementation and are safe for the preview recipe, but the "type tree unconfirmed" caveat that every one of them carries is still open, and the field name `whitePoint` does not resolve to a type through the v23 tables without a validated type stride
+
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.1 `global-metadata.dat` (SHA-256 `4392275d…9ce4`, v23, 63,951,972 bytes, verified against `apk/A-1/CHUNKS.sha256`), read only through its string and field tables; plus the derived results of E-0072 and E-0073
+- **Method**: Assembled A-1 with `scripts/assemble_apk.sh` and extracted the metadata. Located the `Il2CppString` table from the header (`0x2c9efc`, size 9,775,616; the header's second value per entry is a **byte size**, not a count — `0x2c9efc + 9,775,616 = 0xc1c8fc`, exactly the next entry's offset). Searched the whole file for `aces_a`, `aces_b`, `aces_c`, `aces_d`, `aces_whitePoint` and `whitePoint`. Decoded the field-definition table at 20 bytes per record (`nameIndex`, `typeIndex`, `token`), a stride confirmed by 100% of sampled records yielding a valid NUL-terminated string-table entry. Then attempted to resolve each hit to its owning `Il2CppTypeDefinition`.
+- **Observation**: All five names exist as real string-table entries at `0x3667f9`, `0x366800`, `0x366807`, `0x36680e` and `0x36681f` — contiguous, `aces_a`…`aces_d` 7 bytes apart, then `whitePoint`, exactly the order E-0072 inferred from the asset floats. Three of them are also field-definition records (field indices 65779, 65780, 65781, all with `typeIndex = 142989`); `aces_a` and `aces_c` are **not** field records, so the group is not stored as four adjacent fields of one type. Attempting the owning-type lookup did not produce a trustworthy answer: at an 80-byte type stride the `fieldStart` word fits at `+0x44` for 98% of records and is monotonic for 92%, which is not good enough, and the resulting owner (`SkeletonMecanim`, `Spine.Unity` for a tone-map field) is obviously wrong. Field records also appear ordered by `typeIndex` rather than grouped into contiguous per-type runs, so the `fieldStart`-range lookup this method used is invalid for this build.
+- **Location**: `workspace/apk/extract/assets/bin/Data/Managed/Metadata/global-metadata.dat`, string table `0x2c9efc`, field table `0x25cd494` (20-byte records), type table `0x2fb3214` (stride unresolved)
+- **Interpretation**: The field **names** are confirmed present and in the order E-0072 predicted, which is independent support for E-0072's group and for the `aces_a..d` / `whitePoint` reading — but it is **not** the type-tree confirmation T-18 and issue #49 ask for, so I am recording it at L1 and leaving T-18 open. What is needed, and what I did not finish: a validated `Il2CppTypeDefinition` layout for this build (the 80-byte stride fits the offset but not the semantics), followed by matching each field's `typeIndex` to a `byvalTypeIndex` to establish that `aces_a..d` and `whitePoint` are `single`-typed fields of one class. The cheap cross-check that would have caught my bad owner — a type whose fields are tunable float uniforms on a post-effect class — is the thing to assert before trusting the lookup. Everything in E-0076 is unaffected: it depends only on the coefficient *values* in E-0072, not on where they sit in the type tree.
+- **Relates to**: E-0072, E-0073, E-0076; H-3; T-18, issue #49

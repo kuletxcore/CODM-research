@@ -118,16 +118,21 @@ The fitted 2.4/3.3/`^1.56`/`^1.5`/1.75 numbers are what the ACES+gamma stage loo
 Filter Lab (and any web preview) grades **already-tonemapped LDR screenshots**. That changes two things (E-0054):
 
 1. **Highlights on the default Range is a no-op for a still LDR frame that has already been tonemapped**, because mid→bright is `saturate(2L−2)` and an LDR screenshot has `L ≤ 1`. In the live game, bloom is added *before* the grade (E-0071), and the scene+bloom sum is not clamped to 1, so Highlights can fire on default-Range pixels whose luma goes above 1.
-2. **Pre-tonemap HDR values are not recoverable exactly.** ACES is many-to-one above its white point, so the brightest pixels have no unique inverse.
+2. **Pre-tonemap HDR values are recoverable exactly up to a computable threshold.** The tone curve is many-to-one only above its own saturation point — `x = 7.242` in reference form for the common profile — so everything brighter than that maps to the same output. Below it, the inverse is exact (E-0073).
 
-**Best practical approximation**, with error bounds:
+**Replication recipe**, with error bounds:
 
 1. Undo display gamma: `lin = srgb ^ 2.2` (or the piecewise sRGB transfer — difference is small here).
-2. Approximate inverse tone map. The shader's curve is `x(ax+b)/(x(cx+d)+0.14)`, and the CPU side uploads `_aces_pack = (a,b,c,d) × 0.14` (E-0056). The literals 2.51 / 2.43 / 0.59 are not in the binary (E-0057), but many `CODPostEffectProfile` records store exactly those values divided by 0.14, so after the CPU multiply the uploaded pack *is* the Narkowicz reference (E-0072, L2). Some named profiles (WinnerCircle, GameFrontEnd) store a different group, so a preview should use the active profile's coefficients, not one global curve. Until the field mapping has a type tree (T-18), treat the common Narkowicz inverse as the default gameplay stand-in and fit the others against screenshots.
+2. **Invert the tone map in closed form** (E-0073). The CPU multiplies all four coefficients by `0.14` and the shader adds `0.14`; those cancel, so the effective curve is the profile's *stored* quadruple with constant term 1: `y = x(Ax+B)/(x(Cx+D)+1)`. Solving for `x` is a quadratic — `x = [−(yD−B) − sqrt((yD−B)² − 4(yC−A)y)] / (2(yC−A))`, taking the root in `[0, ∞)` (with `A > C` on every profile so far the leading coefficient is negative, and the **minus** root is the positive one — the plus root returns a small negative number for every `y`, which is the mistake E-0076 corrects — `scripts/aces_inverse.py` implements and self-tests the corrected form — or, in reference form, `x = [−(yd−b) − sqrt((yd−b)² − 4(yc−a)(ye))] / (2(yc−a))` with `(a,b,c,d,e) = (2.51, 0.03, 2.43, 0.59, 0.14)`. The common gameplay profile stores Narkowicz's coefficients divided by `0.14` (E-0072, L2), so after the CPU multiply the uploaded pack *is* the reference curve; WinnerCircle and GameFrontEnd store different groups and need their own coefficients. Nothing is fitted.
 3. Run the §4 grade in that estimated linear light (Rec.709 luma, linear ramps, sat then colour).
 4. Re-apply ACES and `pow(., 1/2.2)`.
 
-**Error bounds.** Midtone / gameplay pixels: typically within a few percent of channel value for a well-chosen inverse — good enough for "does this code look like the screenshot?". Near-white: biased low or high because the forward ACES crushed detail; do not trust pixel-exact matches on speculars or the sky. Highlights-zone edits on a default-Range LDR still are invisible by construction; move the handle to preview them.
+**Error bounds.**
+
+- **Right profile, right curve: zero.** The inverse is exact on `y ∈ [0,1]`; the only loss is the pre-tonemap region above the curve's own saturation point, `x > 7.242` in reference form, all of which maps to output 1.0 (E-0073).
+- **Wrong profile: large.** Applying the common Narkowicz inverse to WinnerCircle footage misestimates midtones by up to **45%** (at linear 0.473), and to GameFrontEnd by up to **15%** (at linear 0.401). The three curves also saturate at 7.242 / 4.857 / 4.407, so even the crushed band moves (E-0074). Key the inverse off the active `CODPostEffectProfile`, not off one global curve.
+- **White point: no extra error on those three profiles.** Each clamp sits above its own curve's saturation point (50.000 vs 7.242, 5.160 vs 4.857, 4.650 vs 4.407), so clipping at 1.0 is fine (E-0075) — conditional on E-0072's trailing float really being `whitePoint` (T-18).
+- Highlights-zone edits on a default-Range LDR still are invisible by construction; move the handle to preview them.
 
 ## 6. Confidence by step
 
@@ -141,7 +146,7 @@ Filter Lab (and any web preview) grades **already-tonemapped LDR screenshots**. 
 | ACES tonemapper + gamma encode | L3 (form); common profile pack is Narkowicz after ×0.14 (L2) | E-0051, E-0056, E-0072 |
 | No LUT on this path | L3 | E-0050 (updates H-10) |
 | Share-code parse/build in code | L3 (supersedes E-0049, E-0052) | E-0061 to E-0064 |
-| Exact `_aces_pack` / white point | L2 from profile floats; type tree and white point unconfirmed | E-0051, E-0056, E-0057, E-0072 |
+| Exact `_aces_pack` / white point | L2 from profile floats; field names present but type tree still unconfirmed (E-0077). Inverse is exact once the group is known; implemented and self-tested in `scripts/aces_inverse.py` | E-0051, E-0056, E-0057, E-0072, E-0073, E-0074, E-0075, E-0076, E-0077 |
 | Bloom vs grade order | L3: bloom added before grade | E-0071 |
 | HUD coverage | L1: scene only, not HUD | E-0067 |
 | Quality / API variants | L3: GLES=Vulkan variant set; grade always with ACES; `ONEPASS_TONEMAPPING` strips both | E-0069, E-0070 |
