@@ -70,16 +70,16 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 
 | ID | Claim | Current level | Entries |
 | --- | --- | --- | --- |
-| H-1 | The share code is 22 integers: preset slot, enabled, 4 Range values (shadows handle, shadows falloff, highlights handle, highlights falloff), then 4 groups (Simple, Shadows, Midtones, Highlights) of `hue_tint_brightness_saturation`. | L1 | E-0002 |
-| H-2 | Hue is stored as `swatch × 125 + slider × 1.25` over 8 swatches 45° apart. | L1 | E-0002 |
+| H-1 | The share code is 22 integers: preset slot, enabled, 4 Range values (shadows handle, shadows falloff, highlights handle, highlights falloff), then 4 groups (Simple, Shadows, Midtones, Highlights) of `hue_tint_brightness_saturation`. | L3 (panel side: units, Range +0.1); parser transformed | E-0002, E-0042, E-0044, E-0045, E-0049 |
+| H-2 | Hue is stored as `swatch × 125 + slider × 1.25` over 8 swatches 45° apart. | L3 (8 swatches × 45°, hue key `(swatch+slider)×45/360`) | E-0002, E-0044 |
 | H-3 | Grading runs in linear HDR light **before** a Reinhard-style tone map (`v = l / (1 − l)` undoes it). | L1 | E-0003, E-0022, E-0034 |
-| H-4 | Tint multiplies by a per-swatch colour with weight `1 − (1 − tint/100)^1.5`; the swatch colours are not a plain hue wheel. | L1 | E-0003 |
-| H-5 | A Shadows/Midtones/Highlights tint also darkens, by an amount that depends on the swatch's luminance. | L1 | E-0003 |
-| H-6 | Saturation is applied before tint; Saturation 100 ≈ 1.75× chroma. | L1 | E-0003 |
-| H-7 | Brightness is an exposure gain: 0 is black, linear rise above 50 to ≈2.4× at 100 (≈3.3× for Shadows). | L1 | E-0003 |
-| H-8 | Range handles are positions in linear light; with the default highlights range (1000, 1500) the Highlights group has no effect. | L1 | E-0003, E-0021 |
+| H-4 | Tint multiplies by a per-swatch colour with weight `1 − (1 − tint/100)^1.5`; the swatch colours are not a plain hue wheel. | L3 refuted as written: colour is `HSVToRGB(hue, tint, 1)`, linear in tint (E-0046) | E-0003, E-0046 |
+| H-5 | A Shadows/Midtones/Highlights tint also darkens, by an amount that depends on the swatch's luminance. | L3 supported: zone key × Rec.601 luma of its colour; master not scaled | E-0003, E-0046 |
+| H-6 | Saturation is applied before tint; Saturation 100 ≈ 1.75× chroma. | L3 partly refuted: saturation key 0–2 (×2 slider), master adds; order in shader not read | E-0003, E-0046 |
+| H-7 | Brightness is an exposure gain: 0 is black, linear rise above 50 to ≈2.4× at 100 (≈3.3× for Shadows). | L3 partly refuted: key gain `1 + bri`, 0–2×, same for every zone | E-0003, E-0046 |
+| H-8 | Range handles are positions in linear light; with the default highlights range (1000, 1500) the Highlights group has no effect. | L3 supported in form: luma ramps from `keyLerp`, linear not smoothstep; shader not read | E-0003, E-0021, E-0045, E-0047 |
 | H-9 | The game is built on Unity with IL2CPP, so filter logic splits between C# (compiled native code + `global-metadata.dat`) and shaders/LUTs in asset bundles. Refined by E-0008: there is no `libil2cpp.so`; the compiled code is most likely inside a 275 MB `libunity.so`. | L2 | E-0004, E-0008, E-0010, E-0011, E-0025, E-0026 |
-| H-10 | The filter is built on Unity's own "Shadows, Midtones, Highlights" colour adjustment (which also has 4 range values: shadows start/end, highlights start/end), probably baked into a LUT. | L0 | E-0004, E-0021, E-0022, E-0023, E-0027, E-0030 |
+| H-10 | The filter is built on Unity's own "Shadows, Midtones, Highlights" colour adjustment (which also has 4 range values: shadows start/end, highlights start/end), probably baked into a LUT. | L3 refuted for the BCGS path: four uniform vectors, no LUT bake | E-0004, E-0021, E-0022, E-0023, E-0027, E-0030, E-0047, E-0048 |
 
 ## Entries
 
@@ -584,7 +584,7 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 - **Date**: 2026-11-23
 - **Contributor**: Grok Bot (CODM research bot)
 - **Level**: L2
-- **Status**: open
+- **Status**: superseded by E-0043
 - **Question**: Q-0, Q-1, Q-2
 - **Artifact**: A-1 (splits A-1.1 `global-metadata.dat`, A-1.2 `libunity.so`)
 - **Method**: `readelf -SW` / `--dyn-syms` on `libunity.so`. Parsed `global-metadata.dat` header (version 23). Tried method-record strides that divide the methods table size; for stride 84, nameIndex at offset 0 recovers readable method names (for example `ApplyMasterOnRuntimeData`). Built the AArch64 RELATIVE relocation map with `lief` 0.17.x; found a pointer table at VA `0xf503bb0` whose slots point into the `il2cpp` section. Indexed it by `(token & 0xFFFFFF)` from the method record's token field (offset 16). Confirmed with Ghidra 12.2 headless (JDK 25) and Capstone that the resolved addresses disassemble as ARM64 functions. Scope: colour-filter methods only.
@@ -597,7 +597,7 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 - **Date**: 2026-11-23
 - **Contributor**: Grok Bot (CODM research bot)
 - **Level**: L3
-- **Status**: open
+- **Status**: superseded by E-0043
 - **Question**: Q-2
 - **Artifact**: A-1.2 `libunity.so` (method mapping as in E-0032)
 - **Method**: From the metadata method table (stride 84), collected methods whose names contain `BCGS`, `ColorGrad`, `ToneMap`/`Tonemap`, or the BCGS helpers named in E-0021. Resolved each token through the methodPointers table (E-0032). Disassembled with Capstone 5.x. Cross-checked `UseCustomColorGrading` in Ghidra 12.2 headless.
@@ -756,3 +756,149 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 - **Location**: https://codm.kuletxcore.workers.dev/look/apex
 - **Interpretation**: This is the Filter Lab site's claimed mapping for the (non-Cranked) Apex look: owner/site-provided, unverified against game files, and not evidence of what the shipped app stores or displays. It is a useful later cross-check target for E-0036 and the slot/UI model (Q-5). It must not be read as a field mapping of the Apex (Cranked) code in E-0040; the site treats Apex and Apex (Cranked) as different looks. No field mapping is claimed here.
 - **Relates to**: E-0040, E-0036, E-0002; Q-5; H-1, H-2 (cross-check target only)
+
+### E-0042: Filter Lab repo re-read at `e8291aa`: codec, defaults and preview model unchanged since the T-11 pin
+- **Date**: 2026-11-23
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-1, Q-2, Q-5
+- **Artifact**: n/a (external): `CODM-share-code-generator` (Filter Lab) all branches, `main` at `e8291aa` (2026-11-23 21:57 Asia/Manila), `loop-clip` at `948912a`; `src/lib/codm.ts`, `src/lib/gpuGrade.ts`, `src/data/*`, README, `docs/AFTER-MERGE.md`. Nothing was committed to that repo.
+- **Method**: Fresh clone of every remote branch; read the codec, the preview/grade code, the look and preset tables, the import guide and the after-merge notes. `git log` on `codm.ts` and `gpuGrade.ts` since `076aa1b` (the T-11 pin) was empty. Decoded the Apex code with the site's own `decode` and compared with the site's Apex table.
+- **Observation**: (1) Codec: 22 parts, each `^-?\d{1,5}$`; preset 0–4, enabled 0–1, handles 0–1000, falloffs ≥ 0; each group `hue_tint_bri_sat` with ranges [0,1000], [0,1000], [−1000,1000], [0,2000]. Encode: hue `round(deg/360×1000)`, tint `×10`, bri `(b−50)×20`, sat `×20`. Hue clamps (raw 1000 = Magenta 100), it does not wrap. The editor writes falloff = handle + 100. (2) Defaults: `DEFAULT_CODE` below; Range default 30/300 shadows, 1000/1500 highlights; every group neutral (0, 0, 0, 1000) = panel (Red 0, Tint 0, Brightness 50, Saturation 50). (3) Apex `…_250_30_240_1000_9_70_-60_980_157_230_40_1000_0_0_0_1000` decodes to exactly the site's Apex table (Lime 0/3/50/62; Red 7/7/49/47; Orange 26/23/50/52; Red 0/0/50/50). (4) The preview is the site's fitted model (E-0003): gamma 2.2, Reinhard undo `l/(1−l)` with white clamp 0.999, Rec.709 luma, smoothstep bands, tint weight `1−(1−t)^1.5`, saturation top 1.75, brightness `x^1.56` below 50 and linear to 2.4 (3.3 Shadows) above, zone dimming from a measured swatch table. (5) The site's range scope draws handles linearly (`/1000`) while the preview thresholds are gamma-mapped (`clamp(v/1000,0,1.5)^(1/2.2)`). (6) The `cranktest` branch no longer exists on the remote.
+- **Location**: `src/lib/codm.ts` (`DEFAULT_CODE`, `encode`, `decode`, `hueParts`); `src/lib/gpuGrade.ts`; `docs/AFTER-MERGE.md` §3, §7, §8
+- **Excerpt**:
+  ```
+  DEFAULT_CODE = 0_1_30_300_1000_1500_0_0_0_1000_0_0_0_1000_0_0_0_1000_0_0_0_1000
+  SWATCHES (preview) = [1,0,0] [1,.84,0] [.59,1,0] [0,1,.42] [0,.91,1] [0,.35,1] [.54,0,1] [1,0,.92]
+  ```
+- **Interpretation**: Owner-site context only. The codec half (field order, units, defaults, falloff = handle + 100) is what E-0043 onwards test against code. The preview half is a fit to footage and is compared with the code maths in E-0047.
+- **Relates to**: E-0002, E-0003, E-0040, E-0041; H-1, H-2, H-4 to H-8
+
+### E-0043: Corrected method→code mapping: 42-byte method rows, `methodIndex` into the pointer table at VA `0xf4c9848`; supersedes E-0032's mapping and E-0033's addresses
+- **Date**: 2026-11-23
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1, Q-2
+- **Artifact**: A-1.2 `lib/arm64-v8a/libunity.so` (`il2cpp` section VA `0x450d0dc`, size `0xab32554`); A-1.1 `global-metadata.dat` (v23)
+- **Method**: Re-parsed the metadata method table and checked row stride against known names; parsed all `R_AARCH64_RELATIVE` relocations (1,743,329) to recover the pointer tables; validated the mapping by reading functions whose names imply known constants. Ghidra headless decompile of the same functions.
+- **Observation**: Method rows are 42 bytes (table at file offset 13,234,504, size 20,710,872 → 493,116 rows), not the 84-byte stride used in E-0032. Field +4 is `methodIndex`; code address = relocated pointer at `0xf4c9848 + 8 × methodIndex`. Under this mapping `ColorToLift`/`ColorToGain` load 0.2126/0.7152/0.0722, `LinearToLogC` loads 5.555556 and 0.244161, `LinearToGammaSpace` loads 0.0031308, 12.92, 1.055 and 1/2.4, and `CIExyToLMS` loads 0.7328, which the E-0032 token mapping never produced. The Ghidra project loads `libunity.so` at image base `0x100000`, so Ghidra address = VA + `0x100000`; the E-0033 reads used raw VAs. E-0033's "no 1000.0f constant" is also wrong: 685 `movz/movk` encodings of 1000.0f exist in the section.
+- **Location**: metadata method table; relocated pointer table at VA `0xf4c9848`
+- **Interpretation**: E-0032's names, sizes and the existence of BCGS methods stand; its method→address mapping and every address and body read in E-0033 (including the `UseCustomColorGrading` body) are superseded. E-0034 and E-0036 are name-level findings and are not affected. All addresses below use this mapping (VA, not Ghidra address).
+- **Relates to**: E-0032, E-0033, E-0034, E-0036; T-5
+
+### E-0044: Customize Color panel → colour key: hue = (swatch + slider) × 45°/360°, tint = slider, brightness = lerp(−1, 1, slider), saturation = 2 × slider
+- **Date**: 2026-11-23
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1, Q-5
+- **Artifact**: A-1.2 `libunity.so`, Customize Color panel class (methods 97440–97543): `.ctor`, `GetMasterColorKey` (VA `0x8ce67f0`), `GetCurAdvanceColorKey` (`0x8ce6910`), brightness helper (`0x8ce5df8`), saturation helper (`0x8ce5f94`)
+- **Method**: Capstone disassembly with float annotation, cross-checked with Ghidra decompile.
+- **Observation**: The `.ctor` stores ints 8 and 45 and floats 0.125, 2.0, −1.0, 1.0 into adjacent fields (+0x24c = 45, +0x254 = 2.0, +0x258 = −1.0, +0x25c = 1.0). `GetMasterColorKey` returns four floats: (1) `(hueSlider + swatchIndex) × 45 / 360`; (2) the tint slider value; (3) `lerp(−1, 1, brightnessSlider)`; (4) `saturationSlider × 2.0`. `GetCurAdvanceColorKey` does the same for the selected Shadows/Midtones/Highlights tab, using a second set of sliders.
+- **Location**: VA `0x8ce67f0`, `0x8ce5df8`, `0x8ce5f94`
+- **Excerpt**:
+  ```
+  0x8ce6820: ldr   w20, [x19, #0x24c]     ; degrees per swatch (45)
+  0x8ce6834: ldr   s1, [x19, #0x260]      ; swatch index
+  0x8ce6838: mov   w8, #0x43b40000        ; 360.0f
+  0x8ce6844: fadd  s0, s0, s1             ; slider + swatch
+  0x8ce684c: fmul  s0, s0, s1             ; × 45
+  0x8ce6854: fdiv  s8, s0, s1             ; / 360
+  0x8ce5e54: fmadd s0, s0, s1, s8         ; min + v × (max − min), (−1, 1)
+  0x8ce5fe4: fmul  s0, s0, s8             ; v × 2.0
+  ```
+- **Interpretation**: With Unity's default slider range 0–1 (prefab limits not read), a panel reading of 0–100 maps to key values hue `swatch/8 + slider/800`, tint 0–1, brightness −1…1 (50 → 0), saturation 0…2 (50 → 1). Filter Lab's raw numbers are these key values × 1000: hue `swatch×125 + slider×1.25`, tint `×10`, bri `(b−50)×20`, sat `×20`. That supports H-2 (8 swatches, 45° apart) at L3 on the UI side. The step that writes the 22 integers is not readable (E-0049), so "raw = key × 1000" is still inferred.
+- **Relates to**: E-0002, E-0042, E-0049; H-1, H-2
+
+### E-0045: Range handles: `GetRangeVector` = (shadowEnd, shadowEnd + 0.1, highlightStart, highlightStart + 0.1); `SetParams` takes the 4 range values then master, dark, mid, bright keys
+- **Date**: 2026-11-23
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1, Q-3
+- **Artifact**: A-1.2 `libunity.so`: panel `GetRangeVector` (VA `0x8ce6a30`); `BCGSColorGradingSetting.SetParams` (`0x9983d38`)
+- **Method**: Capstone disassembly with float annotation.
+- **Observation**: `GetRangeVector` reads two range sliders and returns (left, left + 0.1, right, right + 0.1); the constant is 0.1f. `SetParams` takes 20 floats in the order (darkMax, midMin, midMax, brightMin, master h,s,b,sat, dark h,s,b,sat, mid h,s,b,sat, bright h,s,b,sat) and writes darkKey+0x2c, midKey+0x28/+0x2c, brightKey+0x28 (the min/max effect-luma fields). Its only reference is the method-pointer table, so it is called through reflection, script or the hot-fix layer, not by a direct `bl`.
+- **Location**: VA `0x8ce6a30`, `0x9983d38`
+- **Excerpt**:
+  ```
+  0x8ce6aac: ldr  s11, [x8, #0x6dc]   ; [0x3be6dc]=0.1
+  0x8ce6ab0: fadd s10, s10, s11
+  0x8ce6ab8: fadd s3, s0, s11
+  ```
+- **Interpretation**: This is the code behind Filter Lab's "falloff = handle + 100" (0.1 × 1000), so the Range part of H-1 is supported at L3 for the panel. The four range values are luma positions: shadows end at `darkMax`, midtones start at `midMin = darkMax + 0.1`, and so on.
+- **Relates to**: E-0042, E-0021; H-1, H-8
+
+### E-0046: Colour-key maths: colour = HSVToRGB(hue, tint, 1); zone key = (1 + bri) × colour × Rec.601 luma(colour); master multiplies in, with a white-balance term, and adds saturation
+- **Date**: 2026-11-23
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-3
+- **Artifact**: A-1.2 `libunity.so`: `ColorKey.SetParam` (VA `0x9983f7c`), `GetRuntimeKeyValue` (`0x9983720`), `ApplyMasterOnRuntimeData` (`0x998337c`), `WhiteBalanceToColorTemperature` (`0x99832d8`), `ConstrainValue` (`0x9983110`)
+- **Method**: Capstone disassembly with float annotation; `HSVToRGB` identified by its method name at the call target `0xaa466f8`.
+- **Observation**: ColorKey fields: +0x10 colour RGBA, +0x20 brightness, +0x24 saturation, +0x28 minEffectLuma, +0x2c maxEffectLuma, +0x30 runtime value. `SetParam(h, s, b, sat)`: colour = `Color.HSVToRGB(h, s, 1)`, +0x20 = b, +0x24 = sat. `GetRuntimeKeyValue`: `L = 0.299R + 0.587G + 0.114B`; runtime = `((1 + b)·R·L, (1 + b)·G·L, (1 + b)·B·L, sat)`. `ApplyMasterOnRuntimeData(k)`: `wb = CorrelatedColorTemperatureToRGB(WhiteBalanceToColorTemperature(masterTemp))`, `Lwb` = Rec.601 luma of wb; out.rgb = `k.rgb × masterColour.rgb × (1 + masterBri) × wb.rgb / Lwb`; out.w = `k.w + masterSat − 1`. `WhiteBalanceToColorTemperature` mirrors around 6500: t ≥ 6500 → `6500·(1 − (t − 6500)/8500)`, t < 6500 → `6500 + 8500·(6500 − t)/6500`. `ConstrainValue` clamps to at most (1, 2, 5, 5).
+- **Location**: VA `0x9983720` and the others above
+- **Excerpt**:
+  ```
+  0x998373c: ldr   s1, [x8, #0x64c]   ; [0x3be64c]=0.587
+  0x9983744: ldr   s3, [x8, #0x828]   ; [0x3bd828]=0.299
+  0x9983750: ldr   s4, [x8, #0x360]   ; [0x3be360]=0.114
+  0x9983764: fdiv  s1, s4, s1          ; 1/L
+  0x9983768: fdiv  s2, s2, s1          ; R·L
+  0x9983778: fadd  s4, s0, s4          ; 1 + brightness
+  0x998377c: fmul  s0, s4, s2
+  ```
+- **Interpretation**: (a) H-5 is supported in form: a zone tint is scaled by its own Rec.601 luma (red 0.299, orange 0.739, lime 0.736, green 0.615, cyan 0.701, blue 0.261, purple 0.264, magenta 0.385 at tint 100), and the master (Simple) is not luma-scaled. Filter Lab's Rec.709 measured numbers differ (red 0.17, cyan 0.78). (b) H-4 is refuted as written: the colour is a plain HSV wheel and its weight is linear in tint (`1 − tint·(1 − hueRGB)`), not `^1.5`; the luma factor makes the visible effect non-linear, which may be what the fit picked up. (c) H-7: brightness is a multiplicative gain `1 + b`, 0 at panel 0 and 2× at panel 100, one rule for every zone; no 2.4/3.3 split in the key maths. (d) H-6: saturation is a key channel, 0–2 with 1 neutral, and master saturation adds to the zone value; no 1.75 constant. The default `masterTemp` 6500 (E-0035) mirrors to 6500, so neutral white balance is expected, but the CCT→RGB output at 6500 was not evaluated.
+- **Relates to**: E-0003, E-0035, E-0044, E-0047; H-4, H-5, H-6, H-7
+
+### E-0047: `CalculateShaderUniformData` → four vectors `key0`, `key1Delta`, `key2Delta`, `keyLerp`; band ramps are linear in luma; no LUT in this path
+- **Date**: 2026-11-23
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-3, Q-4
+- **Artifact**: A-1.2 `libunity.so`: `CalculateShaderUniformData` (VA `0x9983504`), `CaculateRuntimeKeyLerpValue` (`0x998320c`), callers `SetBCGSParam` (`0x9965324`, `0xb814864`), `SetDefaultBCGSParam` (`0xb815560`); vector names from A-1.1 metadata
+- **Method**: Capstone disassembly; call-site search for `bl` targets; names of the uploaded properties from metadata string literals.
+- **Observation**: `CalculateShaderUniformData` calls `ConstrainKeys` (transformed, E-0049), then for the dark (+0x28), mid (+0x30) and bright (+0x38) keys: `k = GetRuntimeKeyValue`, `m = ApplyMasterOnRuntimeData(k)`. It outputs `mDark`, `mMid − mDark`, `mBright − mMid` (via `Vector4.op_Subtraction`) and `CaculateRuntimeKeyLerpValue`, which returns `(1/(midMin − darkMax), −darkMax/(midMin − darkMax), 1/(brightMin − midMax), −midMax/(brightMin − midMax))`. The callers look up four property IDs and set four vectors on the material; `SetDefaultBCGSParam` sets (1, 1, 1, 1) vectors. No texture or LUT bake is called on this path.
+- **Location**: VA `0x9983504`, `0x998320c`, `0x9965324`
+- **Excerpt**:
+  ```
+  0x998323c: ldp  s1, s3, [x8, #0x28]   ; mid min, mid max
+  0x9983240: ldr  s0, [x10, #0x2c]      ; dark max
+  0x9983244: ldr  s4, [x9, #0x28]       ; bright min
+  0x998324c: fsub s0, s1, s0
+  0x9983250: fsub s4, s4, s3
+  0x9983258: fdiv s1, s2, s0            ; −darkMax/(midMin−darkMax)
+  0x9983260: fdiv s0, s2, s0            ; 1/(midMin−darkMax)
+  ```
+- **Interpretation**: The shader is most likely `grade = key0 + key1Delta·saturate(L·x + y) + key2Delta·saturate(L·z + w)` (rgb multiplies colour, w scales saturation), where `keyLerp = (x, y, z, w)` and L is the pixel's luma. That reading follows from the names and the shape of `keyLerp`, but the shader was not read. If correct, the bands are piecewise-linear in luma (H-8 shape is linear, not smoothstep), highlights start at `brightMin` with nothing past it below 1.0 by default (1000/1500 → highlights from luma 1.0), and H-10's LUT bake is refuted for this path. Default range gives `keyLerp = (3.704, −0.111, 2.0, −2.0)`: the dark→mid ramp runs over luma 0.03–0.30 and the mid→bright ramp over 1.0–1.5. Worked example for Apex (Cranked) at default white balance: `key0 ≈ (1.137, 1.166, 0.883, 0.980)`, `key1Delta ≈ (0.254, 0.141, −0.042, 0.040)`, `key2Delta ≈ (−0.159, −0.068, 0.238, −0.020)`.
+- **Relates to**: E-0021, E-0046, E-0042; H-3, H-8, H-10
+
+### E-0048: Stock Unity colour helpers (`ColorToLift`, `ColorToGain`, `LinearToLogC`, `ComputeColorBalance`) are present with standard constants but are not called from the BCGS path
+- **Date**: 2026-11-23
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-4
+- **Artifact**: A-1.2 `libunity.so`, VA `0xda351a4`–`0xda35cf8`
+- **Method**: Capstone disassembly with float annotation; `bl` caller search from the BCGS methods in E-0046 and E-0047.
+- **Observation**: `ColorToLift`, `ColorToInverseGamma` (`1/pow(...)`), `ColorToGain` use Rec.709 0.2126/0.7152/0.0722. `LinearToLogC` uses cut 0.011361, a 5.555556, b 0.047996, c 0.244161. `LinearToGammaSpace` uses 0.0031308, 12.92, 1.055, 1/2.4. `ComputeColorBalance` (`0xda352a4`) uses /60, 0.31271, 0.05/0.1 and the LMS white constants 0.949237, 1.03542, 1.08728. None of these is reached from `SetBCGSParam` → `CalculateShaderUniformData`.
+- **Location**: VA `0xda351a4`–`0xda35cf8`
+- **Interpretation**: These are the post-processing stack's own grading helpers, so their presence (E-0034) does not show that the Graphic Style filter uses lift/gamma/gain or LogC. The filter's own maths is E-0046 and E-0047. Whether the main post stack (tonemap, LogC LUT) runs before or after the BCGS pass is still open (H-3).
+- **Relates to**: E-0034, E-0022; H-3, H-10
+
+### E-0049: The share-code build/parse, `ConstrainKeys` and `UseCustomColorGrading` sit in transformed code pages; not decoded (stopped)
+- **Date**: 2026-11-23
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: A-1.2 `libunity.so`: `GetPlanProfileCode` (VA `0xbbb088c`), `ApplyPlanProfileCode` (`0xbbb17d8`), BCGS `.ctor`/`ConstrainKeys` (page `0x9982000`–`0x9983000`), `UseCustomColorGrading` (`0x9a4fde4`)
+- **Method**: Disassembly at the mapped addresses (E-0043).
+- **Observation**: At each address the bytes do not decode as a valid AArch64 prologue (the first instruction is invalid), while neighbouring functions decode normally. Every readable method also starts with a check on globals at `0x1083c010`/`0x1083c018` that can divert the call to a shared handler at `0x97ca3ac`.
+- **Location**: the VAs above
+- **Interpretation**: These pages are stored transformed by a protection layer. Per AGENTS.md rule 1 the last-resort clause does not cover undoing that layer, and the panel and BCGS functions already give the mapping, so work stopped here. The 22-integer build/parse itself (H-1 field order in code, "raw = key × 1000") therefore stays at L1 + L3-by-inference. Caveat: the per-method guard means a downloaded hot fix could replace any of the shipped functions above, so the maths in E-0044 to E-0047 is what 1.0.60 ships, not necessarily what runs after an update.
+- **Relates to**: E-0033, E-0043, E-0044; H-1
