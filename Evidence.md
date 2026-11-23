@@ -72,14 +72,14 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 | --- | --- | --- | --- |
 | H-1 | The share code is 22 integers: preset slot, enabled, 4 Range values (shadows handle, shadows falloff, highlights handle, highlights falloff), then 4 groups (Simple, Shadows, Midtones, Highlights) of `hue_tint_brightness_saturation`. | L1 | E-0002 |
 | H-2 | Hue is stored as `swatch × 125 + slider × 1.25` over 8 swatches 45° apart. | L1 | E-0002 |
-| H-3 | Grading runs in linear HDR light **before** a Reinhard-style tone map (`v = l / (1 − l)` undoes it). | L1 | E-0003 |
+| H-3 | Grading runs in linear HDR light **before** a Reinhard-style tone map (`v = l / (1 − l)` undoes it). | L1 | E-0003, E-0022 |
 | H-4 | Tint multiplies by a per-swatch colour with weight `1 − (1 − tint/100)^1.5`; the swatch colours are not a plain hue wheel. | L1 | E-0003 |
 | H-5 | A Shadows/Midtones/Highlights tint also darkens, by an amount that depends on the swatch's luminance. | L1 | E-0003 |
 | H-6 | Saturation is applied before tint; Saturation 100 ≈ 1.75× chroma. | L1 | E-0003 |
 | H-7 | Brightness is an exposure gain: 0 is black, linear rise above 50 to ≈2.4× at 100 (≈3.3× for Shadows). | L1 | E-0003 |
-| H-8 | Range handles are positions in linear light; with the default highlights range (1000, 1500) the Highlights group has no effect. | L1 | E-0003 |
+| H-8 | Range handles are positions in linear light; with the default highlights range (1000, 1500) the Highlights group has no effect. | L1 | E-0003, E-0021 |
 | H-9 | The game is built on Unity with IL2CPP, so filter logic splits between C# (compiled native code + `global-metadata.dat`) and shaders/LUTs in asset bundles. Refined by E-0008: there is no `libil2cpp.so`; the compiled code is most likely inside a 275 MB `libunity.so`. | L2 | E-0004, E-0008, E-0010, E-0011 |
-| H-10 | The filter is built on Unity's own "Shadows, Midtones, Highlights" colour adjustment (which also has 4 range values: shadows start/end, highlights start/end), probably baked into a LUT. | L0 | E-0004 |
+| H-10 | The filter is built on Unity's own "Shadows, Midtones, Highlights" colour adjustment (which also has 4 range values: shadows start/end, highlights start/end), probably baked into a LUT. | L0 | E-0004, E-0021, E-0022, E-0023 |
 
 ## Entries
 
@@ -364,3 +364,55 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 - **Location**: `global-metadata.dat` header, bytes 0–263
 - **Interpretation**: Version 23 matches Unity 5.6. Strings are readable, so L2 name searches (E-0018, E-0019, T-8) work. The type, method and field tables don't line up with a stock v23 layout, and REA can't decode v23 at all, so methods can't be tied to their code in `libunity.so` this way. The mismatch could be my assumed record sizes, or a modified layout. It was not investigated, because a modified layout would be a protection measure (AGENTS.md rule 1). L3 on the share-code parser therefore needs another route, for example Ghidra on `libunity.so` with string cross-references (T-5), or L1 observation.
 - **Relates to**: E-0008, E-0018, E-0019; T-5, T-7
+
+### E-0021: A-1's metadata names a custom four-group colour grade, BCGSColorGradingSetting, with a master key, dark/middle/bright keys and min/max effect-luma ranges
+- **Date**: 2026-11-23
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2, Q-3
+- **Artifact**: A-1 (split A-1.1: `global-metadata.dat`, `globalgamemanagers.assets`)
+- **Method**: Python 3 over the metadata identifier table (offset 2,924,284, size 9,775,616), with `re.finditer(b'\x00BCGSColorGradingSetting\x00')`, `b'\x00darkKey\x00'` and `b'\x00UseCustomColorGrading\x00'`, printing ±700 bytes of NUL-separated neighbours. String-literal table (pair 2: offset 534,032, size 2,390,252) searched for `BCGS`. UnityPy 1.25.4 `MonoScript` names in `globalgamemanagers.assets`.
+- **Observation**: Neighbours of `BCGSColorGradingSetting`:
+  ```
+  BCGSColorGradingSetting|ConstrainKeys|CaculateRuntimeKeyLerpValue|balancePoint|maxKelvin|WhiteBalanceToColorTemperature|
+  ApplyMasterOnRuntimeData|key0|key1Delta|key2Delta|keyLerp|CalculateShaderUniformData|dark|bright|SetParams|masterKey|
+  masterTemperature|darkKey|middleKey|brightKey|ColorKey|minEffectLuma|maxEffectLuma|ConstrainValue|GetRuntimeKeyValue|
+  SetParam|minEffectiveLumaRange|maxEffectiveLumaRange|runtimeColor|
+  ```
+  Elsewhere: `GetBCGS|bcgs|SetOverrideBCGS|...|baseBCGS|...|UseCustomColorGrading`, `lerpedBCGS|lerpedACES|lerpedExposure`, `overridBCGS|enableBCGS|...|m_IgnoreCustomColorGrading`, `ForceEnableColorGrading`, `TOGGLE_COLOR_GRADING_LERP`, and the literals `[Trigger] BCGS override` / `[Trigger] BCGS reset`. `MonoScript`s exist for `SimpleColorGrading`, `CODPostEffectChain`, `CODPostEffectChain_PostUber` and `CODPostEffectProfile`. No `ShadowsMidtonesHighlights`, `Midtone` or `_Lut` identifier exists.
+- **Location**: `global-metadata.dat` identifier table, table-relative offset 3,568,121 (`BCGSColorGradingSetting`) and 3,553,769 (`UseCustomColorGrading`)
+- **Interpretation**: Names only (L2), and closeness in the table doesn't prove ownership. Still, the names fit the share code's structure:
+  - one master group plus three luma zones (`masterKey`, `darkKey`/`middleKey`/`brightKey`, compare Simple + Shadows/Midtones/Highlights);
+  - zone limits in luma (`minEffectLuma`/`maxEffectLuma`, `min/maxEffectiveLumaRange`, compare the four Range values);
+  - a temperature/white-balance step (`masterTemperature`, `maxKelvin`, `WhiteBalanceToColorTemperature`);
+  - a `CalculateShaderUniformData` step, which points to shader uniforms rather than a CPU-baked LUT.
+
+  "BCGS" plausibly means brightness/contrast/gamma/saturation, but nothing here confirms that. This is a project-specific grade, not Unity's own Shadows/Midtones/Highlights effect, which weighs against H-10's first half. `UseCustomColorGrading` is the best name for the Graphic Style override switch. Its link to the share code is not shown.
+- **Relates to**: H-3, H-5, H-8 (leads); weighs against H-10 (custom grade, not Unity's SMH; LUT not indicated); T-8
+
+### E-0022: A-1 names a Neutral/ACES tone-mapping mode and a "SimpleACES" post-process shader, and ships a UI shader called "DeACES"
+- **Date**: 2026-11-23
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1 (split A-1.1: `global-metadata.dat`; `assets/bin/Data` serialized files)
+- **Method**: Identifier and string-literal scans as in E-0021, for `Tonemap`, `ACES` and `Reinhard`. UnityPy 1.25.4 `obj.get_raw_data()` on every `Shader` object in `assets/bin/Data`, with printable runs of 4+ bytes searched for shader names. UnityPy's own Shader reader fails on this Unity 5.6.4p4 data (`read_l out of bounds`).
+- **Observation**: Identifier table: `TonemappingMode|Neutral|ACES` (next to E-0021's names), `TonemappingRT`, `_VistaApplyLowTierTonemap`, `SceneSetting.OpenOnepassTonemapping`, `kACESWhitePoint|kACESPackedParameter|kACESShaderName|m_ACESMaterial`, `BeforeTonemapping|AfterTonemapping`. String literals include the shader path `Hidden/PostProcess/SimpleACES`. `Reinhard` occurs nowhere. Among the 65 Shader objects in A-1.1's local data is one named `Unlit/Transparent Colored DeACES` (file `fbf26a2e8acf6af40b6636e9401fad6a`, path id 1, 5,728 bytes). No shader named `Hidden/PostProcess/SimpleACES` is in A-1.1's local data.
+- **Location**: metadata identifier and literal tables; `assets/bin/Data/fbf26a2e8acf6af40b6636e9401fad6a` (A-1.1)
+- **Interpretation**: The game has a tone-mapping step with Neutral and ACES modes and a "SimpleACES" post-process shader. The UI shader name "DeACES" suggests UI colours are pre-compensated for an ACES curve. Filter Lab's H-3 fit undoes a Reinhard-style curve (`l/(1−l)`); if the world is tone-mapped with ACES, that inverse is an approximation. H-3's "grade in linear HDR before a tone map" is still plausible (`BeforeTonemapping`), but the curve itself is likely ACES or Neutral, not Reinhard. This is still names only: which mode Graphic Style uses, and where the grade sits relative to it, needs the shader (in the unreadable packs, E-0014) or code. Worth an L1 check in Filter Lab: fit the screenshots with an ACES inverse.
+- **Relates to**: H-3 (lead: tone map probably ACES/Neutral, not Reinhard); E-0021; T-8, T-9
+
+### E-0023: A-1's base APK carries no colour-grading shader, LUT texture or Texture3D, so the grading assets must be in the asset packs
+- **Date**: 2026-11-23
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-4
+- **Artifact**: A-1 (split A-1.1: `assets/bin/Data`, 228 entries)
+- **Method**: UnityPy 1.25.4 `UnityPy.load('workspace/base/assets/bin/Data')`. Counted object types; for `Texture2D`, `Texture3D`, `Material` and `RenderTexture` read `m_Name`; for `Shader` took names from raw data (E-0022). Filtered names with `(?i)lut|grad|tone|colou?r|style|curve|ramp`.
+- **Observation**: The data holds 37,103 `MonoScript`, 726 `MonoBehaviour`, 98 `Texture2D`, 65 `Shader`, 20 `Material` and no `Texture3D`. The shaders are UI, unlit, blit/copy, depth, shadow, character/standard and Unity built-ins (for example `UI/Default`, `Hidden/BlitCopy`, `CODStandard Static VTDecal/VT_DECAL_DITHER`, `Unlit/Transparent Colored DeACES`). None is a post-process colour grade. No texture or material name matches the filter, apart from a skin `_ssslut` property in a character shader.
+- **Location**: `assets/bin/Data` (A-1.1)
+- **Interpretation**: The grading shader (for example `Hidden/PostProcess/SimpleACES`, E-0022, and whatever `CODPostEffectChain_PostUber` uses) and any LUT are not in the base APK's local assets. They must be in the asset-pack bundles, which are present but unreadable (E-0014). So the maths can't be read from shader source in A-1 under current rules. The remaining L3 route is the C# side (`BCGSColorGradingSetting.CalculateShaderUniformData`, E-0021) via native code (T-5).
+- **Relates to**: E-0014, E-0021, E-0022; H-10; T-5, T-8
