@@ -18,7 +18,7 @@ STATUS = re.compile(r"^(open|supported|(superseded|refuted) by E-\d{4})$")
 MAX_EXCERPT_LINES = 15
 # Only A-1's committed splits (README "Game files"); any other name or A-n directory fails.
 APK_CHUNK = re.compile(
-    r"^apk/A-1/((base|split_config\.arm64_v8a|split_AssetPack(Main|Patch1|Config))\.apk\.part\d{2}|CHUNKS\.sha256)$"
+    r"^apk/A-1/((base|split_config\.arm64_v8a|split_AssetPack(Main|Patch1|Config))\.apk\.part\d{2}|CHUNKS\.sha256)\Z"
 )
 SHA256 = re.compile(r"\b[0-9a-f]{64}\b", re.I)
 
@@ -95,6 +95,30 @@ def check_evidence(errors):
             errors.append(f"Evidence.md: status points to unknown entry {ref}")
 
 
+def apk_path_allowed(path: str) -> bool:
+    """True if path is one of the committed A-1 chunk names. Uses fullmatch so a trailing newline cannot sneak through."""
+    return bool(APK_CHUNK.fullmatch(path))
+
+
+def selftest_apk_chunk() -> int:
+    ok = {
+        "base chunk": apk_path_allowed("apk/A-1/base.apk.part00"),
+        "arm64 chunk": apk_path_allowed("apk/A-1/split_config.arm64_v8a.apk.part01"),
+        "main pack chunk": apk_path_allowed("apk/A-1/split_AssetPackMain.apk.part02"),
+        "hashes file": apk_path_allowed("apk/A-1/CHUNKS.sha256"),
+        "rejects trailing newline": not apk_path_allowed("apk/A-1/base.apk.part00\n"),
+        "rejects extra suffix": not apk_path_allowed("apk/A-1/base.apk.part00.bak"),
+        "rejects other apk dir": not apk_path_allowed("apk/A-2/base.apk.part00"),
+    }
+    failed = [k for k, v in ok.items() if not v]
+    for k, v in ok.items():
+        print(f"{'ok  ' if v else 'FAIL'} {k}")
+    if failed:
+        return 1
+    print("apk allowlist selftest passed")
+    return 0
+
+
 def check_tree(errors):
     try:
         files = subprocess.run(
@@ -106,13 +130,15 @@ def check_tree(errors):
         low = path.lower()
         if low.endswith(BANNED_SUFFIXES) or BANNED_NAMES.search(low):
             errors.append(f"{path}: game files and secrets must not be committed (AGENTS.md rule 2/5)")
-        elif path.startswith("apk/") and not APK_CHUNK.match(path):
+        elif path.startswith("apk/") and not APK_CHUNK.fullmatch(path):
             errors.append(f"{path}: apk/ holds only A-1's split chunks (*.apk.partNN) and CHUNKS.sha256 (AGENTS.md rule 2)")
         elif path.startswith("workspace/") and path != "workspace/README.md":
             errors.append(f"{path}: workspace/ is for local files only")
 
 
 def main():
+    if "--selftest" in sys.argv:
+        return selftest_apk_chunk()
     errors = []
     check_evidence(errors)
     check_tree(errors)
