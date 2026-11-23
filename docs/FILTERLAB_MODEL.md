@@ -1,0 +1,140 @@
+# Filter Lab's model, pinned (the T-9 baseline)
+
+The companion project, [CODM Filter Lab](https://github.com/kuletxcore/CODM-share-code-generator), previews a share code by fitting a model to in-game before/after screenshots (Evidence **E-0003**). That fit mixes three kinds of number: ones confirmed in game, ones measured from screenshots, and ones chosen because they fit best. This file separates them, so the first code-level finding has something exact to be tested against instead of "about 2.4×".
+
+**Source, pinned:** `kuletxcore/CODM-share-code-generator` at commit `076aa1bf7a4341da7eb3f2b1a087cc3834351614` (2026-11-21), files `src/lib/codm.ts`, `src/lib/gpuGrade.ts`, `docs/AFTER-MERGE.md` §7 and `README.md` § Share code format. Transcribed by an agent on 2026-11-23; re-read that commit before quoting a constant in Evidence.md, since the file will keep moving.
+
+**What this file is not.** It makes no claim about the game. Claims, their level and their evidence live in [Evidence.md](../Evidence.md); this is the ruler, not the measurement. Nothing here may be cited as L2 or L3 for what the game does.
+
+## How to use it
+
+When a code or shader finding lands (Tasks T-7, T-8), find its hypothesis below and fill the row's **Found** line with the artifact location and the Evidence ID. Three outcomes, all worth an entry:
+
+- **matches** the pinned value: write it at L3 citing A-1.1/A-1.2, and raise H-n with both entries.
+- **differs**: write the entry at L3, set H-n to `refuted by E-XXXX` or rewrite it, and open the companion-repo issue for T-9 (the calibration screenshots decide which side is wrong).
+- **absent** (the game does it another way): that is still an L3 finding, and usually the most interesting one.
+
+## 1. Share-code side (Q-1, tested by T-7)
+
+Twenty-two integers joined by `_`. Filter Lab's decoder:
+
+| Index | Filter Lab field | Mapping to what the UI shows | Falsifier for the parser |
+| --- | --- | --- | --- |
+| 0 | `preset` | 0–4 = Preset #1–#5 | 1-based slot, or 5 slots over a different range |
+| 1 | `enabled` | 0 or 1 | a bool, or a bit field shared with the preset |
+| 2 | `shadowPos` | 0–1000 handle on the Range bar | display units, or a float 0–1 |
+| 3 | `shadowEdge` | falloff, `≥ 0`; the game writes handle + 100 after a drag, default 300 | a smaller fixed offset, or stored as a width instead of an end |
+| 4 | `highlightPos` | 0–1000 handle | as index 2 |
+| 5 | `highlightEdge` | falloff, `≥ 0`, default 1500 | as index 3 |
+| 6–9 | group **Simple** | `hue tint brightness saturation` | groups in another order, or Simple last |
+| 10–13 | group **Shadows** | as above | as above |
+| 14–17 | group **Midtones** | as above | as above |
+| 18–21 | group **Highlights** | as above | as above |
+
+Per-field raw → panel mapping (`decode`, and the inverse in `encode`):
+
+| Field | Raw range | Filter Lab mapping | Note |
+| --- | --- | --- | --- |
+| hue | 0–1000 | `deg = raw / 1000 × 360` | 8 swatches 45° apart, slider 0–100 between them (`hueFrom`: `swatch × 45 + pos × 0.45`, inverse `swatch × 125 + slider × 1.25`) |
+| tint | 0–1000 | `raw / 10` → 0–100 | |
+| brightness | −1000–1000 | `raw / 20 + 50` → 0–100 | raw 0 is 50, neutral |
+| saturation | 0–2000 | `raw / 20` → 0–100 | raw 1000 is 50, neutral |
+
+Defaults, which double as the neutral code: preset 0, enabled 1, handles 30/300/1000/1500, then `0_0_0_1000` for each of the four groups. Range handles run 0–1000 because "the game refuses a code with a handle past 1000 and imports the default instead" (README, marked confirmed in game).
+
+Validation (`decode`) — all of it is a guess the parser should settle:
+
+- exactly 22 parts, each matching `^-?\d{1,5}$`;
+- indices 0–1 in `[0,4]` and `[0,1]`; 2 and 4 in `[0,1000]`; 3 and 5 `≥ 0` (no upper bound known);
+- group fields in `[0,1000]`, `[0,1000]`, `[-1000,1000]`, `[0,2000]`, in that order;
+- anything else → reject the whole code.
+
+**What the code should tell us that Filter Lab cannot:** the real field names and types (int vs float, and whether a `…/1000f` appears); whether the game *clamps* out-of-range values instead of rejecting them; what a rejected import says on screen; whether the preset slot is an index into a shared preset array; and whether the four group records are one struct type instantiated four times (that would confirm the order is fixed by an array, not by a UI convention).
+
+## 2. The grade maths (Q-2 to Q-4, tested by T-8)
+
+### 2.1 What happens to one pixel, in order
+
+1. **Display → linear light.** `l = clamp(x, 0, 0.999)^2.2`, then a Reinhard-style inverse tone map: `v = l / (1 − l)`.
+2. **Zone weights, once, from the pixel's original display luma** (Rec.709, `0.2126 R + 0.7152 G + 0.0722 B`): `ws = 1 − smoothstep(s0, s1, luma)`, `wh = smoothstep(h0, h1, luma) × (1 − ws)`, `wm = max(0, 1 − ws − wh)`. Highlights can only take what shadows left; the remainder is midtones.
+3. **Four zone passes, in this order: shadows, midtones, highlights, Simple (whole image).** Each pass is scaled by its weight `k` (Simple uses `k = 1`) and runs in two steps: a luma-preserving saturation scale, then a single multiply that applies the tint colour and the exposure together — brightness, and for the three bands only, the zone darkening. Luma is recomputed from the values as they are at that point, so a later zone sees the earlier zones' work.
+4. **Linear light → display.** `y = (v / (1 + v))^(1/2.2)`.
+
+A zone whose `k ≤ 0.001` is skipped; a zone with tint 0, saturation 50 and brightness 50 is marked dead and skipped entirely. If all four are dead the pass is a no-op.
+
+### 2.2 Every constant, with how much to trust it
+
+| Quantity | Filter Lab | Where it came from | Falsifier |
+| --- | --- | --- | --- |
+| Display gamma | 2.2, and `1/2.2` on the way back | fitted | sRGB piecewise transfer, or a 1.0 (no gamma) pipeline |
+| Tone map | Reinhard inverse `v = l/(1−l)`, undone as `v/(1+v)` | fitted, and the reason effects fade near white | ACES/filmic, or no tone map at all |
+| White clamp | `0.999` (≈500× light) | chosen for numerical safety | a real clamp like 1.0 with an epsilon, or none |
+| Luma | Rec.709 weights | assumed | Rec.601, or Unity's `Luminance` with different weights |
+| Band edges | `at(v) = clamp(v/1000, 0, 1.5)^(1/2.2)`; `s0 = at(shadowPos)`, `s1 = max(at(shadowEdge), s0+0.02)`, likewise `h0`, `h1` | fitted: handles are positions in linear light, so display thresholds are the inverse gamma | handles interpreted in display space; the 1.5 clamp; the 0.02 minimum width |
+| Band shape | `smoothstep` between handle and falloff | a guess ("the Highlights band shape is still a guess", AFTER-MERGE §7) | linear ramp, or a band that both starts and ends inside the range |
+| Tint weight | `1 − (1 − t)^1.5`, `t = tint/100` (0.33 at 25, 0.65 at 50) | fitted to two points plus 100 | linear `t`, or exponent 1.0, or a curve texture |
+| Saturation gain | `satGain`: `x = sat/50`; `x ≤ 1 → x`; else `1 + (x−1)(1.75−1)` | fitted; "about 1.75" | a plain ×2 at 100, or a matrix/HSV saturation |
+| Brightness gain | `briGain`: `x = bri/50`; `x ≤ 1 → x^1.56`; else `1 + (top−1)(x−1)`, `top = 2.4`, or **3.3 for Shadows** | fitted; the exponent and both tops are fits | pure `2^(EV)` exposure, the same top for every zone, or a saturating curve |
+| Zone darkening | `zoneDim = 1 − (1 − full)(tint/100)^0.85`, `full = clamp(0.17 + 1.386(luma(swatch) − 0.2126), 0.05, 1)` | fitted from **red and cyan only** | a per-swatch table in code; any formula whose endpoints differ |
+| Swatch colours | eight RGB triples below, then `^2.2` | measured at Tint 100 on the display | a plain hue wheel, or a 3D LUT holding the real values |
+| Composition | saturation → tint → exposure, per zone, luma recomputed per zone | assumed | saturation after tint; a single combined matrix; weights from updated luma |
+
+### 2.3 The eight swatch colours (display values, Tint 100)
+
+| Swatch | RGB | Swatch | RGB |
+| --- | --- | --- | --- |
+| Red | 1, 0, 0 | Cyan | 0, 0.91, 1 |
+| Orange | 1, 0.84, 0 | Blue | 0, 0.35, 1 |
+| Lime | 0.59, 1, 0 | Purple | 0.54, 0, 1 |
+| Green | 0, 1, 0.42 | Magenta | 1, 0, 0.92 |
+
+The Hue slider blends from one swatch towards the next, linearly in display values, then the result is raised to gamma 2.2. "Their second channel is stronger than a plain hue wheel's" — that is the observation the code should confirm or replace.
+
+## 3. Worksheet: H-1 to H-8
+
+Each hypothesis gets what would confirm it, what would refute it, and where in A-1 to look. Per E-0008 the compiled code is inside `lib /arm64-v8a/libunity.so` (no `libil2cpp.so`), with `global-metadata.dat` in `base.apk`; per E-0009 the asset packs are custom `.pak`, so a shader or LUT may not be directly readable.
+
+**H-1 · the 22-number layout.** *Confirm:* one parse of 22 slots in this order (preset, enabled, four Range values, then Simple, Shadows, Midtones, Highlights of four values each), with a struct or array whose field order matches. *Refute:* a different count, groups in another order, or floats stored 0–1 instead of integers. *Look:* runbook step 4 — type names from `global-metadata.dat` near `ShareCode`, `GraphicStyle`, `Customize`; the method behind Import. *Found:* —
+
+**H-2 · hue encoding.** *Confirm:* `swatch × 125 + slider × 1.25` (or `0–1000 → 0–360°` with 8 swatches), and a swatch table with 8 entries 45° apart. *Refute:* hue stored as float degrees, 16 or 12 swatches, or wrapping at 1000. *Look:* runbook steps 3–4; the UI's 8 colour buttons. *Found:* —
+
+**H-3 · linear HDR light before a tone map.** *Confirm:* a grade that runs in linear light with a tone map after it (`l/(1−l)` or an equivalent exposure curve), or a LUT baked from that pipeline. *Refute:* grading in display/sRGB space; a filmic/ACES curve; an LDR pipeline with no HDR target. *Look:* runbook step 5 — the post-process material properties, then step 6 for the tonemap shader. *Found:* —
+
+**H-4 · tint weight and swatch colours.** *Confirm:* a weight curve through 0.33 at Tint 25 and 0.65 at 50 (exponent 1.5 or an equivalent curve/table), and swatch colours that are not a plain hue wheel. *Refute:* linear weight, or wheel-exact colours. *Look:* runbook step 5; if the grade is LUT-baked, the swatch colours are in the bake parameters. *Found:* —
+
+**H-5 · a band tint also darkens.** *Confirm:* a per-zone scalar derived from the swatch's own luminance, applied on top of the tint, and absent for the Simple group. *Refute:* identical darkening for every swatch, darkening on the Simple group too, or none. *Look:* runbook step 5, same method as the tint weight. *Found:* —
+
+**H-6 · saturation before tint, 1.75× at 100.** *Confirm:* luma-preserving chroma scaling applied before the tint multiply, with a top gain near 1.75 (or a curve/table that passes through it). *Refute:* tint first (which would make "Saturation 0 + tint" not produce a tinted grey); a plain ×2; HSV-space saturation. *Look:* runbook step 5; the observable is E-0003's Saturation 0 + Red 25 screenshot. *Found:* —
+
+**H-7 · brightness is exposure, with a Shadows exception.** *Confirm:* a multiplicative gain, black at 0, straight above 50 to about 2.4×, and a different top (about 3.3) for the Shadows zone only. *Refute:* additive brightness, a saturating curve, one top for all four zones, or a different split point than 50. *Look:* runbook step 5. *Found:* —
+
+**H-8 · Range handles and the empty default Highlights.** *Confirm:* band weights whose edges sit in linear light (equivalently the inverse-gamma display thresholds), with highlights taking only what shadows leave, so the default 1000/1500 range leaves the Highlights zone at zero. *Refute:* handles read in display space; independent band weights that can overlap; a non-zero Highlights weight on the default range. *Look:* runbook step 5, then step 6 for a mask or curve texture. *Found:* —
+
+## 4. Check these first — the model's own weak spots
+
+Ordered by how likely the code will disagree, from AFTER-MERGE §7's "Known gaps" and the fits above.
+
+1. **The Highlights band with a moved handle.** With the highlights handle at about 490 the game tinted a narrow band of bright, not-quite-white pixels and left white alone; Filter Lab tints everything above the handle. This cannot be seen on the default range, so it is the cheapest place for the model to be wrong. A band that also *fades out* near white (a second smoothstep, or a weight driven by the tone-mapped value) would explain it.
+2. **Zone darkening.** Fitted from red and cyan only. Any per-swatch table, or a different luminance term, supersedes `0.17 + 1.386(luma − 0.2126)` and the `^0.85`.
+3. **The brightness curve below 50** (`^1.56`). Above 50 the straight line was forced by a real code; below it, the exponent is a fit to one point (Brightness 25 ≈ 0.34). Check whether the Shadows zone uses the same curve shape with only a different top.
+4. **Tint weight and saturation top.** Both are two-point fits. A curve or LUT in the app beats either.
+5. **Whether there is a LUT at all (H-10, Q-4).** If the grade is baked into a `Texture3D` or a 2D strip, the maths may live in the bake code, not the shader — and the swatch colours become texture data (L2), with the bake parameters the L3 target.
+6. **Colour space details** the fit glosses over: 2.2 vs sRGB transfer, the `0.999` clamp, clamping negative light, and whether band weights use the original luma (Filter Lab does) or the value after earlier zones.
+7. **Order of the four passes.** Filter Lab runs Simple last, at full weight, on top of the three bands. Nothing in the observations distinguishes "Simple last" from "Simple first with factorials the same"; the code will.
+
+## 5. Observations that would tighten the model without the bundle (L1 only)
+
+These are owner-run, one-setting screenshots like E-0003's, and they can only raise confidence at L1 — a fit is still a fit (AGENTS.md rule 8):
+
+- Highlights handle moved to about 490, with a white patch and a bright-grey patch in frame: this is the only way to pin the band shape from outside.
+- Tint 25 and 50 on **lime and blue** as well as red and cyan: the darkening formula currently has two data points.
+- Brightness 80 and 90: separates a straight line above 50 from a saturating curve.
+- Shadows Brightness 25: tests whether the `^1.56` below-50 shape is shared with the Shadows zone's 3.3 top.
+- The Customize Color screen itself, captured: raw values next to slider positions would confirm §1's mappings (Q-5) without any code.
+
+## 6. When a finding lands
+
+1. One entry per claim in [Evidence.md](../Evidence.md), L3, citing A-1.1/A-1.2 (or the `.pak` split if the asset is there) and at most 15 lines of quote.
+2. Update the entry's hypothesis row: level, plus the new entry ID.
+3. If code and Filter Lab disagree, open the issue in the companion repo with both IDs (T-9) rather than quietly changing the worksheet.
+4. If the finding changes a constant, add the expected pixel value for one of the calibration screenshots to the issue, so the disagreement is testable in both directions.
