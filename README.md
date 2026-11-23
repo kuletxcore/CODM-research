@@ -14,6 +14,7 @@ This is the companion to [CODM Filter Lab](https://github.com/kuletxcore/CODM-sh
 | [docs/PROGRESS.md](docs/PROGRESS.md) | Research questions, task board and who is working on what. Start here to contribute. |
 | [docs/FILTERLAB_MODEL.md](docs/FILTERLAB_MODEL.md) | Filter Lab's model pinned at one commit: every fitted constant, the H-1 to H-8 confirm/refute worksheet, and where the fit is weakest. The baseline for T-9. |
 | [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md) | End-to-end plain-language write-up: share code → panel → BCGS keys → Uber shader → ACES output, with an Apex (Cranked) worked example and static-sRGB replication notes (E-0044 to E-0054). |
+| [docs/ARENA_FINDINGS.md](docs/ARENA_FINDINGS.md) | Index of every Arena branch and PR: task, final E-IDs, one-line findings with levels, what was superseded, and state today. |
 | [docs/IMPORT_FLOW.md](docs/IMPORT_FLOW.md) | How to apply a Filter Lab share code in game (owner- and site-provided context, E-0037 to E-0041): the site's seven steps, confirmed by the owner. Recordings and screenshots are not in the repo. |
 | [docs/PREPWORK.md](docs/PREPWORK.md) | What the analysis environment needs, and what was verified on 2026-11-23. |
 | [docs/DECOMPILATION_PLAN.md](docs/DECOMPILATION_PLAN.md) | The runbook for the first analysis pass on the 1.0.60 APK. |

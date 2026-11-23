@@ -98,7 +98,7 @@ Each hypothesis gets what would confirm it, what would refute it, and where in A
 
 **H-2 · hue encoding.** *Confirm:* `swatch × 125 + slider × 1.25` (or `0–1000 → 0–360°` with 8 swatches), and a swatch table with 8 entries 45° apart. *Refute:* hue stored as float degrees, 16 or 12 swatches, or wrapping at 1000. *Look:* runbook steps 3–4; the UI's 8 colour buttons. *Found:* supported at L3 (UI side): the panel stores 8 swatches and 45° per swatch and builds hue = `(slider + swatch)·45/360` (E-0044). Slider limits in the prefab were not read; with 0–1 this is exactly `swatch×125 + slider×1.25` in raw units.
 
-**H-3 · linear HDR light before a tone map.** *Confirm:* a grade that runs in linear light with a tone map after it (`l/(1−l)` or an equivalent exposure curve), or a LUT baked from that pipeline. *Refute:* grading in display/sRGB space; a filmic/ACES curve; an LDR pipeline with no HDR target. *Look:* runbook step 5 — the post-process material properties, then step 6 for the tonemap shader. *Found:* L3, partly confirmed / Reinhard half refuted (E-0050, E-0051). The Uber fragment grades and exposes in linear light, then applies a rational tone curve with a `+0.14` denominator and `pow(., 0.4545)`. The `0.14` is multiplied into all four coefficients on the CPU side (`_aces_pack = (a,b,c,d) × 0.14`, E-0056), so it is part of the shader's algebra; the coefficients themselves are settings data; the Narkowicz literals `2.51/0.03/2.43/0.59` occur nowhere in the 275 MB binary (E-0057). Filter Lab's Reinhard undo is the wrong curve; the linear-before-tonemap half stands. Many `CODPostEffectProfile` records store Narkowicz's (2.51, 0.03, 2.43, 0.59) *divided by* 0.14, so after the CPU multiply the uploaded pack *is* the reference curve (E-0072, L2); WinnerCircle and GameFrontEnd store different groups. A preview should use the Narkowicz inverse as the default gameplay stand-in, and a profile-specific (or screenshot-fitted) inverse for those named exceptions. Field identity is inferred, not type-tree confirmed (T-18).
+**H-3 · linear HDR light before a tone map.** *Confirm:* a grade that runs in linear light with a tone map after it (`l/(1−l)` or an equivalent exposure curve), or a LUT baked from that pipeline. *Refute:* grading in display/sRGB space; a filmic/ACES curve; an LDR pipeline with no HDR target. *Look:* runbook step 5 — the post-process material properties, then step 6 for the tonemap shader. *Found:* L3, partly confirmed / Reinhard half refuted (E-0050, E-0051). The Uber fragment grades and exposes in linear light, then applies a rational tone curve with a `+0.14` denominator and `pow(., 0.4545)`. The `0.14` is multiplied into all four coefficients on the CPU side (`_aces_pack = (a,b,c,d) × 0.14`, E-0056), so it is part of the shader's algebra; the coefficients themselves are settings data; the Narkowicz literals `2.51/0.03/2.43/0.59` occur nowhere in the 275 MB binary (E-0057). Filter Lab's Reinhard undo is the wrong curve; the linear-before-tonemap half stands. Many `CODPostEffectProfile` records store Narkowicz's (2.51, 0.03, 2.43, 0.59) *divided by* 0.14, so after the CPU multiply the uploaded pack *is* the reference curve (E-0072, L2); WinnerCircle and GameFrontEnd store different groups. A preview should use the Narkowicz inverse as the default gameplay stand-in, and a profile-specific (or screenshot-fitted) inverse for those named exceptions. Field identity is confirmed at L2 from the IL2CPP field tables (`aces_a..d`, `aces_pack`, `whitePoint`; E-0088, E-0093). Format 18 has no field-name type tree (E-0093).
 
 **H-4 · tint weight and swatch colours.** *Confirm:* a weight curve through 0.33 at Tint 25 and 0.65 at 50 (exponent 1.5 or an equivalent curve/table), and swatch colours that are not a plain hue wheel. *Refute:* linear weight, or wheel-exact colours. *Look:* runbook step 5; if the grade is LUT-baked, the swatch colours are in the bake parameters. *Found:* refuted as written (L3, E-0046): key colour = `Color.HSVToRGB(hue, tint, 1)`, a plain HSV wheel (orange (1, 0.75, 0), not 0.84), linear in tint per channel. The zone luma factor of H-5 makes the visible result non-linear, which may be what the `^1.5` fit absorbed.
 
@@ -140,3 +140,52 @@ These are owner-run, one-setting screenshots like E-0003's, and they can only ra
 2. Update the entry's hypothesis row: level, plus the new entry ID.
 3. If code and Filter Lab disagree, open the issue in the companion repo with both IDs (T-9) rather than quietly changing the worksheet.
 4. If the finding changes a constant, add the expected pixel value for one of the calibration screenshots to the issue, so the disagreement is testable in both directions.
+
+
+## 6. T-9 delta: where the preview disagrees with the code, and what to change
+
+Written by Arena Agent Mode, 2026-11-24, for the generator-side work that T-9 / issue #57 gates. **Nothing here changes the facts about the game** — those are §3's `Found` lines. This section says where Filter Lab's *preview* disagrees with them, how big each disagreement is, and which change is actually worth making.
+
+Reproduce with `python3 scripts/compare_models.py` (`all` for the numbers, `probe` for the band-domain effect, `ablate` for the table below). Both models are re-implemented from §2 above and `docs/HOW_IT_WORKS.md` §2–4; no game bytes are read. Gates that must pass first: model A reproduces the published `keyLerp = (3.704, −0.111, 2.0, −2.0)`, and the neutral code is an exact identity in both models (E-0078).
+
+### 6.1 Measured disagreement, 8-bit display levels
+
+| Code | mean Δ | worst Δ | where the worst is |
+| --- | --- | --- | --- |
+| neutral (default) | **0.0** | 0.0 | — both are an exact identity |
+| Apex-like | **5.8** | 13.1 | saturated reds, sky |
+| strong (tint 60–70, sat 70–75, hue 90°/180°) | **50.5** | 235.8 | near-white greys |
+
+Apex-like looks are already close. The exposure is in **high-tint** looks, and there it fails catastrophically rather than gracefully.
+
+### 6.2 The two structural causes
+
+**1. Four sequential full-strength passes vs one interpolated key.** This is the big one. §2.2 applies each group as `v = lerp(v, v·swatch, tw)·gain` with the next group building on the result; the shader instead builds **one key per pixel** (`k = k0 + k1Δ·w1 + k2Δ·w2`, E-0045) and applies `v = lerp(L, v, k.w)` once, then `v = k.rgb · v` once (E-0050). The difference is not cosmetic. On `grey 0.95` with the strong code, the preview's Simple group (sat 70, tint 40, red swatch) saturates first — lifting blue to about the luma — and only then multiplies by a swatch whose blue channel is 0, landing blue on **0.000**; the code model outputs **0.925**. A tinted-later pass can zero a channel that a proper single-key multiply would never touch. Measured: dropping Simple sat 70→50 moves that patch from 235.8 to 65.8, and Midtones tint 70→40 moves it to 35.3.
+
+**2. Band weights read on display luma.** §2.2's `at(v) = (v/1000)^(1/2.2)` plus `smoothstep` on display luma is not the shader's form; the shader reads `saturate(L·x + y)` on **scene-linear** Rec.709 luma with the handles in linear light (E-0047). Two consequences. The thresholds are far too high: `at(30) = 0.203` and `at(300) = 0.578`, so the preview's Shadows band is fully closed above display 0.58 and *never opens on ordinary midtones*, where the shader gives display 0.50 a Shadows weight of 0.55. And the Highlights band is **structurally unreachable** — `at(1000) = 1.000` is the maximum possible display luma — so the preview leaves Highlights at weight 0 for every LDR pixel by construction, while the shader reaches weight 1.0 at display 0.95 (E-0079). Fixing this alone takes the strong case from 50.5/235.8 to **28.5/106.1**.
+
+### 6.3 The fitted constants are not the weak spot — do not "fix" them
+
+Ablated one at a time (mean/worst Δ, E-0078):
+
+| swap in the preview | Apex | strong |
+| --- | --- | --- |
+| (none — as fitted) | 5.8 / 13.1 | 50.5 / 235.8 |
+| band domain → scene-linear | 5.2 / 13.4 | **28.5 / 106.1** |
+| saturation → shader's 0–2 plane | 5.8 / 13.1 | 49.6 / 235.8 |
+| brightness → shader's `1+bri` | 6.1 / 14.6 | 49.7 / 235.8 |
+| zone darkening → shader's Rec.601 factor | **55.8 / 103.9** | 65.9 / 235.8 |
+
+So: the sat `1.75` top and the `^1.56` / 2.4 / 3.3 brightness fits are compensating for the composition error and swapping them in changes almost nothing; and replacing the fitted zone-darkening curve with the shader's `L601(col)` factor makes things **worse** (5.8 → 55.8 on Apex). Leave §2.2's constants alone until the composition is fixed — re-tuning them against the current structure is fitting to a wrong skeleton.
+
+### 6.4 Order to change things in
+
+1. **Compose one key, not four passes.** Interpolate the four groups into `k` per pixel, then `lerp(L, v, k.w)` once and `k.rgb · v` once, per E-0045/E-0050. This is the change that matters and it is the expensive one; it also makes §2.2's per-pass darkening weighting moot.
+2. **Move the band weights to scene-linear luma** with linear handles (E-0047). Cheap, independent, and it is what makes Highlights (and ordinary midtone Shadows) behave at all.
+3. **Then re-fit** the sat/brightness/zone-dim curves against the new skeleton, if any residual remains. Not before.
+
+### 6.5 What remains unvalidated
+
+All of §6.1–6.3 is **L2 arithmetic on two documented models**: it says the two models disagree and where, not which one the game matches. The tone curve is **not** part of the disagreement — once the same display pixel is mapped in through the ACES inverse and out again, the neutral case is exact to 0.0, so replacing the Reinhard stretch with another fitted curve buys nothing (T-16 already moved the preview to ACES, which is sufficient). The remaining work for T-9's own acceptance criteria is the L4 step: same share code, documented quality tier and bloom state, screenshot comparison, with residual error reported separately for bright bloomed pixels and for non-Narkowicz profiles (E-0072).
+
+Cheapest falsifier for §6.2 point 2: a look with a non-neutral Highlights group and a lowered highlight handle. If the preview is right once the band domain is fixed, bright-but-not-white regions shift; if the shipped game leaves them alone on bloom-free content, the band domain is wrong and this section needs revising.
