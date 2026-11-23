@@ -685,3 +685,74 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 - **Excerpt**: see the two unverified fragments in Observation (4 lines)
 - **Interpretation**: This is owner-provided L1 context for the in-game import flow, not a finding from A-1. The path matches the Custom 1–5 import UI already named in metadata and prefabs (E-0018, E-0028, E-0036). Doing this under MP MODE matches E-0018's per-mode stored values (MP, BR, DMZ, PvE). Importing appears to overwrite the selected custom slot's existing plan (here Custom 1). The owner's canonical steps (Import → GO, select slot, paste, APPLY after confirmation) and the Filter Lab README section "Using a code in game" describe the same flow; the owner stated that the site's instructions are accurate, which is an owner statement, not game evidence. The code fragments are consistent with the underscore-separated integer format already documented in E-0002 and docs/FILTERLAB_MODEL.md §1 (integers, including negatives, joined by `_`). They are truncated and may be misread, so the token count cannot be checked and they neither confirm nor refute H-1's 22-number layout. No Customize Color sliders were observed. The Graphic Style 22-number parser is still unidentified (E-0019, E-0036).
 - **Relates to**: E-0002, E-0018, E-0028, E-0036, E-0019; H-1 (format consistent, count unverified); Q-5, Q-6
+
+### E-0038: Owner confirmed the Filter Lab site's seven import steps; Import → GO opens the dialog, and APPLY asks to overwrite
+- **Date**: 2026-11-23
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-1, Q-5
+- **Artifact**: n/a (external): Filter Lab site import instructions (Make your own → Generator, "Code copied / Now in CODM") and owner-provided recordings/screenshots (not committed)
+- **Method**: The owner sent a screenshot of the Filter Lab site's "Code copied / Now in CODM" import guide and stated that the site's instructions are accurate and match the in-game flow (owner statement, not game-file evidence). A second owner recording of the same import was reviewed. No media files were added to the repo.
+- **Observation**: The site lists these seven steps: (1) SETTINGS (From the CODM lobby); (2) AUDIO AND GRAPHICS; (3) PICK YOUR MODE TAB (MP, BR, DMZ...); (4) GRAPHIC STYLE → IMPORT → GO; (5) CHOOSE A CUSTOM SLOT; (6) PASTE THE CODE (Into "Enter the Share code"); (7) APPLY. In the second recording, after APPLY a dialog appears: "Attention: This action will overwrite your current custom style settings. Confirm?" with CANCEL / OK. After OK, green text reads "Successfully applied." The import popup is opened by IMPORT → GO, not by CUSTOMIZE COLOR (which has its own GO and was not used). The owner stated that these site steps are accurate and consistent with the recordings.
+- **Location**: Filter Lab site import guide; running-game Graphic Style import UI; media not in the repo
+- **Excerpt**:
+  ```
+  1 SETTINGS (From the CODM lobby)
+  2 AUDIO AND GRAPHICS
+  3 PICK YOUR MODE TAB (MP, BR, DMZ...)
+  4 GRAPHIC STYLE → IMPORT → GO
+  5 CHOOSE A CUSTOM SLOT
+  6 PASTE THE CODE (Into "Enter the Share code")
+  7 APPLY
+  Attention: This action will overwrite your current custom style settings. Confirm?
+  ```
+- **Interpretation**: This is owner- and site-provided L1 context, not a finding from A-1. It tightens E-0037's import path: the site's seven steps are the canonical list; the overwrite prompt is a sub-step of APPLY and does not add an eighth site step. An earlier frame-based read that Customize Color opens the import dialog is wrong. The README wording in E-0036/E-0037 describes the same flow in shorter form.
+- **Relates to**: E-0037, E-0018, E-0028, E-0036; Q-5
+
+### E-0039: Import was repeated for MP and BR; Custom 1 is the default Import-popup highlight, and in BR it was also chosen from the style dropdown first
+- **Date**: 2026-11-23
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-1, Q-6
+- **Artifact**: n/a (external): owner-provided in-game recordings (not committed)
+- **Method**: Review of a second owner recording of applying the same kind of share code, plus the owner's earlier note that Custom 1 (highlighted around 0:25 in the first recording) is the slot being overwritten. Media not stored in the repo.
+- **Observation**: In the Import popup, CUSTOM 1 is highlighted by default. In BR mode, the owner first picked Custom 1 from the graphic-style dropdown next to that mode's Graphic Style, then used Import → GO. The owner repeated the import for both MP and BR.
+- **Location**: running-game Graphic Style UI, MP MODE and BR MODE; recordings not in the repo
+- **Interpretation**: Repeating the import under MP and BR supports E-0018's per-mode stored values (MP, BR, DMZ, PvE): each mode has its own Graphic Style setting, and a code is applied to the selected custom slot in the current mode. Choosing Custom 1 in the mode dropdown before Import, and seeing it already highlighted in the popup, fits overwriting that slot's plan (E-0037, E-0038). This is L1 owner observation, not code-level proof of how the values are stored.
+- **Relates to**: E-0018, E-0037, E-0038; Q-6
+
+### E-0040: Filter Lab's Apex (Cranked) page shows the 22-integer share code the owner pasted in the recording
+- **Date**: 2026-11-23
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L0
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: n/a (external): Filter Lab Apex (Cranked) page (owner screenshot; not committed) and owner statement about the recording
+- **Method**: The owner stated that the code pasted in the recording is the Filter Lab look "Apex (Cranked)", based on the MW4 MP preset with tweaked settings. A second recording showed a share code on the clipboard; a later owner screenshot of the site's Apex (Cranked) page shows the same 22-integer string. Media not stored in the repo.
+- **Observation**: The Filter Lab page titled APEX (CRANKED), tagged ADVANCED and MW4, with the CRANKED toggle on, displays this share code:
+  ```
+  0_1_30_300_1000_1500_176_130_240_1000_190_130_-40_980_131_310_220_1020_0_0_0_1000
+  ```
+  That string has 22 underscore-separated integers, including a negative. A Generator "Code copied" screenshot showed the matching prefix `0_1_30_300_1000_1500_176_130_240_1...`. The owner stated this is the code that was pasted in the recording. The first recording's on-screen fragments in E-0037 stay partial and unverified.
+- **Location**: Filter Lab Apex (Cranked) page, owner screenshot; recordings not in the repo
+- **Excerpt**:
+  ```
+  0_1_30_300_1000_1500_176_130_240_1000_190_130_-40_980_131_310_220_1020_0_0_0_1000
+  ```
+- **Interpretation**: Confirmed as shown on the Filter Lab site and identified by the owner, but this is still owner/site context, not game-file evidence, so the level stays L0 (a claim from outside this project). The count and `_`-joined integer form, including a negative, are consistent with E-0002 and docs/FILTERLAB_MODEL.md §1 / H-1. No field mapping is claimed. The E-0037 fragments should not be treated as a second code. Apex (Cranked) is a different look from Apex (E-0041). The in-game parser is still unidentified (E-0019, E-0036).
+- **Relates to**: E-0002, E-0037, E-0041; H-1 (count and format consistent, no mapping claimed)
+
+### E-0041: Filter Lab's Apex look page claims a Customize Color readout for that look, unverified against the game
+- **Date**: 2026-11-23
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L0
+- **Status**: open
+- **Question**: Q-5
+- **Artifact**: n/a (external): https://codm.kuletxcore.workers.dev/look/apex (fetched page text; owner-linked)
+- **Method**: The owner linked the Filter Lab Apex look page. Page text was fetched; the share-code string was not in that fetched text (likely rendered client-side) and is not invented here. The Customize Color table below is quoted from the fetched page.
+- **Observation**: The page title is "Apex", subtitle "MW4 Multiplayer: hazy daylight, golden mids". A table headed "In the game's Customize Color — the values the code sets, as the game rounds them on screen" lists: Simple · Preset #1 = Colour Lime 0, Tint 3, Sat 50, Bright 62; Shadows = Red 7, Tint 7, Sat 49, Bright 47; Midtones = Orange 26, Tint 23, Sat 50, Bright 52; Highlights = Red 0, Tint 0, Sat 50, Bright 50. The Range bar is described as shadows end at 30, highlights start at 1000, on a 0–1000 bar (the game shows handles without numbers).
+- **Location**: https://codm.kuletxcore.workers.dev/look/apex
+- **Interpretation**: This is the Filter Lab site's claimed mapping for the (non-Cranked) Apex look: owner/site-provided, unverified against game files, and not evidence of what the shipped app stores or displays. It is a useful later cross-check target for E-0036 and the slot/UI model (Q-5). It must not be read as a field mapping of the Apex (Cranked) code in E-0040; the site treats Apex and Apex (Cranked) as different looks. No field mapping is claimed here.
+- **Relates to**: E-0040, E-0036, E-0002; Q-5; H-1, H-2 (cross-check target only)

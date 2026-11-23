@@ -13,7 +13,7 @@ This is the companion to [CODM Filter Lab](https://github.com/kuletxcore/CODM-sh
 | [Evidence.md](Evidence.md) | **The evidence log.** Every concrete finding, with its source, method and confidence level. If it isn't here, it isn't a finding. |
 | [docs/PROGRESS.md](docs/PROGRESS.md) | Research questions, task board and who is working on what. Start here to contribute. |
 | [docs/FILTERLAB_MODEL.md](docs/FILTERLAB_MODEL.md) | Filter Lab's model pinned at one commit: every fitted constant, the H-1 to H-8 confirm/refute worksheet, and where the fit is weakest. The baseline for T-9. |
-| [docs/IMPORT_FLOW.md](docs/IMPORT_FLOW.md) | How to apply a Filter Lab share code in game (owner-provided L1 context, E-0037): Import → GO, select a Custom slot, paste, APPLY after confirmation. The recording is not in the repo. |
+| [docs/IMPORT_FLOW.md](docs/IMPORT_FLOW.md) | How to apply a Filter Lab share code in game (owner- and site-provided context, E-0037 to E-0041): the site's seven steps, confirmed by the owner. Recordings and screenshots are not in the repo. |
 | [docs/PREPWORK.md](docs/PREPWORK.md) | What the analysis environment needs, and what was verified on 2026-11-23. |
 | [docs/DECOMPILATION_PLAN.md](docs/DECOMPILATION_PLAN.md) | The runbook for the first analysis pass on the 1.0.60 APK. |
 | [docs/sources/videos.md](docs/sources/videos.md) | Notes from the two REA videos that started this project. |
