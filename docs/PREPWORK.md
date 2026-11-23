@@ -31,6 +31,20 @@ In this container, `github.com` serves git clones of public repositories but ret
 
 **Ghidra ≥ 12.2.** Same constraint. Download the release zip where GitHub works, extract it, and set `GHIDRA_INSTALL_DIR`. Ghidra is needed only if the filter logic turns out to live in native code (`libil2cpp.so`, `libunity.so`), which is likely for a Unity IL2CPP title (H-9).
 
+### 2026-11-23, second environment: an Arena coding sandbox (no engines, no egress)
+
+A second session ran in an Arena coding sandbox (2 vCPU, 3 GB RAM, 20 GB disk, no JDK) and hit harder limits than the container above. Verified there (Evidence E-0005):
+
+| Check | Result |
+| --- | --- |
+| Node.js for REA | ❌ 22.22.3; REA 6.10.1 needs `^22.23.4 \|\| ^24.22.1 \|\| >=26.12.1` and refuses to start |
+| A supported Node from an allowlisted registry | ❌ PyPI `nodejs-wheel-binaries` stops at 22.20.0 and 24.19.0 (26.x only release candidates); `nodejs.org` is unreachable, so `n`/`nvm`/`fnm` can't help |
+| GitHub release assets (JADX JAR, Ghidra zip) | ❌ `github.com/.../releases/download/...` answers 302 to `objects.githubusercontent.com` / `release-assets.githubusercontent.com`, which are unreachable |
+| JDK | ❌ none preinstalled; PyPI `jdk4py` 25.0.5.1 (manylinux x86_64) would supply one, if a JAR or Ghidra zip could be fetched |
+| APKMirror, the owner's shared folder | ❌ TLS handshake reset (`SSL_ERROR_SYSCALL`); only `github.com`, `codeload.github.com`, `api.github.com`, `registry.npmjs.org`, `pypi.org` and `files.pythonhosted.org` answer |
+
+Consequence: the first pass must run where the engines can be installed **and** the bundle can be fetched (option 1 above). The fallback that stays inside the rules is an owner-run, read-only listing: `python3 scripts/inventory_bundle.py <bundle or splits dir>` prints entry names, sizes and counts only, and never file contents, so its output can be pasted into the issue like any other measurement.
+
 **Not needed:** IDA, Hopper, JEB, Kuna. Use them only with your own licence.
 
 After installing, check with:

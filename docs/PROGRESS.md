@@ -23,9 +23,10 @@ States: `open` · `claimed` · `blocked` · `done`.
 | T-1 | Lay groundwork: repo structure, evidence log, agent instructions, disclaimer, CI check | done | Claude Code, 2026-11-23 | E-0001 to E-0004 |
 | T-2 | Install REA and verify the MCP server | done | Claude Code, 2026-11-23 | E-0001 |
 | T-3 | Get the 1.0.60 APK into the analysis environment | done | owner + Claude Code, 2026-11-23 | A-1 (artifact register), source: APKMirror (docs/PREPWORK.md §3), verified with `scripts/fetch_apk.sh` |
-| T-4 | ~~Single APK or bundle?~~ It's an `.apkm` bundle with 5 asset packs (A-1). Still open: whether the filter shaders ship in it or arrive later in downloaded resource packs | open | | |
+| T-4 | ~~Single APK or bundle?~~ It's an `.apkm` bundle with 5 asset packs (A-1). Still open: whether the filter shaders ship in it or arrive later in downloaded resource packs | blocked | Arena Agent Mode (Arena coding agent), 2026-11-23 | Blocked, no entries yet: the Arena sandbox can't start REA, install JADX/Ghidra or reach APKMirror or the owner's shared folder (E-0005). Ready for the next attempt: `scripts/inventory_bundle.py` (entry names, sizes and counts only) |
 | T-5 | Install the JADX provider (`REA_JADX_MCP_JAR`) and Ghidra ≥ 12.2 (`GHIDRA_INSTALL_DIR`). GitHub release downloads are blocked in the cloud container: docs/PREPWORK.md §2 | open | | |
 | T-6 | First pass, Q-0: engine and layout of the APK (runbook step 1–3). **Not before 2026-11-26 06:00 Asia/Manila.** | open | | |
 | T-7 | First pass, Q-1: find the share-code parser (runbook step 4) | open | | |
 | T-8 | First pass, Q-2/Q-4: find the colour-grading shader or LUT builder (runbook step 5–6) | open | | |
 | T-9 | Compare code-level findings with Filter Lab's calibrated model and open issues in the companion repo where they differ | open | | |
+| T-10 | Unblock T-4: run `scripts/inventory_bundle.py` on A-1.1 to A-1.8 in an environment that has the bundle and the engines (or take the owner-run, names-only listing of the same archives) and record the shader/LUT inventory as T-4's evidence | open | | |

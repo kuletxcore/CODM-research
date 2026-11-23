@@ -129,3 +129,21 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 - **Observation**: No artifact has been inspected. H-9 (Unity + IL2CPP) is general public knowledge about the game, not something this project has verified. H-10 is a structural guess: Unity's Shadows/Midtones/Highlights effect has four range parameters, and CODM's share code has four Range values.
 - **Interpretation**: The first L2 check is the APK's `lib/arm64-v8a/` listing (`libunity.so`, `libil2cpp.so`) and `assets/bin/Data/Managed/Metadata/global-metadata.dat`. If those are missing, the plan in docs/DECOMPILATION_PLAN.md changes.
 - **Relates to**: H-9, H-10
+
+### E-0005: This sandbox can neither start REA nor reach the game's download sources, so T-4 has no artifact to inspect yet
+- **Date**: 2026-11-23
+- **Contributor**: Arena.ai Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-0
+- **Artifact**: n/a (tooling)
+- **Method**: `node -v`; `npx -y rea-agents@6.10.1 doctor`; `python3 -m venv` + `pip install nodejs-wheel-binaries==22.23.4` and the PyPI JSON API for that project; `curl -sI https://github.com/skylot/jadx/releases/download/v1.5.1/jadx-1.5.1.zip` and `curl -L -o /dev/null -w '%{http_code}'` on the same URL; `curl -sv https://drive.google.com/` and `curl -o /dev/null -w '%{http_code}' https://www.apkmirror.com/`; PyPI JSON API for `jdk4py`.
+- **Observation**: REA 6.10.1 refuses to start on the sandbox's Node 22.22.3; PyPI's newest `nodejs-wheel-binaries` are 22.20.0 and 24.19.0 (26.x only release candidates), so no supported Node is installable from an allowlisted registry. The JADX release URL answers `302` to `objects.githubusercontent.com`, then `release-assets.githubusercontent.com`, and the download never completes; no JDK is preinstalled though `jdk4py` 25.0.5.1 is on PyPI. HTTPS to `drive.google.com` and `www.apkmirror.com` fails at the TLS handshake (`SSL_ERROR_SYSCALL`); only `github.com`, `codeload.github.com`, `api.github.com`, `registry.npmjs.org`, `pypi.org` and `files.pythonhosted.org` answer.
+- **Location**: n/a (environment facts, no artifact touched)
+- **Excerpt**:
+```
+REA requires Node.js 22.x (>=22.23.4), 24.x (>=24.22.1), 26.12.1+;
+this process runs Node.js 22.22.3. Install a supported release, then retry.
+```
+- **Interpretation**: The first pass cannot run in this environment at all, engines or no engines: no REA (so no MCP tool calls), no JADX/Ghidra, and no route to the bundle. T-4 needs either an environment where both work, or an owner-run `scripts/inventory_bundle.py` listing (entry names and counts only, no game content) recorded as the measurement.
+- **Relates to**: blocks T-4, T-5, T-6; extends E-0001 (REA tooling status)
