@@ -1,0 +1,158 @@
+# How CODM's custom colour filter works
+
+Plain-language walkthrough of what the 1.0.60 global build does with a Customize Color / share-code look, from the 22 integers to the pixels on screen. Maths are in our own words; confidence and sources are the E-numbers. Game files stay out of this document.
+
+Companion: [FILTERLAB_MODEL.md](FILTERLAB_MODEL.md) (the preview fit we test against), [IMPORT_FLOW.md](IMPORT_FLOW.md) (how to paste a code in game).
+
+## In one paragraph
+
+A share code is twenty-two integers. The Customize Color panel turns those into four colour keys (Simple, Shadows, Midtones, Highlights) and a Range. The game packs the three zone keys, after multiplying Simple into each of them, into four GPU vectors (`key0`, `key1Delta`, `key2Delta`, `keyLerpData`). The Uber post-effect shader then, per pixel, picks a blend of those keys from the pixel's Rec.709 luma, applies saturation then colour/brightness, multiplies by exposure, runs a Narkowicz-form ACES tone map, and encodes with `pow(., 1/2.2)`. There is no LUT on this path.
+
+## 1. Share code → panel values
+
+**Format (L1 site + L3 panel inference).** Twenty-two integers joined by `_` (E-0040, E-0042):
+
+| Index | Meaning | Raw range | Panel reading |
+| --- | --- | --- | --- |
+| 0 | Preset slot | 0–4 | Custom 1–5 |
+| 1 | Enabled | 0 or 1 | on/off |
+| 2, 3 | Shadows handle, falloff | handle 0–1000; falloff ≥ 0 (editor writes handle+100) | Range bar |
+| 4, 5 | Highlights handle, falloff | same | Range bar |
+| 6–9 | Simple: hue, tint, brightness, saturation | see below | whole-image controls |
+| 10–13 | Shadows group | same | Shadows tab |
+| 14–17 | Midtones group | same | Midtones tab |
+| 18–21 | Highlights group | same | Highlights tab |
+
+Per-field raw ↔ panel (E-0044, E-0045; slider domain confirmed 0–1 by the panel `.ctor`'s `0.125 = 1/8` swatch width, E-0052):
+
+- **Hue:** 8 swatches 45° apart. `hue_key = (swatch + slider) × 45/360`. Raw ≈ `swatch×125 + slider×1.25`.
+- **Tint:** slider 0–1 → raw ×10 (0–1000).
+- **Brightness:** `bri_key = lerp(−1, 1, slider)` → raw `(panel−50)×20` (−1000…1000). Neutral 50 → 0.
+- **Saturation:** `sat_key = 2 × slider` → raw ×20 (0–2000). Neutral 50 → 1000 → key 1.
+- **Range:** panel returns `(shadowEnd, shadowEnd+0.1, highlightStart, highlightStart+0.1)`. That is the "falloff = handle + 100" rule.
+
+**Defaults.** `0_1_30_300_1000_1500` then four neutral groups `0_0_0_1000`.
+
+**Still unread in code (E-0049, E-0052).** The functions that build and parse the 22-integer string sit in packer-protected pages. Field order above is what Filter Lab uses and what the panel/BCGS side implies; it has not been read from the parser itself. Owner-invoked last-resort analysis identified the packer but did not recover those bodies.
+
+**Worked example — Apex (Cranked)** (owner-confirmed, E-0040):
+
+```
+0_1_30_300_1000_1500_176_130_240_1000_190_130_-40_980_131_310_220_1020_0_0_0_1000
+```
+
+That is: Custom 1, on; default Range; Simple ≈ Lime 0 / tint 13 / bri 62 / sat 50; Shadows ≈ Red 15 / tint 13 / bri 48 / sat 49; Midtones ≈ Orange 10 / tint 31 / bri 61 / sat 51; Highlights neutral.
+
+## 2. Panel → BCGS colour keys (CPU)
+
+For each group the game builds a runtime key (E-0046):
+
+1. `colour = HSVToRGB(hue_key, tint_key, 1)` — a plain HSV wheel, linear in tint.
+2. Zone (Shadows/Midtones/Highlights) only: multiply RGB by that colour's own **Rec.601** luma (`0.299R+0.587G+0.114B`). This is the "tint also darkens" behaviour (H-5). Simple skips this.
+3. Multiply RGB by `(1 + bri_key)` — so brightness is a 0×…2× gain, same rule for every zone (H-7's 2.4/3.3 split is not in the key maths).
+4. Saturation stays as the key's `.w` channel (0…2, 1 neutral).
+
+Then Simple is folded into each zone (E-0046):
+
+- RGB × Simple's colour × `(1 + Simple.bri)` × (white-balance RGB / its Rec.601 luma). Default white balance is 6500 K → neutral.
+- `.w = zone.sat + Simple.sat − 1` (saturations add around the neutral 1).
+
+A per-key clamp caps `(bri, sat, minLuma, maxLuma)` at most `(1, 2, 5, 5)` (E-0052). The full `ConstrainKeys` pass over all keys was not read.
+
+## 3. BCGS keys → shader uniforms
+
+`CalculateShaderUniformData` (E-0047) uploads four `vec4`s and **no texture**:
+
+- `key0      = master(dark)`
+- `key1Delta = master(mid) − master(dark)`
+- `key2Delta = master(bright) − master(mid)`
+- `keyLerp   = (1/(midMin−darkMax), −darkMax/(midMin−darkMax), 1/(brightMin−midMax), −midMax/(brightMin−midMax))`
+
+With the default Range that is `keyLerp ≈ (3.704, −0.111, 2.0, −2.0)`: dark→mid over luma 0.03–0.30, mid→bright over 1.0–1.5.
+
+Apex (Cranked), default white balance (E-0047):
+
+| Uniform | ≈ value |
+| --- | --- |
+| `key0` | `(1.137, 1.166, 0.883, 0.980)` |
+| `key1Delta` | `(0.254, 0.141, −0.042, 0.040)` |
+| `key2Delta` | `(−0.159, −0.068, 0.238, −0.020)` |
+| `keyLerp` | `(3.704, −0.111, 2.000, −2.000)` |
+
+## 4. Per-pixel colour (the Uber shader)
+
+Inside `CODM/PostEffect/Uber` (and inlined into many other shaders), when the one-pass toggle is on (E-0050, E-0051):
+
+```
+L      = 0.2125·R + 0.7154·G + 0.0721·B          // Rec.709 of the linear pixel
+w1     = saturate(L·keyLerp.x + keyLerp.y)       // dark→mid weight
+w2     = saturate(L·keyLerp.z + keyLerp.w)       // mid→bright weight
+key    = key0 + key1Delta·w1 + key2Delta·w2      // vec4
+rgb    = lerp(L, rgb, key.w)                     // saturation first
+rgb    = key.rgb * rgb                           // then colour + brightness
+rgb    = max(exposure, 0) * rgb
+rgb    = ACES_Narkowicz(rgb; _aces_pack, whitePoint)   // e = 0.14 hard-coded
+rgb    = pow(rgb, 0.4545)                        // ≈ 1/2.2 encode
+```
+
+Confidence: **L3** for the algebra (shader text); the runtime `_aces_pack` / white-point numbers are uniforms whose values were not read (**L2** for the exact curve shape).
+
+What this settles against Filter Lab's fit:
+
+| Topic | Game | Filter Lab fit |
+| --- | --- | --- |
+| Tonemapper | ACES (Narkowicz form) | Reinhard undo |
+| Zone luma | Rec.709 on the linear pixel | Rec.709 (match) on display luma |
+| Band shape | linear `saturate` ramps | `smoothstep` |
+| Saturation order | before colour multiply | before (match) |
+| Saturation top | key 0–2 (×2 at panel 100) | fitted 1.75 |
+| Tint weight | linear HSV | `^1.5` |
+| Brightness | key gain 0–2×, one rule | 2.4 / Shadows 3.3 + `^1.56` toe |
+| LUT | none on this path | none assumed |
+
+The fitted 2.4/3.3/`^1.56`/`^1.5`/1.75 numbers are what the ACES+gamma stage looks like when you try to absorb it into a gamma-space Reinhard model — they are not constants of the grade.
+
+## 5. Replicating this on a static sRGB image (canvas / WebGL)
+
+Filter Lab (and any web preview) grades **already-tonemapped LDR screenshots**. That changes two things (E-0054):
+
+1. **Highlights on the default Range never fire.** Mid→bright weight is `saturate(2L−2)`, zero for every `L ≤ 1`. An LDR frame has `L ≤ 1`, so Highlights is a no-op unless the user lowers `highlightPos` below 1000.
+2. **Pre-tonemap HDR values are not recoverable exactly.** ACES is many-to-one above its white point, so the brightest pixels have no unique inverse.
+
+**Best practical approximation**, with error bounds:
+
+1. Undo display gamma: `lin = srgb ^ 2.2` (or the piecewise sRGB transfer — difference is small here).
+2. Approximate inverse tone map. Prefer the closed-form inverse of the Narkowicz curve with the reference `(a,b,c,d,e) = (2.51, 0.03, 2.43, 0.59, 0.14)` once `_aces_pack` is known; until then a Reinhard-style `lin/(1−lin)` (Filter Lab's current undo) is an acceptable stand-in for midtones.
+3. Run the §4 grade in that estimated linear light (Rec.709 luma, linear ramps, sat then colour).
+4. Re-apply ACES and `pow(., 1/2.2)`.
+
+**Error bounds.** Midtone / gameplay pixels: typically within a few percent of channel value for a well-chosen inverse — good enough for "does this code look like the screenshot?". Near-white: biased low or high because the forward ACES crushed detail; do not trust pixel-exact matches on speculars or the sky. Highlights-zone edits on a default-Range LDR still are invisible by construction; move the handle to preview them.
+
+## 6. Confidence by step
+
+| Step | Level | Evidence |
+| --- | --- | --- |
+| 22-int layout & defaults | L1 (site) + L3 (panel units) | E-0040, E-0042, E-0044, E-0045 |
+| Panel → key (hue/tint/bri/sat) | L3 | E-0044, E-0052 |
+| Zone key maths + master fold-in | L3 | E-0046 |
+| Uniform packing + linear ramps | L3 | E-0047 |
+| Per-pixel grade + sat order + Rec.709 | L3 | E-0050 |
+| ACES tonemapper + gamma encode | L3 (form); pack coeffs unread | E-0051 |
+| No LUT on this path | L3 | E-0050 (updates H-10) |
+| Share-code parse/build in code | unread (packer) | E-0049, E-0052 |
+| Exact `_aces_pack` / white point | unread | E-0051 |
+| Match against game screenshots | not done (would be L4) | — |
+
+## 7. What's still unknown
+
+1. The share-code build/parse and `ConstrainKeys` bodies (packer-protected; owner clause invoked, static recovery stopped at identifying the packer — E-0052).
+2. The runtime `_aces_pack` (a,b,c,d) and `_aces_whitePoint_scalar` values from a `CODPostEffectProfile`.
+3. Whether a downloaded hot fix can replace any of the above (the per-method guard in E-0049 allows it); findings describe what 1.0.60 ships.
+4. Pixel-exact L4 confirmation against in-game screenshots.
+5. Whether any *other* post pass (LogC LUT, separate SimpleACES material) also touches the frame before/after Uber; the stock LogC helpers are not on the BCGS path (E-0048), but another pass has not been ruled out.
+
+## See also
+
+- [Evidence.md](../Evidence.md) — E-0042 to E-0053
+- [FILTERLAB_MODEL.md](FILTERLAB_MODEL.md) — confirm/refute worksheet
+- [IMPORT_FLOW.md](IMPORT_FLOW.md) — pasting a code into Custom 1–5
