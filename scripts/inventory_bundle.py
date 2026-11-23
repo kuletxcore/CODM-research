@@ -22,7 +22,7 @@ Usage:
 
 The report holds file names, sizes, hashes and identifiers only: no asset
 content, so it may be quoted in Evidence.md (AGENTS.md rule 2). Nothing is
-extracted to disk unless --extract-to is given.
+extracted to disk unless --extract-to is given, and that destination must be under workspace/.
 """
 
 import argparse
@@ -268,6 +268,33 @@ def build_report(paths, args):
     return "\n".join(report) + "\n"
 
 
+def workspace_root(repo: Path) -> Path:
+    """Resolved path of the git-ignored workspace/ directory."""
+    return (repo / "workspace").resolve()
+
+
+def dest_is_under_workspace(dest, repo: Path) -> bool:
+    """True if dest resolves to workspace/ or a path beneath it (AGENTS.md rule 2)."""
+    dest = Path(dest).resolve()
+    root = workspace_root(repo)
+    return dest == root or root in dest.parents
+
+
+def output_overlaps_input(output, inputs) -> bool:
+    """True if output is the same path or the same file (hard link) as an input."""
+    out = Path(output)
+    for raw in inputs:
+        src = Path(raw)
+        if out.resolve() == src.resolve():
+            return True
+        try:
+            if out.exists() and src.exists() and out.samefile(src):
+                return True
+        except OSError:
+            continue
+    return False
+
+
 def selftest():
     """Build a synthetic bundle and check the report finds the expected facts."""
     global_metadata = METADATA_SANITY.to_bytes(4, "little") + (29).to_bytes(4, "little") + b"\0" * 64
@@ -301,6 +328,34 @@ def selftest():
     if failed:
         print(text if "--verbose" in sys.argv else "")
         return 1
+
+    repo = Path(__file__).resolve().parent.parent
+    workspace = workspace_root(repo)
+    guard_checks = {
+        "extract under workspace": dest_is_under_workspace(workspace / "splits", repo),
+        "extract at workspace root": dest_is_under_workspace(workspace, repo),
+        "extract rejects /tmp": not dest_is_under_workspace(Path("/tmp/splits"), repo),
+        "extract rejects repo root": not dest_is_under_workspace(repo, repo),
+        "extract rejects docs": not dest_is_under_workspace(repo / "docs", repo),
+    }
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        src = tmp / "input.apkm"
+        src.write_bytes(b"archive")
+        alias = tmp / "report.md"
+        alias.hardlink_to(src)
+        other = tmp / "other.md"
+        other.write_text("ok", encoding="utf-8")
+        missing = tmp / "new-report.md"
+        guard_checks["output same path"] = output_overlaps_input(src, [src])
+        guard_checks["output hard link"] = output_overlaps_input(alias, [src])
+        guard_checks["output other file"] = not output_overlaps_input(other, [src])
+        guard_checks["output new path"] = not output_overlaps_input(missing, [src])
+    failed = [k for k, ok in guard_checks.items() if not ok]
+    for k, ok in guard_checks.items():
+        print(f"{'ok  ' if ok else 'FAIL'} {k}")
+    if failed:
+        return 1
     print("selftest passed")
     return 0
 
@@ -320,7 +375,7 @@ def main(argv=None):
     parser.add_argument("--max-names", type=int, default=40, help="name lines per split")
     parser.add_argument("--max-bundles", type=int, default=25, help="bundles to open with UnityPy")
     parser.add_argument("--extract-to", default=None,
-                        help="also write the bundle's split APKs to this directory (use one under workspace/)")
+                        help="also write the bundle's split APKs to this directory (must be under workspace/)")
     parser.add_argument("--allow-early", action="store_true",
                         help="run --strings/--unitypy before 2026-11-26 06:00 Asia/Manila; other agents may pass this now, the owner's Claude Code session should not (AGENTS.md rule 6)")
     parser.add_argument("--output", default=None, help="write the report here as well as stdout")
@@ -341,14 +396,10 @@ def main(argv=None):
         parser.error(f"not a file: {', '.join(missing)}")
     repo = Path(__file__).resolve().parent.parent
     if args.extract_to:
-        dest = Path(args.extract_to).resolve()
-        inside_repo = dest == repo or repo in dest.parents
-        in_workspace = dest == repo / "workspace" or (repo / "workspace") in dest.parents
-        if inside_repo and not in_workspace:
-            parser.error("--extract-to inside the repository must be under workspace/ (AGENTS.md rule 2)")
+        if not dest_is_under_workspace(args.extract_to, repo):
+            parser.error("--extract-to must be under workspace/ (AGENTS.md rule 2)")
     if args.output:
-        out = Path(args.output).resolve()
-        if any(out == Path(p).resolve() for p in args.paths):
+        if output_overlaps_input(args.output, args.paths):
             parser.error("--output would overwrite an input file; choose another path")
 
     report = build_report(args.paths, args)

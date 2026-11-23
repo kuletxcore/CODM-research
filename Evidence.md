@@ -466,7 +466,7 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
   ```
   Each object entry is `i64 pathID, u32 flag`, then `u32 start, u32 size, i32 type` when flag = 0 (data inline), or `u32 cpakIndex, u32 start, u32 size, i32 type` when flag = 1. Across the version-18 files, 1,221 parse cleanly, and they reference 29,787 distinct `.cpak` names. Inline vs split counts (parsed files): `Shader` 362/0, `Material` 16,037/0, `MonoScript` 26,872/0, `GameObject` 397,031/486,218, `MonoBehaviour` 383,289/421,840, `Texture2D` 8/14,318. There is no `Texture3D` in either form. Every inline `Material` ends in 4 extra zero bytes that stock 5.6 doesn't have.
 - **Location**: e.g. bundle `cod_prefabs$ngui$system$redheroupgrade$aliashb.pak` (first bundle, decoded offset 1,540,096), node `CAB-94499f391118cce5461d2c7b3f0f5d32`
-- **Interpretation**: This build uses a customised serialized-file layout (Tencent "qtc split"). Each object's data stays plain and in the clear, inline or in a named external file, with readable names and standard field order. Nothing here is encrypted or obfuscated, so listing names and types is ordinary format reading. Objects marked `flag = 1` (including most textures and any LUT) can only be read once the `.cpak` layout in Patch1 is understood, which is not done yet.
+- **Interpretation**: This build uses a customised serialized-file layout (Tencent "qtc split"). Each inline (`flag = 0`) object's data stays plain and in the clear, with readable names and standard field order. Nothing in those inline payloads is encrypted or obfuscated, so listing their names and types is ordinary format reading. For `flag = 1` objects this entry only establishes a readable `.cpak` reference (name, start, size). The Patch1 `.cpak` layout has not been read, so those payloads are not shown to be plain or unobfuscated and must not be treated as ordinary serialized content until they have been checked. Most textures, and any LUT, are in that unread `flag = 1` set.
 - **Relates to**: E-0025; H-9; T-13
 
 ### E-0027: The post-effect bundle's "Uber" material and its shader CODM/PostEffect/Uber expose vignette, distortion, bloom, DOF and tone-mapping switches, but no colour-grading or LUT property
@@ -557,9 +557,9 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
   - **Pixel test:** all seven fail all three gradient tests. For example, `Best_1`'s red goes from 198 to 200 across tiles, and `aispace_logo`'s blue is 0 throughout.
 - **Location**: `assets/bin/Data/*` (A-1.1), Texture2D objects; for example `sharedassets1.assets` path id of `Global_VNG` (256×64, ETC2_RGBA8)
 - **Interpretation**:
-  - **What this establishes:** A-1.1's local data has no LUT texture of any standard shape, whatever its name. This replaces E-0023's name-regex check.
+  - **What this establishes:** A-1.1's local data has no standard-shape identity-like LUT, whatever its name. There are no strip or 1-px-high ramp shapes. The seven square n³-sized candidates failed the axis-gradient test, which only rules out a near-identity LUT: a baked colour grade or cross-channel mapping of those sizes need not show those gradients, and would also fail. This replaces E-0023's name-regex check; it does not establish that A-1.1 has no LUT at all.
   - **E-0023's other conclusion doesn't follow:** E-0023 also said the grading assets "must be in the asset packs", which isn't established. The packs are one candidate, being read in T-13. Downloaded resources (docs/PREPWORK.md §3) are another, and a LUT built at runtime into a `RenderTexture` would leave no texture asset at all.
-  - **H-10:** still L0, and this neither supports nor refutes a baked LUT.
+  - **H-10:** this neither supports nor refutes a baked LUT.
 - **Relates to**: supersedes E-0023 (narrows it); H-10; E-0021, E-0022; T-8, T-13
 
 ### E-0031: E-0010's pack-record counts, gaps, magics and entropy figures are reproducible with scripts/pak_records.py
@@ -643,7 +643,7 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 - **Level**: L2
 - **Status**: open
 - **Question**: Q-2, Q-6
-- **Artifact**: A-1.4 Main pack, decoded as in E-0025; bundle containing `CODPostEffectProfile` MonoScripts (survey index 18, node with scripts including `CODPostEffectProfile`)
+- **Artifact**: A-1.4 Main pack, decoded as in E-0025; bundle `scenes#other.pak` (survey index 18)
 - **Method**: From E-0026's format-18 parser, found inline `MonoBehaviour` objects whose script PPtr resolves to a `MonoScript` named `CODPostEffectProfile`. Read `m_Name`, then the following field bytes as little-endian floats (no type tree; field order is inferred from values only).
 - **Observation**: Named profiles in that bundle include `WinnerCircle Profile`, `Nightvision-Effect Profile`, `GameFrontEnd Post-Effect Profile` and `GameFrontEnd_PostEffectProfile_Custom01`. After the name, `WinnerCircle Profile` begins:
   ```
@@ -651,7 +651,7 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
   1.0 1.0 1.0 1.0  0.0 1.0 0.3  1.0 1.0 1.0 1.0 1.0  0.0 1.0  1.5 1.6
   ```
   Then further floats such as 60, 100, 0.5, 2.0, −2, 5, 40 (likely other post-effects). `Nightvision-Effect Profile` also has `6500.0` in the same slot, with non-1.0 colour-like groups before it. E-0029's Nuketown `graphicStyles` entry points at a `CODPostEffectProfile` in another bundle.
-- **Location**: Main pack decoded stream; `CODPostEffectProfile` MonoBehaviours as above
+- **Location**: Main pack decoded stream, UnityFS at offset 8,437,760; bundle `scenes#other.pak`, node `CAB-0cf421f670c1c36086b0400f75d98eee`; inline `CODPostEffectProfile` MonoBehaviours at path IDs 8 (`WinnerCircle Profile`), 443 (`Nightvision-Effect Profile`), 444 (`GameFrontEnd Post-Effect Profile`), 8389 (`GameFrontEnd_PostEffectProfile_Custom01`); `CODPostEffectProfile` MonoScript is path ID 65 in the same node
 - **Interpretation**: The 6500 value matches a Kelvin white-balance default and lines up with E-0021's `maxKelvin` / `WhiteBalanceToColorTemperature`. The repeated 4-float groups before/after it are plausible colour keys, but without a type tree their mapping to `masterKey` / `darkKey` / `middleKey` / `brightKey` is not proven. These profile assets are the natural place the per-style base grade lives; the share-code custom grade (Custom_1–5) would override or layer on top via `UseCustomColorGrading` (E-0033). Field-level maths still needs the type tree or the BCGS native setters.
 - **Relates to**: E-0021, E-0029, E-0033; Q-6; T-5, T-13
 
