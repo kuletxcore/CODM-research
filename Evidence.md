@@ -1511,3 +1511,62 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 - **Interpretation**: Completes the inventory of visual differences between multi-pass HDR (`VeryHigh`/`Extreme` and `High` lobby) and one-pass LDR (`VeryLow`/`Low`/`Medium` and `High` in-match): beyond the absence of bloom (`E-0071`) and the SubShader tone-curve switch (`E-0077`) / `VistaStandard` (`E-0078`), `20` transparent FX/particle shaders skip the custom BCGS grade in one-pass mode (relying on premultiplied `1 / 10` blend factors from `OnePassUniformToggle`, `E-0073`), `DeACES`/`UIBackground` stop pre-inverting ACES because `Uber` will not run ACES over them (`E-0022`, `E-0067`), and in-match Loadout 3D previews force one-pass tone mapping per-renderer via `MaterialPropertyBlock` regardless of the world camera's mode.
 - **Relates to**: E-0022, E-0060, E-0067, E-0070, E-0071, E-0073, E-0076; Q-6; issue #59, #50, T-19
 
+### E-0080: `CODPostEffectChain.CheckSupport` is the sole runtime caller of `CloseOnePassToneMapping` and `OpenOnePassToneMapping`, gating exclusively on `mRTFormat == RenderTextureFormat.RGB111110Float` (`0x16`) and disabling bloom when one-pass is on
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-6, Q-4, Q-3
+- **Artifact**: A-1 (split A-1.1: `assets/bin/Data/Managed/Metadata/global-metadata.dat`; split A-1.2: `lib/arm64-v8a/libunity.so`)
+- **Method**: Owner explicitly invoked `AGENTS.md` rule 1's last-resort clause for the remaining `T-19` methods on transformed pages. Applied the `E-0061` page rule (`(va & 0xf000) ∈ {0x0000, 0x1000, 0x2000, 0xf000} -> ^ 0x9E`) to a local copy in `workspace/` to scan all `bl`/`b` instructions across `il2cpp` (`0x450d0dc`–`0xf03f630`) for `OpenOnePassToneMapping` / `CloseOnePassToneMapping`, and disassembled `CODPostEffectChain.Start` (`0x9a10f60`), `CheckSupport` (`0x9a1150c`), and `CheckSupportBloom` (`0x9a11aa4`) alongside literal list `0xd34e` (`E-0062`).
+- **Observation**: Across all decoded `il2cpp` code, `E-0060`'s `0xb814558` / `0xb814b78` belong to `Lookdev.LookDevEnvConfig` and have zero callers, while `GameEngine.SceneSetting.CloseOnePassToneMapping` (`0x9965bd8`) has **one** caller (`CheckSupport` `0x9a11598`) and `SceneSetting.OpenOnePassToneMapping` (`0x996517c`) has **two** (`StartLogin` `0x7699004` and `CheckSupport` `0x9a11600`). `CheckSupport` (`0x9a1150c`, called from `Start` `0x9a1115c`, `ChangeHDR` `0x9a16a20`, and `ApplyPostEffectProfile` `0x9a16be0`) invokes `CheckRTFormat` (`0x9a16628`), reads `this.mRTFormat` (`+0x1c`), compares `w8 == 0x16` (`RGB111110Float`), and is the **only** writer in `CODPostEffectChain` to `mSupportHDR` (`+0x200 = eq`), `mUseOnePass` (`+0x201 = ne`), and `mUseSimpleACES` (`+0x488 = eq`): on `0x16`, it calls `SceneSetting.CloseOnePassToneMapping()`; on `!= 0x16`, it resolves `profile` (if `<instance_Profile>k__BackingField` `+0xe0` [`Effects.Trigger.LerpProfileInstance`] is non-null: `CODPostEffectProfile.LerpProfile` when `rate` `+0x10 < 1.0f`, else `TargetProfile` `+0x18`; else `m_Profile` `+0xd0`), calls `GetBCGS()` (`0x9a16714`), and calls `SceneSetting.OpenOnePassToneMapping(profile, bcgs)`. It then formats `"[CODPostEffectChain](CheckSupport) SceneSetting.OpenOnepassTonemapping: {0}"` (slot `0x2a19a` at `0x10574a60`) with `mUseOnePass` and logs via `PublishLog`. Immediately after `Start` calls `CheckSupport`, `CheckSupportBloom` (`0x9a11b14`–`0x9a11b4c`) tests `mUseOnePass != 0` and zeroes both bloom flags (`+0x318`, `+0x600`).
+- **Location**: `libunity.so` VAs `0x9a1115c`, `0x9a1150c`–`0x9a116a8`, `0x9a11b14`–`0x9a11b4c`; `global-metadata.dat` usage list `0xd34e` (`slot 0x2a19a`)
+- **Excerpt**:
+  ```
+  0x9a11550: bl   #0x9a16628            ; CheckRTFormat()
+  0x9a11554: ldr  w8, [x19, #0x1c]      ; mRTFormat
+  0x9a11558: cmp  w8, #0x16             ; RGB111110Float
+  0x9a1155c: cset w8, eq
+  0x9a11560: cset w9, ne
+  0x9a11564: strb w8, [x19, #0x200]     ; mSupportHDR
+  0x9a11568: strb w9, [x19, #0x201]     ; mUseOnePass
+  0x9a1156c: strb w8, [x19, #0x488]     ; mUseSimpleACES
+  0x9a11570: b.ne #0x9a115a0
+  0x9a11598: bl   #0x9965bd8            ; SceneSetting.CloseOnePassToneMapping
+  ...
+  0x9a115c8: bl   #0x9a16714            ; GetBCGS()
+  0x9a11600: bl   #0x996517c            ; SceneSetting.OpenOnePassToneMapping
+  ```
+- **Interpretation**: Supersedes `E-0060`'s "no direct `bl` caller" observation (which looked at `LookDevEnvConfig`'s unused twin and raw untransformed `0x1000` pages) and closes `E-0074`'s gap. Even though `CheckRTFormat` (`E-0074`) probes fallback render-texture formats `0x16 -> 8 -> 2 -> 7`, `CheckSupport` **strictly requires `RGB111110Float` (`0x16`)**: any other format (including LDR `7` when `CheckShouldUseHDR` returns `0`, or hardware lacking `RGB111110Float`) sets `mUseOnePass = true`, disables `Uber` (`mUseSimpleACES = false`), zeroes both bloom passes in `CheckSupportBloom` (confirming default-Range Highlights `E-0071` cannot fire via bloom in one-pass tiers), and calls `OpenOnePassToneMapping(profile, GetBCGS())` with the active custom share-code `m_OverrideBCGS` preserved.
+- **Relates to**: E-0060, E-0061, E-0062, E-0071, E-0073, E-0074; Q-6, Q-4, Q-3; issue #59, #50, T-19
+
+### E-0081: `CODPostEffectChain.CheckNightGameMode` caps `mDeviceLevel` from `VeryHigh`/`Extreme` (`>= 5`) down to `High` (`4`) in `EGAME_MODE_PVP_NIGHT_TDM`, `EGAME_MODE_PVP_NIGHT_INF`, and `EGAME_MODE_PVP_BR_CAT`, forcing one-pass tone mapping in those night modes
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: A-1 (split A-1.1: `assets/bin/Data/Managed/Metadata/global-metadata.dat`; split A-1.2: `lib/arm64-v8a/libunity.so`)
+- **Method**: Under the owner's `T-19` last-resort authorization (`E-0080`), disassembled `CODPostEffectChain.Init` (`0x9a0f35c`, page `0xf000` XOR `0x9E`) and `CODPostEffectChain.CheckNightGameMode` (`0x9a10530`, page `0x0000` XOR `0x9E`), traced `GameEngine.MapStoreHelper.GetGameMode` (`0x7c358e4`, plain page `0x5000`), and resolved the compared constants in `GameEngine.EGameMode` (`td=31968`) from `global-metadata.dat` `fieldDefaultValues`.
+- **Observation**: Both `CODPostEffectChain.Init` (`0x9a0f3f0`–`0x9a0f3fc`) and `ForceUpdateEditor` (`0x9a38bf0`–`0x9a38bfc`) pass `SystemSetting.m_ActingUserSettingLevel` (`+0x84`) to `CheckNightGameMode(int level)` (`0x9a10530`) and store its return value in `this.mDeviceLevel` (`+0xec`). Inside `CheckNightGameMode`, if `level < 5`, it returns `level` unchanged (`0x9a10570`–`0x9a10574`). If `level >= 5`, it calls `GameEngine.MapStoreHelper.GetGameMode()` (`0x7c358e4`), tests `(uint)(w0 - 0x1044) < 2` (`0x1044 = 4164`, `0x1045 = 4165`) or `w0 == 0x5013` (`20499`), and when matched sets `w19 = 4` (`0x9a105bc`) before returning `w19`. In `GameEngine.EGameMode` (`td=31968`), `4164` (`fi=217561`) is `EGAME_MODE_PVP_NIGHT_TDM`, `4165` (`fi=217562`) is `EGAME_MODE_PVP_NIGHT_INF`, and `20499` (`fi=217659`) is `EGAME_MODE_PVP_BR_CAT`; standard `EGAME_MODE_PVP_MP`, `EGAME_MODE_PVP_BR`, and DMZ modes have other IDs and return `level` unchanged.
+- **Location**: `libunity.so` VAs `0x9a0f3f0`–`0x9a0f3fc`, `0x9a10530`–`0x9a105cc`, `0x7c358e4`; `global-metadata.dat` `GameEngine.EGameMode` (`fi` `217561`, `217562`, `217659`)
+- **Excerpt**:
+  ```
+  0x9a10570: cmp  w19, #5               ; level >= 5 (VeryHigh / Extreme)?
+  0x9a10574: b.lt #0x9a105c0
+  0x9a1059c: bl   #0x7c358e4            ; MapStoreHelper.GetGameMode()
+  0x9a105a0: mov  w8, #-0x1044
+  0x9a105a4: add  w8, w0, w8
+  0x9a105a8: cmp  w8, #2                ; 4164 (NIGHT_TDM) or 4165 (NIGHT_INF)
+  0x9a105ac: b.lo #0x9a105bc
+  0x9a105b0: mov  w8, #0x5013           ; 20499 (BR_CAT)
+  0x9a105b4: cmp  w0, w8
+  0x9a105b8: b.ne #0x9a105c0
+  0x9a105bc: mov  w19, #4               ; cap mDeviceLevel to 4 (High)
+  0x9a105c0: mov  w0, w19
+  0x9a105cc: ret
+  ```
+- **Interpretation**: Directly answers the game-mode half of **Q-6** (`MP`, `BR`, `DMZ: Recon`, and special modes): standard MP, BR, and DMZ modes do **not** alter `mDeviceLevel` (though each scene/mode still supplies its own `CODPostEffectProfile` exposure/white-balance/ACES defaults, `E-0029`, `E-0072`, and BR's distant `VistaStandard` terrain skips BCGS when one-pass is on, `E-0078`). However, in the three night modes (`PVP_NIGHT_TDM`, `PVP_NIGHT_INF`, `PVP_BR_CAT`), even `VeryHigh` (`5`) and `Extreme/Max` (`6`) players have `mDeviceLevel` clamped to `4` (`High`), which causes `CheckShouldUseHDR` (`E-0074`, `InLobby == false`) and `CheckSupport` (`E-0080`) to disable HDR `Uber` + bloom and switch into `LOD 500/700` one-pass forward tone mapping (`ACES + exact sRGB`, `E-0077`). Note that `SystemSetting`'s `Shader.globalMaximumLOD` (`E-0075`) is still `500`/`700`, which shares the identical `LOD 700`/`500` one-pass fragment formula.
+- **Relates to**: E-0029, E-0072, E-0074, E-0075, E-0077, E-0078, E-0080; Q-6; issue #59, #50, T-19
+
+

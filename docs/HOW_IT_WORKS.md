@@ -95,14 +95,14 @@ rgb    = max(exposure, 0) * rgb
 rgb    = ToneMapAndEncode(rgb)                   // tier-dependent (see below)
 ```
 
-**How quality tiers switch `ToneMapAndEncode` (L3, E-0073 to E-0079):**
+**How quality tiers and modes switch `ToneMapAndEncode` (L3, E-0073 to E-0081):**
 
-| Graphics quality (`mDeviceLevel`) | Path (`CheckShouldUseHDR` + `Shader.globalMaximumLOD`) | Pre-grade bloom | Tone map + display encode |
+| Graphics quality & mode (`CheckNightGameMode` → `CheckShouldUseHDR` → `CheckSupport`) | Path (`mRTFormat` + `Shader.globalMaximumLOD`) | Pre-grade bloom | Tone map + display encode |
 | --- | --- | --- | --- |
-| **Very High / Max (5, 6)** & **High (4) in lobby** | Multi-pass HDR (`RGB111110Float`) → `CODM/PostEffect/Uber`, `LOD 500/700` | Yes (`scene + bloom`, E-0071) | Narkowicz ACES (`_aces_pack`, `+0.14`) + `pow(y, 0.4545)` |
-| **High (4) in-match** (`InLobby == false`) | One-pass LDR (`mRTFormat = 7`), forward `LOD 500` (`_OnePassToggle = 1`) | No | Narkowicz ACES (`_aces_pack`, `+0.14`) + exact sRGB power `max(1.055·y^(1/2.4) − 0.055, 0)` |
-| **Medium (3)** | One-pass LDR, forward `LOD 300` | No | Narkowicz ACES (`_aces_pack`, `+0.14`) + `pow(y, 0.4545)` |
-| **Low (2) & Very Low (1)** (`LOD 120`/`220` & `100`) | One-pass LDR, forward `LOD 120` / `100` | No | Gamma-baked rational `s(91s + 6.1) / (s(91s + 6.5) + 0.1)`, `s = saturate(0.1·rgb)` (no `_aces_pack`, no `pow`) |
+| **Very High / Max (5, 6)** in standard MP / BR / DMZ & **High (4) in lobby** (with `RGB111110Float` GPU support) | Multi-pass HDR (`mRTFormat = 0x16`), `CloseOnePassToneMapping()` → `CODM/PostEffect/Uber`, `LOD 500/700` | Yes (`scene + bloom`, E-0071, E-0080) | Narkowicz ACES (`_aces_pack`, `+0.14`) + `pow(y, 0.4545)` |
+| **High (4) in-match** (`InLobby == false`), **Very High / Max in Night modes** (`NIGHT_TDM`, `NIGHT_INF`, `BR_CAT` capped to `4`, E-0081), or `LOD >= 500` without `RGB111110Float` | One-pass LDR (`OpenOnePassToneMapping`), forward `LOD 500/700` (`_OnePassToggle = 1`) | No (`CheckSupportBloom` zeroes bloom, E-0080) | Narkowicz ACES (`_aces_pack`, `+0.14`) + exact sRGB power `max(1.055·y^(1/2.4) − 0.055, 0)` |
+| **Medium (3)** | One-pass LDR (`OpenOnePassToneMapping`), forward `LOD 300` | No | Narkowicz ACES (`_aces_pack`, `+0.14`) + `pow(y, 0.4545)` |
+| **Low (2) & Very Low (1)** (`LOD 120`/`220` & `100`) | One-pass LDR (`OpenOnePassToneMapping`), forward `LOD 120` / `100` | No | Gamma-baked rational `s(91s + 6.1) / (s(91s + 6.5) + 0.1)`, `s = saturate(0.1·rgb)` (no `_aces_pack`, no `pow`) |
 
 Three side effects accompany one-pass mode (`VeryLow`–`Medium` and `High` in-match): Battle Royale's distant terrain ring (`CODM/Vista/VistaStandard`, driven by `_VistaApplyLowTierTonemap = IsOnePass() ? 1 : 0`) runs the `91s` rational curve **without** BCGS (E-0078); 20 transparent FX/particle shaders drop BCGS/ACES to `pow(0.4545)` only while `DeACES`/`UIBackground` skip their inverse-ACES pre-pass (E-0079); and there is **no colour-grading LUT** in any of the 429 shaders (E-0076).
 
@@ -154,20 +154,20 @@ Filter Lab (and any web preview) grades **already-tonemapped LDR screenshots**. 
 | Exact `_aces_pack` / white point | L2 from profile floats; type tree and white point unconfirmed | E-0051, E-0056, E-0057, E-0072 |
 | Bloom vs grade order | L3: bloom added before grade in Uber | E-0071 |
 | HUD coverage | L1: scene only, not HUD | E-0067 |
-| Quality / API / one-pass tiers | L3: GLES=Vulkan Uber; HDR Uber on VeryHigh/Extreme + High lobby; one-pass inline BCGS in 190 shaders below that (`LOD 500` ACES+sRGB, `300` ACES+`pow(0.4545)`, `120/100` `91s` rational); `VistaStandard` ungraded in one-pass | E-0069, E-0070, E-0073 to E-0079 |
+| Quality / API / mode / one-pass tiers | L3: GLES=Vulkan Uber; `CheckSupport` (`mRTFormat == RGB111110Float`) switches `CloseOnePassToneMapping` (VeryHigh/Extreme standard MP/BR/DMZ + High lobby) vs `OpenOnePassToneMapping` (VeryLow–Medium, High in-match, and `NIGHT_TDM`/`NIGHT_INF`/`BR_CAT` via `CheckNightGameMode`); inline BCGS in 190 shaders (`LOD 500/700` ACES+sRGB, `300` ACES+`pow(0.4545)`, `120/100` `91s` rational); `VistaStandard` ungraded in one-pass | E-0069, E-0070, E-0073 to E-0081 |
 | Malformed-code toast | L1: "Invalid Share code" | E-0065, E-0068 |
 | Match against game screenshots | not done (would be L4) | — |
 
 ## 7. What's still unknown
 
-1. The parser's numeric rejection rules beyond the exact 22-part count (out-of-range values, a single bad field, falloff upper bound), and what field 1 actually does at runtime. `ConstrainKeys` was not read. No further protection work beyond E-0061–E-0064.
+1. The parser's numeric rejection rules beyond the exact 22-part count (out-of-range values, a single bad field, falloff upper bound), and what field 1 actually does at runtime. `ConstrainKeys` was not read.
 2. A type-tree confirmation of E-0072's profile 4-float group (`aces_a..d`) and of the trailing value that may be `whitePoint` (T-18). Common gameplay profiles reconstruct Narkowicz after ×0.14; some named profiles do not.
-3. Whether a downloaded hot fix can replace any of the above (the per-method guard in E-0049 allows it); findings describe what 1.0.60 ships.
+3. Whether a downloaded hot fix can replace any of the above (the per-method XLua guards in E-0049 / E-0080 / E-0081 allow it); findings describe what 1.0.60 ships.
 4. Pixel-exact L4 confirmation against in-game screenshots, including an L1 Low vs Max and MP vs BR visual comparison (issue #50).
-5. The rest of the post-chain: sharpening, killcam/spectate/menus/ADS (issue #54), and `CODPostEffectChain.CheckSupport` (`0x9a1150c`, left undecoded on a transformed page). Bloom-before-grade in Uber (`E-0071`), ungraded HUD (`E-0067`), and one-pass / SubShader `LOD` routing (`E-0073`–`E-0079`) are settled at L3.
+5. The rest of the post-chain: sharpening, killcam/spectate/menus/ADS (issue #54). Bloom-before-grade in Uber (`E-0071`), bloom forced off in one-pass (`E-0080`), ungraded HUD (`E-0067`), and one-pass / night-mode / SubShader `LOD` routing (`E-0073`–`E-0081`) are settled at L3.
 
 ## See also
 
-- [Evidence.md](../Evidence.md) — E-0042 to E-0079
+- [Evidence.md](../Evidence.md) — E-0042 to E-0081
 - [FILTERLAB_MODEL.md](FILTERLAB_MODEL.md) — confirm/refute worksheet
 - [IMPORT_FLOW.md](IMPORT_FLOW.md) — pasting a code into Custom 1–5
