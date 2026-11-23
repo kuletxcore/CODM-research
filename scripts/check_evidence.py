@@ -16,7 +16,10 @@ REQUIRED = ["Date", "Contributor", "Level", "Status", "Question", "Artifact", "M
 LEVELS = {"L0", "L1", "L2", "L3", "L4"}
 STATUS = re.compile(r"^(open|supported|(superseded|refuted) by E-\d{4})$")
 MAX_EXCERPT_LINES = 15
-APK_CHUNK = re.compile(r"^apk/A-\d+/([\w.-]+\.apk\.part\d{2}|CHUNKS\.sha256)$")
+# Only A-1's committed splits (README "Game files"); any other name or A-n directory fails.
+APK_CHUNK = re.compile(
+    r"^apk/A-1/((base|split_config\.arm64_v8a|split_AssetPack(Main|Patch1|Config))\.apk\.part\d{2}|CHUNKS\.sha256)$"
+)
 SHA256 = re.compile(r"\b[0-9a-f]{64}\b", re.I)
 
 # Mirrors .gitignore; this catches files force-added past it.
@@ -104,7 +107,7 @@ def check_tree(errors):
         if low.endswith(BANNED_SUFFIXES) or BANNED_NAMES.search(low):
             errors.append(f"{path}: game files and secrets must not be committed (AGENTS.md rule 2/5)")
         elif path.startswith("apk/") and not APK_CHUNK.match(path):
-            errors.append(f"{path}: apk/ holds only A-n chunks (*.apk.partNN) and CHUNKS.sha256 (AGENTS.md rule 2)")
+            errors.append(f"{path}: apk/ holds only A-1's split chunks (*.apk.partNN) and CHUNKS.sha256 (AGENTS.md rule 2)")
         elif path.startswith("workspace/") and path != "workspace/README.md":
             errors.append(f"{path}: workspace/ is for local files only")
 

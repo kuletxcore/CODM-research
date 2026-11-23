@@ -237,6 +237,10 @@ def build_report(paths, args):
             report.append(f"\n## {path.name}\n\n- not a zip: nothing to inventory")
             continue
         with zf:
+            obbs = [n for n in zf.namelist() if n.lower().endswith(".obb")]
+            if obbs:
+                report.append(f"- .obb payloads: {len(obbs)} (not inventoried by this tool): "
+                              + ", ".join(f"`{Path(n).name}`" for n in obbs[:5]))
             if is_bundle and args.extract_to:
                 out_dir = Path(args.extract_to)
                 out_dir.mkdir(parents=True, exist_ok=True)
@@ -335,6 +339,17 @@ def main(argv=None):
     missing = [p for p in args.paths if not Path(p).is_file()]
     if missing:
         parser.error(f"not a file: {', '.join(missing)}")
+    repo = Path(__file__).resolve().parent.parent
+    if args.extract_to:
+        dest = Path(args.extract_to).resolve()
+        inside_repo = dest == repo or repo in dest.parents
+        in_workspace = dest == repo / "workspace" or (repo / "workspace") in dest.parents
+        if inside_repo and not in_workspace:
+            parser.error("--extract-to inside the repository must be under workspace/ (AGENTS.md rule 2)")
+    if args.output:
+        out = Path(args.output).resolve()
+        if any(out == Path(p).resolve() for p in args.paths):
+            parser.error("--output would overwrite an input file; choose another path")
 
     report = build_report(args.paths, args)
     print(report, end="")

@@ -8,7 +8,6 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SRC="$ROOT/apk/A-1"
 OUT="$ROOT/workspace/apk/splits"
 mkdir -p "$OUT"
-(cd "$SRC" && sha256sum -c --quiet CHUNKS.sha256) || { echo "A chunk is corrupt or an LFS stub: re-clone" >&2; exit 1; }
 declare -A WANT=(
   [base.apk]=938708201bc48bbb1279a66e88a3b00d7cb216109c5d4f380bd36fa412466300
   [split_config.arm64_v8a.apk]=121eb9b7e64c2103bdc6cb7a932e08b6f58406cac95ca20479f13a080cffafef
@@ -18,6 +17,9 @@ declare -A WANT=(
 )
 # Code splits always; asset packs (~1.6 GB) only with --packs.
 CODE_ONLY=1; [ "${1:-}" = "--packs" ] && CODE_ONLY=0
+# Verify only the chunks being assembled, so a code-only run doesn't read the ~1.6 GB of pack chunks.
+if [ "$CODE_ONLY" = 1 ]; then PATTERN='^[0-9a-f]{64}  (base|split_config\.arm64_v8a)\.apk\.part[0-9]{2}$'; else PATTERN='^[0-9a-f]{64}  '; fi
+(cd "$SRC" && grep -E "$PATTERN" CHUNKS.sha256 | sha256sum -c --quiet) || { echo "A chunk is corrupt or an LFS stub: re-clone" >&2; exit 1; }
 for name in "${!WANT[@]}"; do
   if [ "$CODE_ONLY" = 1 ] && [[ "$name" == split_AssetPack* ]]; then continue; fi
   cat "$SRC/$name".part* > "$OUT/$name"
