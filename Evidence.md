@@ -51,7 +51,7 @@ Every file analysed gets a row before any entry cites it. Hashes come from `sha2
 
 | ID | File | Version | Source | SHA-256 | Obtained | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
-| A-1 | `com.activision.callofduty.shooter_1.0.60-17120_2arch_5feat_1476a746535d7566dc220cdcd69c7e6b_apkmirror.com.apkm` (APKMirror bundle, 2,124,396,960 bytes) | 1.0.60, versionCode 17120, min API 24, arm64-v8a + armeabi-v7a | Downloaded from APKMirror by the owner, mirrored on filebin (expires 2026-11-30 08:42 UTC); fetch with `scripts/fetch_apk.sh` | `639d19284f86ff282e82cd6e06edbeed5418043393ff9d0ccbc28867ebce92f9` | 2026-11-23 | Hash matches the mirror's own SHA-256. Splits are A-1.1 to A-1.8. |
+| A-1 | `com.activision.callofduty.shooter_1.0.60-17120_2arch_5feat_1476a746535d7566dc220cdcd69c7e6b_apkmirror.com.apkm` (APKMirror bundle, 2,124,396,960 bytes) | 1.0.60, versionCode 17120, min API 24, arm64-v8a + armeabi-v7a | Downloaded from APKMirror by the owner; agents get it with `scripts/fetch_apk.sh <private URL from the owner>` | `639d19284f86ff282e82cd6e06edbeed5418043393ff9d0ccbc28867ebce92f9` | 2026-11-23 | Hash matches the SHA-256 the owner's upload reported. Splits are A-1.1 to A-1.8. |
 | A-1.1 | `base.apk` (in A-1) | 1.0.60 | A-1 | `938708201bc48bbb1279a66e88a3b00d7cb216109c5d4f380bd36fa412466300` | 2026-11-23 | 93,185,940 bytes |
 | A-1.2 | `split_config.arm64_v8a.apk` (in A-1) | 1.0.60 | A-1 | `121eb9b7e64c2103bdc6cb7a932e08b6f58406cac95ca20479f13a080cffafef` | 2026-11-23 | 125,960,353 bytes; native libraries for arm64 |
 | A-1.3 | `split_config.armeabi_v7a.apk` (in A-1) | 1.0.60 | A-1 | `3a4af22cf2b067134940be04f770fb7b95a35f217787a9d5a1b19d04744589b3` | 2026-11-23 | 107,835,381 bytes |

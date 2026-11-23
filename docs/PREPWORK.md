@@ -16,7 +16,7 @@ What the analysis environment needs before the first pass, and what was checked 
 | git-lfs | Large self-made captures | ✅ 3.4.1 |
 | JADX provider (`REA_JADX_MCP_JAR`) | Java/Kotlin layer of the APK | ❌ not installed: see §2 |
 | Ghidra ≥ 12.2 (`GHIDRA_INSTALL_DIR`) | `libil2cpp.so` / `libunity.so` | ❌ not installed: see §2 |
-| The APK (1.0.60) | Everything | ✅ A-1, fetch with `scripts/fetch_apk.sh` (mirror expires 2026-11-30): see §3 |
+| The APK (1.0.60) | Everything | ✅ A-1, fetch with `scripts/fetch_apk.sh <private URL>`: see §3 |
 | In-game resource packs | Shaders/LUTs, if not in the APK | ❓ the bundle ships 5 asset packs; whether the filter shaders are in them or downloaded later is T-4 |
 
 ## 2. Analysis engines: GitHub release downloads are blocked in the cloud container
@@ -43,10 +43,10 @@ The `ghidra` and `jadx` checks should pass. Hopper, IDA and Kuna will still fail
 
 ## 3. Getting the APK (task T-3, done 2026-11-23)
 
-APKMirror and APKPure both return a Cloudflare challenge to the cloud container, so the owner downloaded the bundle in a browser and mirrored it. **Every agent gets the same file the same way:**
+APKMirror and APKPure both return a Cloudflare challenge to the cloud container, so the owner downloads the bundle in a browser and shares a **private, expiring** download link directly with each agent (in the prompt, never in the repo). Every agent then gets the same file the same way:
 
 ```bash
-scripts/fetch_apk.sh
+scripts/fetch_apk.sh '<private URL from the owner>'
 ```
 
 It downloads into `workspace/apk/` (git-ignored) and refuses the file unless its SHA-256 is `639d19284f86ff282e82cd6e06edbeed5418043393ff9d0ccbc28867ebce92f9` (artifact A-1 in Evidence.md). Then extract the splits:
@@ -55,7 +55,7 @@ It downloads into `workspace/apk/` (git-ignored) and refuses the file unless its
 unzip -o -d workspace/apk/splits workspace/apk/*.apkm
 ```
 
-**The mirror (filebin.net) expires on 2026-11-30 08:42 UTC.** After that, pass a new URL: `scripts/fetch_apk.sh <url>`. Any copy is fine if the hash matches, and the owner should keep the original. Never commit the file, attach it to a release or upload it to a public host: it's a copyrighted ~2 GB binary, and redistribution is out of scope (AGENTS.md rule 2).
+Any copy is fine if the hash matches. Never commit the file or its download link, attach it to a release, or upload it anywhere yourself: it's a copyrighted ~2 GB binary, and redistribution is out of scope (AGENTS.md rule 2). If a link stops working, ask the owner for a new one.
 
 The bundle is an APKMirror `.apkm` (zip of split APKs, versionCode 17120): `base.apk`, `split_config.arm64_v8a.apk` and `split_config.armeabi_v7a.apk`, plus Play Asset Delivery packs `split_AssetPackMain.apk`, `split_AssetPackPatch1.apk`, `split_AssetPackConfig.apk`, `split_AssetPackAudioLQ.apk` and `split_AssetPackVideo.apk`. Per-split hashes are A-1.1 to A-1.8. Use the arm64 split for native analysis.
 
