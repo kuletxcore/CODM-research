@@ -72,14 +72,14 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 | --- | --- | --- | --- |
 | H-1 | The share code is 22 integers: preset slot, enabled, 4 Range values (shadows handle, shadows falloff, highlights handle, highlights falloff), then 4 groups (Simple, Shadows, Midtones, Highlights) of `hue_tint_brightness_saturation`. | L3 (panel side: units, Range +0.1); parser transformed | E-0002, E-0042, E-0044, E-0045, E-0049 |
 | H-2 | Hue is stored as `swatch × 125 + slider × 1.25` over 8 swatches 45° apart. | L3 (8 swatches × 45°, hue key `(swatch+slider)×45/360`) | E-0002, E-0044 |
-| H-3 | Grading runs in linear HDR light **before** a Reinhard-style tone map (`v = l / (1 − l)` undoes it). | L1 | E-0003, E-0022, E-0034 |
+| H-3 | Grading runs in linear HDR light **before** a Reinhard-style tone map (`v = l / (1 − l)` undoes it). | L3 refuted as written (Reinhard): grade runs in linear light before a Narkowicz-form ACES tone map + `pow(1/2.2)` (E-0050, E-0051). Linear-before-tonemap half stands. | E-0003, E-0022, E-0034, E-0050, E-0051 |
 | H-4 | Tint multiplies by a per-swatch colour with weight `1 − (1 − tint/100)^1.5`; the swatch colours are not a plain hue wheel. | L3 refuted as written: colour is `HSVToRGB(hue, tint, 1)`, linear in tint (E-0046) | E-0003, E-0046 |
 | H-5 | A Shadows/Midtones/Highlights tint also darkens, by an amount that depends on the swatch's luminance. | L3 supported: zone key × Rec.601 luma of its colour; master not scaled | E-0003, E-0046 |
-| H-6 | Saturation is applied before tint; Saturation 100 ≈ 1.75× chroma. | L3 partly refuted: saturation key 0–2 (×2 slider), master adds; order in shader not read | E-0003, E-0046 |
-| H-7 | Brightness is an exposure gain: 0 is black, linear rise above 50 to ≈2.4× at 100 (≈3.3× for Shadows). | L3 partly refuted: key gain `1 + bri`, 0–2×, same for every zone | E-0003, E-0046 |
-| H-8 | Range handles are positions in linear light; with the default highlights range (1000, 1500) the Highlights group has no effect. | L3 supported in form: luma ramps from `keyLerp`, linear not smoothstep; shader not read | E-0003, E-0021, E-0045, E-0047 |
+| H-6 | Saturation is applied before tint; Saturation 100 ≈ 1.75× chroma. | L3 order supported (sat before colour multiply, E-0050); 1.75× top refuted (key 0–2, ×2 at panel 100, E-0046) | E-0003, E-0046, E-0050 |
+| H-7 | Brightness is an exposure gain: 0 is black, linear rise above 50 to ≈2.4× at 100 (≈3.3× for Shadows). | L3 partly refuted: key gain `1 + bri`, 0–2×, same for every zone; 2.4/3.3 are ACES+gamma artefacts (E-0051) | E-0003, E-0046, E-0051 |
+| H-8 | Range handles are positions in linear light; with the default highlights range (1000, 1500) the Highlights group has no effect. | L3 supported: linear `saturate` ramps on Rec.709 luma; default Highlights weight 0 for every LDR pixel (E-0050, E-0054) | E-0003, E-0021, E-0045, E-0047, E-0050, E-0054 |
 | H-9 | The game is built on Unity with IL2CPP, so filter logic splits between C# (compiled native code + `global-metadata.dat`) and shaders/LUTs in asset bundles. Refined by E-0008: there is no `libil2cpp.so`; the compiled code is most likely inside a 275 MB `libunity.so`. | L2 | E-0004, E-0008, E-0010, E-0011, E-0025, E-0026 |
-| H-10 | The filter is built on Unity's own "Shadows, Midtones, Highlights" colour adjustment (which also has 4 range values: shadows start/end, highlights start/end), probably baked into a LUT. | L3 tentative for the BCGS CPU path (four uniform vectors, no LUT bake call); shader unread, so not refuted | E-0004, E-0021, E-0022, E-0023, E-0027, E-0030, E-0047, E-0048 |
+| H-10 | The filter is built on Unity's own "Shadows, Midtones, Highlights" colour adjustment (which also has 4 range values: shadows start/end, highlights start/end), probably baked into a LUT. | L3 refuted for the displayed path: Uber fragment is pure arithmetic on four uniforms, no LUT sampler (E-0050). Custom BCGS, not Unity's stock SMH adjustment. | E-0004, E-0021, E-0022, E-0023, E-0027, E-0030, E-0047, E-0048, E-0050 |
 
 ## Entries
 
@@ -902,3 +902,95 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 - **Location**: the VAs above
 - **Interpretation**: These pages are stored transformed by a protection layer. Per AGENTS.md rule 1 the last-resort clause does not cover undoing that layer, and the panel and BCGS functions already give the mapping, so work stopped here. The 22-integer build/parse itself (H-1 field order in code, "raw = key × 1000") therefore stays at L1 + L3-by-inference. Caveat: the per-method guard means a downloaded hot fix could replace any of the shipped functions above, so the maths in E-0044 to E-0047 is what 1.0.60 ships, not necessarily what runs after an update.
 - **Relates to**: E-0033, E-0043, E-0044; H-1
+
+### E-0050: The Uber post-effect shader consumes the four BCGS vectors per pixel exactly as E-0047 inferred: `grade = (key0 + key1Δ·sat1 + key2Δ·sat2)` with a luma-preserving saturation, in linear light
+- **Date**: 2026-11-23
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-3, Q-4
+- **Artifact**: A-1 (split A-1.4), Main bundle `_codm_shader.pak` / `CAB-868ac26fe1c0428efea1a226b42fe77f`, `Shader` path ID 26 `CODM/PostEffect/Uber` (also inlined into ~180 other Main shaders, e.g. path ID 4516 `Special Weapon/Weapon Crystal Swap`), decoded as in E-0025
+- **Method**: Decoded the record with the owner-approved pyooz path (E-0024), carved the `Shader` object, and found its compiled GLES3/Vulkan programs behind an `SZSK` container of zstd frames (magic `53 5a 53 4b`, 28-byte header, an entry table, then zstd). Decompressed the program text in `workspace/` only and read the fragment stage; cross-checked the same grade block in a second, unrelated shader (path ID 4516).
+- **Observation**: The grade is gated by `_OnePassToggle` and reads, per pixel:
+  ```
+  L   = dot(rgb, vec3(0.212500006, 0.715399981, 0.0720999986));   // Rec.709 luma
+  t.xy= clamp(L * keyLerpData.xz + keyLerpData.yw, 0.0, 1.0);
+  k   = key1Delta * t.xxxx + key0;                                 // vec4
+  k   = key2Delta * t.yyyy + k;
+  Ls  = L * k.w - L;                                               // = L*(k.w-1)
+  rgb = rgb * k.www - Ls;                                          // = lerp(L, rgb, k.w)
+  rgb = k.xyz * rgb;                                               // colour+brightness
+  rgb = max(_ExposueOffsetValue + _CameraExposure, 0.0) * rgb;     // exposure
+  ```
+  There is no texture/LUT sampler anywhere in the grade; `key0/key1Delta/key2Delta/keyLerpData` are plain `vec4` uniforms. The input `_MainTex` is sampled straight (no sRGB→linear in the grade), and a gamma encode (`pow(.,0.4545)`) is applied only at the very end (E-0051), so the grade runs in the frame's linear-light HDR values.
+- **Location**: `CAB-868ac26fe1c0428efea1a226b42fe77f`, path ID 26, GLES3 fragment program; copy of the carved text in `workspace/sh/uber_grade_core.glsl`
+- **Interpretation**: This is the shader E-0047 predicted, confirmed to the letter: `key.rgb` multiplies colour/brightness, `key.w` scales saturation, and the two band weights are `saturate(L·x+y)` / `saturate(L·z+w)` with `keyLerp=(x,y,z,w)`. New facts the CPU side could not give: (a) the zone-lookup luma is **Rec.709** on the linear pixel (the swatch luma in E-0046 is a different, Rec.601 use); (b) saturation (`k.w`, a luma-preserving `lerp(L,rgb,k.w)`) is applied **before** the colour/brightness multiply — this settles H-6's order question in Filter Lab's favour (saturation before tint); (c) the bands are **piecewise-linear** in luma, not smoothstep (H-8 shape). H-10's LUT is refuted for the displayed path: the grade is pure arithmetic on four uniforms. Not yet L4 (not reproduced against game screenshots).
+- **Relates to**: E-0021, E-0027, E-0046, E-0047; H-6, H-8, H-10
+
+### E-0051: The Uber shader's tone map is a Narkowicz-form ACES fit (constant `0.14`), not Reinhard; grading and tone map run in linear light, with a `pow(.,1/2.2)` encode last
+- **Date**: 2026-11-23
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-4
+- **Artifact**: A-1 (split A-1.4), `CAB-868ac26fe1c0428efea1a226b42fe77f`, `Shader` path ID 26, GLES3 fragment program (decoded as in E-0050)
+- **Method**: Read the fragment code that follows the grade/exposure block; identified the tone-map form by its algebra and its one hard-coded constant.
+- **Observation**: After the grade and exposure, when `_OnePassToggle > 0`:
+  ```
+  x   = min(rgb, _aces_whitePoint_scalar + 0.001);
+  num = x * (_aces_pack.x * x + _aces_pack.y);
+  den = x * (_aces_pack.z * x + _aces_pack.w) + 0.14;
+  rgb = max(num / den, 1e-4);
+  rgb = exp2(log2(rgb) * 0.45449999);          // = pow(rgb, 1/2.2)
+  ```
+  `ALPHA_IS_GRAY`/`USE_GRAYSCALE` are separate keyword variants; `EXPOSURE_WITH_TEXTURE` swaps the scalar `_CameraExposure` for a 1×1 `_CameraExposureTexture` sample. The four `_aces_pack` coefficients and the white point are uniforms (not in the material's saved properties and not present as code immediates on this path), so their runtime values were not read.
+- **Location**: `CAB-868ac26fe1c0428efea1a226b42fe77f`, path ID 26
+- **Interpretation**: The curve `x(ax+b) / (x(cx+d)+e)` with `e = 0.14` is the Narkowicz "ACES filmic" fit (reference `a,b,c,d,e = 2.51, 0.03, 2.43, 0.59, 0.14`), i.e. the `SimpleACES`/ONEPASS tone map named in E-0022 — **not** the Reinhard `l/(1−l)` that Filter Lab assumes. This answers the tonemapper half of H-3: the pipeline is grade → exposure → ACES → `pow(1/2.2)` encode, all in linear light. It also explains Filter Lab's fitted curvature (the `2.4/3.3` brightness tops, the `^1.56` toe, the near-white fade): those are the ACES compression plus the gamma encode showing up in a model that instead undoes a Reinhard curve in gamma space — not constants of the grade stage, which is linear in its inputs (E-0050). The exact `a,b,c,d` and white point remain unread, so the tone curve's precise shape is still open.
+- **Relates to**: E-0022, E-0046, E-0050; H-3, H-7
+
+### E-0052: Owner invoked rule 1's last-resort clause on E-0049's transformed methods; a known-plaintext check confirms they are the genuine functions stored transformed, but recovering their bodies needs the app's code-protection layer, so the colour values were recovered from readable code instead
+- **Date**: 2026-11-23
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: A-1.2 `libunity.so`: `ConstrainKeys` (VA `0x9982f88`), `GetPlanProfileCode` (`0xbbb088c`), `ApplyPlanProfileCode` (`0xbbb17d8`), `UseCustomColorGrading` (`0x9a4fde4`), BCGS `.ctor` page (`0x9982000`)
+- **Method**: **Clause invocation.** The owner explicitly invoked AGENTS.md rule 1's last-resort clause (relayed 2026-11-23, "I want to be as accurate as possible") for these colour-filter methods only. Work was static, on copies inside `workspace/`; nothing was patched, run, repackaged or committed. At a high level: compared the transformed bytes against the standard il2cpp entry sequence that every readable neighbour starts with, to test whether the pages hold the real functions. No reusable procedure is recorded here.
+- **Observation**: Assuming the method begins with the shared il2cpp guard prologue its readable neighbours use, `ConstrainKeys`'s first word resolves to exactly that prologue, so the page holds the genuine shipped function, transformed in place. The transform is position-dependent: the same relation does not decode the next words, so it is a keystream rather than a fixed key, and it belongs to the binary's separate code-protection component (which also references a packer/unpacker module), not to the colour filter.
+- **Location**: the VAs above
+- **Interpretation**: Fully recovering these bodies would mean reconstructing that code-protection keystream, i.e. working on the app's packer/integrity layer. The clause as written (and the owner's own steering, "stop and drop anything that leads into anti-cheat, integrity checks") excludes that, so work stopped at the protection boundary; this is recorded, not worked around. The colour values the methods were wanted for are not lost: the clamp behaviour, field order and units are pinned by the readable neighbours and the shader (E-0053, E-0050). What stays unread is only the literal string build/parse of the 22 integers (`GetPlanProfileCode`/`ApplyPlanProfileCode`) and `UseCustomColorGrading`'s bool body; their *results* are fixed by the readable code that consumes them.
+- **Relates to**: E-0049, E-0053; H-1
+
+### E-0053: Readable panel constants and `ConstrainValue` confirm the slider units (0–1, so raw = key × 1000), the per-channel clamps, and the group order the shader consumes
+- **Date**: 2026-11-23
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1, Q-5
+- **Artifact**: A-1.2 `libunity.so`: Customize Color panel `.ctor` (VA `0x8ce4f54`), `ColorKey.ConstrainValue` (`0x9983110`); `.rodata` `0x3bd008`, `0x31a1e0`, `0x314af0`
+- **Method**: Capstone disassembly with float/int annotation; read the literal pools the `.ctor` and `ConstrainValue` load.
+- **Observation**: The panel `.ctor` stores an 8-byte pool `(int 8, int 45)` at `+0x248` and a 16-byte float pool `(0.125, 2.0, −1.0, 1.0)` at `+0x250`. `ConstrainValue` loads `(1.0, 2.0, 5.0, 5.0)` and clamps the four key channels (+0x20 brightness, +0x24 saturation, +0x28/+0x2c the effect-luma range) to at most those values with `fcmgt`/`bit` selects.
+- **Location**: VA `0x8ce4f54`, `0x9983110`; pools at `0x3bd008`, `0x31a1e0`, `0x314af0`
+- **Excerpt**:
+  ```
+  0x8ce4f88: ldr  d0, [x8, #8]        ; pool 0x3bd008 = (int 8, int 45)
+  0x8ce4f90: ldr  q1, [x9, #0x1e0]    ; pool 0x31a1e0 = (0.125, 2.0, -1.0, 1.0)
+  0x9983170: ldr  q1, [x8, #0xaf0]    ; pool 0x314af0 = (1.0, 2.0, 5.0, 5.0)
+  0x998317c: fcmgt v2.4s, v0.4s, v1.4s
+  0x9983184: bit   v0.16b, v1.16b, v2.16b   ; clamp to max
+  ```
+- **Interpretation**: `0.125 = 1/8` is the per-swatch hue step and `(8, 45)` the swatch count and degrees per swatch, so the hue key is `(swatch + slider)/8` with the slider on **0–1**, confirming E-0044's assumption that sliders run 0–1. With 0–1 sliders, the share-code raw values are the key values × 1000 (hue `swatch×125 + slider×1.25`, tint `×1000`, brightness `lerp(−1,1,s)×1000`, saturation `2s×1000`), as Filter Lab encodes. `(2.0, −1.0, 1.0)` are the saturation ×2 and the brightness `lerp(−1, 1)` endpoints. `ConstrainValue` caps brightness at 1 (so `1 + bri` ≤ 2×), saturation at 2, and the luma range at 5 — the clamp half of E-0049's `ConstrainKeys` is therefore this per-key `ConstrainValue`. The group order dark → mid → bright that `CalculateShaderUniformData` feeds into `key0/key1Δ/key2Δ` (E-0047) is the order the shader blends with its two luma weights (E-0050). Prefab slider `min`/`max` were not read; NGUI `UISlider` is 0–1 by design and the `.ctor` constants match that domain, so the 0–1 reading stands at L3.
+- **Relates to**: E-0044, E-0045, E-0046, E-0049, E-0052; H-1, H-2
+
+### E-0054: For a static sRGB screenshot (already tonemapped/LDR), the default Range leaves the Highlights zone unreachable, and any web re-grade needs an approximate inverse of the ACES+gamma stage
+- **Date**: 2026-11-23
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2, Q-3
+- **Artifact**: derived from E-0047, E-0050, E-0051 (no new game bytes)
+- **Method**: Evaluated the shader's band weights and the ACES+gamma stage against an LDR input whose channels are already in `[0,1]` after the game's own tone map. Owner asked (2026-11-23) that the web-replication notes target static sRGB images.
+- **Observation**: With the default Range (`shadowPos/Edge = 30/300`, `highlightPos/Edge = 1000/1500`) the shader's `keyLerp = (3.704, −0.111, 2.0, −2.0)`, so the mid→bright weight is `saturate(2·L − 2)` and is zero for every `L ≤ 1`. An LDR frame has `L ≤ 1` (Rec.709 of channels in `[0,1]`), so Highlights never fire. Recovering the pre-tonemap HDR value from an LDR pixel is many-to-one under ACES (values above the white point all clamp to the same output), so no exact inverse exists for the brightest pixels.
+- **Location**: n/a (derived)
+- **Interpretation**: A canvas/WebGL preview that grades a static CODM screenshot should: (1) undo the approximate gamma (`x^2.2`), (2) apply an approximate inverse of the Narkowicz ACES fit (closed-form inverse of `x(ax+b)/(x(cx+d)+e)` with the reference `(2.51,0.03,2.43,0.59,0.14)`, or a fitted Reinhard-style stand-in until `_aces_pack` is known), (3) run the E-0050 grade in that estimated linear light, (4) re-apply ACES and `pow(.,1/2.2)`. Error bounds: midtones invert stably to within a few percent of channel value for a well-chosen inverse; near-white highlights are biased because the forward ACES crushed them; any Highlights-zone edit on an LDR still frame is a no-op under the default Range (to see Highlights on a still, lower `highlightPos` below 1000). This is why Filter Lab's fitted Reinhard undo + gamma-space grade can look close on midtones while still disagreeing with the real constants.
+- **Relates to**: E-0047, E-0050, E-0051; H-3, H-8
