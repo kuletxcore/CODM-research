@@ -79,7 +79,7 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 | H-7 | Brightness is an exposure gain: 0 is black, linear rise above 50 to ≈2.4× at 100 (≈3.3× for Shadows). | L3 partly refuted: key gain `1 + bri`, 0–2×, same for every zone | E-0003, E-0046 |
 | H-8 | Range handles are positions in linear light; with the default highlights range (1000, 1500) the Highlights group has no effect. | L3 supported in form: luma ramps from `keyLerp`, linear not smoothstep; shader not read | E-0003, E-0021, E-0045, E-0047 |
 | H-9 | The game is built on Unity with IL2CPP, so filter logic splits between C# (compiled native code + `global-metadata.dat`) and shaders/LUTs in asset bundles. Refined by E-0008: there is no `libil2cpp.so`; the compiled code is most likely inside a 275 MB `libunity.so`. | L2 | E-0004, E-0008, E-0010, E-0011, E-0025, E-0026 |
-| H-10 | The filter is built on Unity's own "Shadows, Midtones, Highlights" colour adjustment (which also has 4 range values: shadows start/end, highlights start/end), probably baked into a LUT. | L3 refuted for the BCGS path: four uniform vectors, no LUT bake | E-0004, E-0021, E-0022, E-0023, E-0027, E-0030, E-0047, E-0048 |
+| H-10 | The filter is built on Unity's own "Shadows, Midtones, Highlights" colour adjustment (which also has 4 range values: shadows start/end, highlights start/end), probably baked into a LUT. | L3 tentative for the BCGS CPU path (four uniform vectors, no LUT bake call); shader unread, so not refuted | E-0004, E-0021, E-0022, E-0023, E-0027, E-0030, E-0047, E-0048 |
 
 ## Entries
 
@@ -707,7 +707,7 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
   7 APPLY
   Attention: This action will overwrite your current custom style settings. Confirm?
   ```
-- **Interpretation**: This is owner- and site-provided L1 context, not a finding from A-1. It tightens E-0037's import path: the site's seven steps are the canonical list; the overwrite prompt is a sub-step of APPLY and does not add an eighth site step. An earlier frame-based read that Customize Color opens the import dialog is wrong. The README wording in E-0036/E-0037 describes the same flow in shorter form.
+- **Interpretation**: This is owner- and site-provided L1 context, not a finding from A-1. It tightens E-0037's import path: the site's seven steps are the canonical list; the overwrite prompt is a sub-step of APPLY and does not add an eighth site step. E-0037 and this entry describe the same flow, not two different ones. E-0037's method wording ("APPLY after confirmation") and its observation ("after a confirmation (OK) and APPLY") were a first-pass, order-ambiguous description of this same overwrite dialog; the second recording resolves the order as APPLY → overwrite dialog → OK. E-0037 is otherwise unchanged (first recording, Custom 1, success text, code fragments). An earlier frame-based read that Customize Color opens the import dialog is wrong. The README wording in E-0036/E-0037 describes the same flow in shorter form.
 - **Relates to**: E-0037, E-0018, E-0028, E-0036; Q-5
 
 ### E-0039: Import was repeated for MP and BR; Custom 1 is the default Import-popup highlight, and in BR it was also chosen from the style dropdown first
@@ -760,7 +760,7 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 ### E-0042: Filter Lab repo re-read at `e8291aa`: codec, defaults and preview model unchanged since the T-11 pin
 - **Date**: 2026-11-23
 - **Contributor**: Grok Bot (CODM research bot)
-- **Level**: L1
+- **Level**: L0
 - **Status**: open
 - **Question**: Q-1, Q-2, Q-5
 - **Artifact**: n/a (external): `CODM-share-code-generator` (Filter Lab) all branches, `main` at `e8291aa` (2026-11-23 21:57 Asia/Manila), `loop-clip` at `948912a`; `src/lib/codm.ts`, `src/lib/gpuGrade.ts`, `src/data/*`, README, `docs/AFTER-MERGE.md`. Nothing was committed to that repo.
@@ -772,7 +772,7 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
   DEFAULT_CODE = 0_1_30_300_1000_1500_0_0_0_1000_0_0_0_1000_0_0_0_1000_0_0_0_1000
   SWATCHES (preview) = [1,0,0] [1,.84,0] [.59,1,0] [0,1,.42] [0,.91,1] [0,.35,1] [.54,0,1] [1,0,.92]
   ```
-- **Interpretation**: Owner-site context only. The codec half (field order, units, defaults, falloff = handle + 100) is what E-0043 onwards test against code. The preview half is a fit to footage and is compared with the code maths in E-0047.
+- **Interpretation**: Owner-site context only, and L0 rather than L1: this entry reads the companion repository and compares the site's own table, with no result measured from the running game, so it is a claim from outside this project. The codec half (field order, units, defaults, falloff = handle + 100) is what E-0043 onwards test against code. The preview half is a fit to footage and is compared with the code maths in E-0047.
 - **Relates to**: E-0002, E-0003, E-0040, E-0041; H-1, H-2, H-4 to H-8
 
 ### E-0043: Corrected method→code mapping: 42-byte method rows, `methodIndex` into the pointer table at VA `0xf4c9848`; supersedes E-0032's mapping and E-0033's addresses
@@ -820,7 +820,7 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 - **Question**: Q-1, Q-3
 - **Artifact**: A-1.2 `libunity.so`: panel `GetRangeVector` (VA `0x8ce6a30`); `BCGSColorGradingSetting.SetParams` (`0x9983d38`)
 - **Method**: Capstone disassembly with float annotation.
-- **Observation**: `GetRangeVector` reads two range sliders and returns (left, left + 0.1, right, right + 0.1); the constant is 0.1f. `SetParams` takes 20 floats in the order (darkMax, midMin, midMax, brightMin, master h,s,b,sat, dark h,s,b,sat, mid h,s,b,sat, bright h,s,b,sat) and writes darkKey+0x2c, midKey+0x28/+0x2c, brightKey+0x28 (the min/max effect-luma fields). Its only reference is the method-pointer table, so it is called through reflection, script or the hot-fix layer, not by a direct `bl`.
+- **Observation**: `GetRangeVector` reads two range sliders and returns (left, left + 0.1, right, right + 0.1); the constant is 0.1f. `SetParams` takes 20 floats in the order (darkMax, midMin, midMax, brightMin, master h,s,b,sat, dark h,s,b,sat, mid h,s,b,sat, bright h,s,b,sat) and writes darkKey+0x2c, midKey+0x28/+0x2c, brightKey+0x28 (the min/max effect-luma fields). A search for a direct `bl` to `SetParams` found only the method-pointer table entry.
 - **Location**: VA `0x8ce6a30`, `0x9983d38`
 - **Excerpt**:
   ```
@@ -828,7 +828,7 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
   0x8ce6ab0: fadd s10, s10, s11
   0x8ce6ab8: fadd s3, s0, s11
   ```
-- **Interpretation**: This is the code behind Filter Lab's "falloff = handle + 100" (0.1 × 1000), so the Range part of H-1 is supported at L3 for the panel. The four range values are luma positions: shadows end at `darkMax`, midtones start at `midMin = darkMax + 0.1`, and so on.
+- **Interpretation**: This is the code behind Filter Lab's "falloff = handle + 100" (0.1 × 1000), so the Range part of H-1 is supported at L3 for the panel. The four range values are luma positions: shadows end at `darkMax`, midtones start at `midMin = darkMax + 0.1`, and so on. The missing direct `bl` does not establish how `SetParams` is invoked; reflection, script, the hot-fix layer, or another indirect path (function pointer or delegate) are all still possible, so the call mechanism stays unresolved until an invocation site is traced.
 - **Relates to**: E-0042, E-0021; H-1, H-8
 
 ### E-0046: Colour-key maths: colour = HSVToRGB(hue, tint, 1); zone key = (1 + bri) × colour × Rec.601 luma(colour); master multiplies in, with a white-balance term, and adds saturation
@@ -874,7 +874,7 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
   0x9983258: fdiv s1, s2, s0            ; −darkMax/(midMin−darkMax)
   0x9983260: fdiv s0, s2, s0            ; 1/(midMin−darkMax)
   ```
-- **Interpretation**: The shader is most likely `grade = key0 + key1Delta·saturate(L·x + y) + key2Delta·saturate(L·z + w)` (rgb multiplies colour, w scales saturation), where `keyLerp = (x, y, z, w)` and L is the pixel's luma. That reading follows from the names and the shape of `keyLerp`, but the shader was not read. If correct, the bands are piecewise-linear in luma (H-8 shape is linear, not smoothstep), highlights start at `brightMin` with nothing past it below 1.0 by default (1000/1500 → highlights from luma 1.0), and H-10's LUT bake is refuted for this path. Default range gives `keyLerp = (3.704, −0.111, 2.0, −2.0)`: the dark→mid ramp runs over luma 0.03–0.30 and the mid→bright ramp over 1.0–1.5. Worked example for Apex (Cranked) at default white balance: `key0 ≈ (1.137, 1.166, 0.883, 0.980)`, `key1Delta ≈ (0.254, 0.141, −0.042, 0.040)`, `key2Delta ≈ (−0.159, −0.068, 0.238, −0.020)`.
+- **Interpretation**: The shader is most likely `grade = key0 + key1Delta·saturate(L·x + y) + key2Delta·saturate(L·z + w)` (rgb multiplies colour, w scales saturation), where `keyLerp = (x, y, z, w)` and L is the pixel's luma. That reading follows from the names and the shape of `keyLerp`, but the shader was not read. If correct, the bands are piecewise-linear in luma (H-8 shape is linear, not smoothstep), and highlights start at `brightMin` with nothing past it below 1.0 by default (1000/1500 → highlights from luma 1.0). No LUT bake is called on this CPU path, but that is not enough to refute H-10: the shader was not read, so it could still sample a LUT or apply Unity's own adjustment. Default range gives `keyLerp = (3.704, −0.111, 2.0, −2.0)`: the dark→mid ramp runs over luma 0.03–0.30 and the mid→bright ramp over 1.0–1.5. Worked example for Apex (Cranked) at default white balance: `key0 ≈ (1.137, 1.166, 0.883, 0.980)`, `key1Delta ≈ (0.254, 0.141, −0.042, 0.040)`, `key2Delta ≈ (−0.159, −0.068, 0.238, −0.020)`.
 - **Relates to**: E-0021, E-0046, E-0042; H-3, H-8, H-10
 
 ### E-0048: Stock Unity colour helpers (`ColorToLift`, `ColorToGain`, `LinearToLogC`, `ComputeColorBalance`) are present with standard constants but are not called from the BCGS path

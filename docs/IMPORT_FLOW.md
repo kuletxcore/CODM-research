@@ -15,6 +15,8 @@ The canonical list is the [Filter Lab](https://codm.kuletxcore.workers.dev) site
 7. **APPLY**
    - After APPLY, a dialog appears: "Attention: This action will overwrite your current custom style settings. Confirm?" with CANCEL / OK. OK then shows "Successfully applied." This is a sub-step of step 7; it does not change the site's seven steps.
 
+E-0037 and E-0038 describe the same import flow, not two different ones. E-0037's first-pass wording ("APPLY after confirmation") and its observation ("after a confirmation (OK) and APPLY") were order-ambiguous; the second recording (E-0038) resolves the order as APPLY → overwrite dialog → OK.
+
 An earlier frame-based read that Customize Color opens the import dialog is wrong: the dialog is opened by **IMPORT → GO**. CUSTOMIZE COLOR has its own GO and was not used for this import.
 
 The Filter Lab README section "Using a code in game" describes the same flow in shorter form.
