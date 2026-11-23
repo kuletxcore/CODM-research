@@ -8,7 +8,7 @@ Preconditions (see [PREPWORK.md](PREPWORK.md)): the APK is in `workspace/apk/` w
 
 - `sha256sum` every file; fill in artifact register A-1 (and A-2… for splits).
 - REA `inspect_android_package` and `inspect_apk_signature`: package name, version code, min/target SDK, splits.
-- List `lib/arm64-v8a/` and `assets/`. Record whether `libunity.so`, `libil2cpp.so` and `assets/bin/Data/Managed/Metadata/global-metadata.dat` exist (H-9). If they don't, stop and rewrite this plan for whatever engine is there.
+- List `lib/arm64-v8a/` and `assets/` (or run `scripts/inventory_bundle.py`). **Already known (E-0008):** `global-metadata.dat` is in `base.apk`, and there is **no `libil2cpp.so`**: the compiled game code is most likely inside the 275 MB `libunity.so` in `split_config.arm64_v8a.apk`. Everywhere below that says `libil2cpp.so`, use `libunity.so`.
 - Note any protection or packing (encrypted metadata, a packer's stub library) **only as "present: yes/no"**, and don't analyse it. If the metadata is encrypted, the IL2CPP route is closed, so move to step 5 (shaders) and step 7 (observation).
 
 ## Step 2: Java/Kotlin layer (Q-0)
@@ -17,7 +17,7 @@ Preconditions (see [PREPWORK.md](PREPWORK.md)): the APK is in `workspace/apk/` w
 
 ## Step 3: IL2CPP metadata (Q-0, Q-1, Q-5)
 
-- REA `inspect_il2cpp_metadata` on `global-metadata.dat` + `libil2cpp.so`.
+- REA `inspect_il2cpp_metadata` on `global-metadata.dat` + `libunity.so` (no `libil2cpp.so` exists: E-0008). If the tool insists on a file named `libil2cpp.so`, record that as a finding rather than renaming files.
 - Search type, method and field names for: `ColorGrading`, `ColorAdjust`, `ShadowsMidtonesHighlights`, `Lut`, `Tonemap`, `Filter`, `GraphicStyle`, `ShareCode`, `Customize`, `Hue`, `Tint`, `Saturation`, `Brightness`.
 - Record matching type names with their namespace (L2). One entry per relevant type, not one per search hit.
 
@@ -33,6 +33,8 @@ Preconditions (see [PREPWORK.md](PREPWORK.md)): the APK is in `workspace/apk/` w
 - Look for a LUT (`Texture3D`, or a 2D strip like 1024×32 or 256×16) and when it is rebuilt.
 
 ## Step 6: Shaders and assets (Q-2, Q-4)
+
+- The asset packs are custom `.pak` archives, not Unity bundles (E-0009), so UnityPy won't open them directly. Check whether the format is readable; if it's encrypted, record "present" and work from code instead.
 
 - Use REA `inspect_asset_catalog`, or UnityPy in `workspace/`, to find shader assets named after step 5's property names. They may be in the APK's `assets/` or in downloaded resource packs (T-4).
 - Mobile builds ship compiled shader variants (GLES/Vulkan). Record the maths in the evidence, as pseudo-maths: order of operations, constants, colour space. Don't commit the shader text.
