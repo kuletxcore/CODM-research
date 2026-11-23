@@ -1388,3 +1388,50 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 - **Location**: decoded Main stream; e.g. `scenes#other.pak` / `CAB-0cf421f670c1c36086b0400f75d98eee` path IDs 8, 443, 444; `scenes$map$pvp$mp_firingrange_bo4#other.pak` / `CAB-b5a28f7eddf56534a5eb3685b03b402f`; `CAB-6653a411b39dcf0616da2a29083f4c95`; `CAB-a017ff9a6e00f9bbf1c603369e154b9d`
 - **Interpretation**: The common curve is the Narkowicz reference after the CPU's `×0.14`, so a preview can use that inverse as the default gameplay stand-in, and the two exceptions confirm E-0072's warning that there is no single global curve. Because these numbers are asset data rather than code constants (E-0057), replacing them means shipping a different profile asset or assigning the fields at runtime; the only `_aces_a`..`_aces_d` identifiers in the metadata are parameters of two methods (E-0073), and nothing in A-1 shows a downloaded table writing them. Whether a hot fix takes either route is **not established** by these artifacts. The census also shows the same group reused across maps, so the exceptions are per-profile, not per-mode or per-quality.
 - **Relates to**: E-0056, E-0057, E-0072, E-0073, E-0074; H-3; issue #49 (T-18)
+
+### E-0076: The Patch1 `.cpak` split payloads are plain Unity serialized data, not encrypted, so the store E-0026 left unread hides no colour-filter asset behind a protection layer
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-4
+- **Artifact**: A-1.5 `split_AssetPackPatch1.apk`, `assets/AssetBundle/AssetPackPatch1/AssetBundle_base_0.pak` (673,276,032 bytes)
+- **Method**: Parsed the data pak's 16-byte record headers (E-0010 regex), mapped each `qtc:/stream/split/<hash>.cpak` name to the record header that follows it, and decoded that record with the owner-approved `pyooz==0.0.8` (hash-checked) on E-0024's exact Oodle cut (`qs = (BE24(p[2:5]) & 0x3FFFF) + 1`, input `p[:qs+5]`, output `0x4000`). Searched every decoded payload for colour-filter identifiers.
+- **Observation**: 2,067 of the 2,068 `.cpak` records decode (one fails). A 200-record sample has 146 with a printable string of 8+ characters, and those strings are ordinary asset names, e.g. `MainWeapon_1939_Kilo141_1P_M_Fire`, `EinhornRevolving_Bullet_01_lod1`, `OwnedTipNew`, `LOC_PREFABGAME_ECOBOMB_BUYLABEL_OWNED`. None of the decoded payloads contains `CODPostEffectProfile`, `PostEffect`, `ColorGrading`, `ACES`, `whitePoint`, `BCGS` or `FilterLab`; the only `LUT` matches are incidental bytes inside binary data (e.g. `\xc7\xc1LUT?`), not strings.
+- **Location**: `AssetBundle_base_0.pak` (A-1.5); `.cpak` records e.g. `6bbb3f12dbce0a94abec6244c1d1fc2e` at byte 122,716 and `06bf88f8e2ce54941bcf402bf9c51331` at byte 196,476
+- **Interpretation**: E-0026's caution that the `.cpak` payloads "are not shown to be plain or unobfuscated" is resolved: they are plain serialized data, so no protection layer sits between the reader and the split objects. They carry general game assets, and no colour-filter asset was found among them, so the profile and LUT search does not need this store. No encryption was broken to establish this; it is ordinary format reading on the decoded stream.
+- **Relates to**: refines E-0025, E-0026; Q-4; T-13
+
+### E-0077: Applying E-0061's page XOR `0x9E` to E-0058's `op_Multiply` address decodes a plain `Vector4 × float` operator, so the "code-protection keystream" E-0058 stopped at is the same fixed XOR and hides no ACES coefficient
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.2 `lib/arm64-v8a/libunity.so`, VA `0xaac08d4` (`op_Multiply`, the one call E-0058 left unread)
+- **Method**: Read 96 bytes at VA `0xaac08d4` (in the `il2cpp` section VA equals file offset), XORed them with `0x9E` as E-0061 prescribes for pages where `(page & 0xFFFF) ∈ {0x0000, 0x1000, 0x2000, 0xF000}` — here `0xaac0000 & 0xFFFF = 0` — and disassembled with Capstone 5.0.7. Control: the same bytes without the XOR.
+- **Observation**: Without the XOR, Capstone decodes nothing. With it, the body is `fmul s2, s2, s4; fmul s0, s0, s4; fmul s1, s1, s4; fmul s3, s3, s4; ret` — a scalar `Vector4 × float` multiply, matching the method-table name `op_Multiply`. The following bodies decode the same way to `fadd`/`fmul` Vector4 operators and `ret`.
+- **Location**: `libunity.so`, `il2cpp`, VA `0xaac08d4`
+- **Excerpt**:
+  ```
+  0xaac08d4: fmul s2, s2, s4    ; after XOR 0x9E
+  0xaac08d8: fmul s0, s0, s4
+  0xaac08dc: fmul s1, s1, s4
+  0xaac08e0: fmul s3, s3, s4
+  0xaac08e4: ret
+  ```
+- **Interpretation**: E-0058's conclusion that this body is "stored transformed with a per-position transform" needing "packer/integrity work" is superseded by E-0061: the transform is the fixed page XOR. Decoding it confirms it is only the scalar multiply E-0056 already inferred, so no ACES coefficient or white point is hidden in the one transformed body the setter path reaches. This is the same XOR E-0061 already applied to the four named colour-filter methods; nothing in `libanort.so` or any anti-cheat/integrity component was touched.
+- **Relates to**: supersedes E-0058's transform conclusion; E-0056, E-0061; H-3; issue #49
+
+### E-0078: The Config pack's obfuscated file names are a case-preserving substitution cipher; solved, the 1,349 names are engine/gameplay data tables with no colour-filter table, so the pack's content encryption does not block a colour-filter file, and the hot-fix route it shows is dynamic asset download
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-4
+- **Artifact**: A-1.6 `split_AssetPackConfig.apk`, `assets/0db.bytes` (50,212,552 bytes)
+- **Method**: Parsed the name table (8-byte header, `u32` count, then `{u16 nameLen, name, u32 offset, u32 size}` entries). Measured the per-case index of coincidence (uppercase 0.0686, lowercase 0.0624, both near English and far above random 0.038), then solved the substitution by bigram hill-climbing against an English corpus, corrected one letter swap by hand and searched the decoded names for colour-filter terms. The file contents were left unread.
+- **Observation**: 1,349 entries in eight folders (`DataTableBytes` 1,180, `TextJson` 75, `js` 43, `DataAssetBytes` 28, `LanguageBytes` 10, `DataPropertyBytes` 8, `xlua` 4, `AudioBytes` 1). The decoded names are engine and gameplay data tables; the colour-filter-relevant ones are asset-bundle location and dynamic-download tables, and no name contains colour grading, post effect, filter, LUT, ACES, tone mapping, preset, swatch, share code or BCGS. The apparent hits are false positives (`revolution`, `milestone`/`stone`, QR/error `code`, a UI item-`color` table). The file contents are high-entropy (about 7.9 bits/byte, no zstd or zlib magic, no strings), i.e. encrypted or custom-compressed.
+- **Location**: `0db.bytes` (A-1.6); name table from offset 12 to 65,897, data after
+- **Interpretation**: The Config pack is a game-data store, not a colour-filter store: no colour-filter file sits behind its obfuscated names, so under rule 1's last-resort clause its content encryption does not block a colour-filter file or value and was not broken. The name table does include asset-bundle location and dynamic-download tables, which shows the game has a runtime asset-download mechanism; that is the only route by which a hot fix could replace a profile's ACES values — by delivering a new `CODPostEffectProfile` asset — and whether it does is not established by these artifacts. Only the colour-filter-relevant conclusion is recorded; the gameplay table names themselves are out of scope and not listed.
+- **Relates to**: refines E-0013; E-0075; T-22; issue #49

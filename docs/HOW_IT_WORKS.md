@@ -141,7 +141,7 @@ Filter Lab (and any web preview) grades **already-tonemapped LDR screenshots**. 
 | ACES tonemapper + gamma encode | L3 (form); common profile pack is Narkowicz after ×0.14 (L2) | E-0051, E-0056, E-0072 |
 | No LUT on this path | L3 | E-0050 (updates H-10) |
 | Share-code parse/build in code | L3 (supersedes E-0049, E-0052) | E-0061 to E-0064 |
-| Exact `_aces_pack` / white point | L2 from profile floats; field names and order confirmed from metadata, `whitePoint` 50.0 on the common profiles | E-0051, E-0056, E-0057, E-0072 to E-0075 |
+| Exact `_aces_pack` / white point | L2 from profile floats; field names and order confirmed from metadata, `whitePoint` 50.0 on the common profiles; values are plain asset data, not encrypted (E-0076) | E-0051, E-0056, E-0057, E-0072 to E-0078 |
 | Bloom vs grade order | L3: bloom added before grade | E-0071 |
 | HUD coverage | L1: scene only, not HUD | E-0067 |
 | Quality / API variants | L3: GLES=Vulkan variant set; grade always with ACES; `ONEPASS_TONEMAPPING` strips both | E-0069, E-0070 |
@@ -151,7 +151,7 @@ Filter Lab (and any web preview) grades **already-tonemapped LDR screenshots**. 
 ## 7. What's still unknown
 
 1. The parser's numeric rejection rules beyond the exact 22-part count (out-of-range values, a single bad field, falloff upper bound), and what field 1 actually does at runtime. `ConstrainKeys` was not read. No further protection work beyond E-0061–E-0064.
-2. Whether a downloaded hot fix can replace the profile's ACES values, and what the stored `aces_pack` Vector4 is for at runtime. The field mapping itself is settled from metadata field order (E-0073, E-0074): common gameplay profiles reconstruct Narkowicz after ×0.14, some named profiles do not (E-0075).
+2. Whether a downloaded hot fix can replace the profile's ACES values, and what the stored `aces_pack` Vector4 is for at runtime. The field mapping itself is settled from metadata field order (E-0073, E-0074): common gameplay profiles reconstruct Narkowicz after ×0.14, some named profiles do not (E-0075). No encryption blocks the values — the packs and `.cpak` payloads are plain (E-0076) and the one transformed body the setter reaches is a plain `Vector4 × float` (E-0077) — and Config holds no colour-filter table; its asset-bundle location and dynamic-download tables show the hot-fix route is a new profile asset, not a table write (E-0078).
 3. Whether a downloaded hot fix can replace any of the above (the per-method guard in E-0049 allows it); findings describe what 1.0.60 ships.
 4. Pixel-exact L4 confirmation against in-game screenshots.
 5. The rest of the post-chain: sharpening, killcam/spectate/menus/ADS (issue #54). Bloom-before-grade in Uber is settled (E-0071); the HUD is not graded (E-0067). What drives `ONEPASS_TONEMAPPING` / `_VistaApplyLowTierTonemap` (T-19), and a Low vs Max in-game comparison (issue #50), are still open.
