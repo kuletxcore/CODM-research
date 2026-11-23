@@ -24,12 +24,12 @@ Preconditions (see [PREPWORK.md](PREPWORK.md)): the APK is in `workspace/apk/` w
 ## Step 4: Share-code parser (Q-1, H-1, H-2)
 
 - Find where a string is split on `_` and parsed into 22 values. Leads: the methods on types from step 3, string literals near `Split`, and the methods behind the Import/Share buttons.
-- In Ghidra (via REA), decompile only those methods. Record: the field order, types, the divisor (e.g. `/1000f`), clamps, and how a bad code is rejected. Compare with Filter Lab's `decode()` ranges.
+- In Ghidra (via REA), decompile only those methods. Record: the field order, types, the divisor (e.g. `/1000f`), clamps, and how a bad code is rejected. Compare with Filter Lab's `decode()` ranges, pinned field by field in [FILTERLAB_MODEL.md](FILTERLAB_MODEL.md) §1, and fill in that worksheet's H-1 and H-2 rows.
 
 ## Step 5: Colour-grading pass (Q-2, Q-3, Q-4, H-3 to H-8, H-10)
 
 - Follow the settings object from step 4 to where it is consumed: material properties set on a post-process material, or a LUT texture being rebuilt.
-- Record the shader property names it writes (L2), and the maths in the C# side (L3).
+- Record the shader property names it writes (L2), and the maths in the C# side (L3). Work through [FILTERLAB_MODEL.md](FILTERLAB_MODEL.md) §2 to §4: every constant there is either confirmed in game or fitted, and §4 lists, in order, where the fitted model is most likely to be wrong.
 - Look for a LUT (`Texture3D`, or a 2D strip like 1024×32 or 256×16) and when it is rebuilt.
 
 ## Step 6: Shaders and assets (Q-2, Q-4)
@@ -37,6 +37,7 @@ Preconditions (see [PREPWORK.md](PREPWORK.md)): the APK is in `workspace/apk/` w
 - The asset packs are custom `.pak` archives, not Unity bundles (E-0009), so UnityPy won't open them directly. Check whether the format is readable; if it's encrypted, record "present" and work from code instead.
 
 - Use REA `inspect_asset_catalog`, or UnityPy in `workspace/`, to find shader assets named after step 5's property names. They may be in the APK's `assets/` or in downloaded resource packs (T-4).
+- If a band shape, swatch table or LUT shows up here, it supersedes the corresponding fit in [FILTERLAB_MODEL.md](FILTERLAB_MODEL.md) (the Highlights band and the swatch colours first).
 - Mobile builds ship compiled shader variants (GLES/Vulkan). Record the maths in the evidence, as pseudo-maths: order of operations, constants, colour space. Don't commit the shader text.
 
 ## Step 7: Close the loop (Q-2, L4)

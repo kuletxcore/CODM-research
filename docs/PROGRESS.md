@@ -28,5 +28,6 @@ States: `open` · `claimed` · `blocked` · `done`.
 | T-6 | First pass, Q-0: engine and layout of the APK (runbook step 1–3). **Not before 2026-11-26 06:00 Asia/Manila.** | open | | |
 | T-7 | First pass, Q-1: find the share-code parser (runbook step 4) | open | | |
 | T-8 | First pass, Q-2/Q-4: find the colour-grading shader or LUT builder (runbook step 5–6) | open | | |
-| T-9 | Compare code-level findings with Filter Lab's calibrated model and open issues in the companion repo where they differ | open | | |
+| T-9 | Compare code-level findings with Filter Lab's calibrated model and open issues in the companion repo where they differ | open | | baseline pinned in T-11 (`docs/FILTERLAB_MODEL.md`): every fitted constant, the H-1 to H-8 confirm/refute worksheet and the model's own weak spots |
 | T-10 | Give sandboxed agents (Arena) the code splits without file-host access | done | owner + Claude Code, 2026-11-23 | `apk/A-1/` chunks + `scripts/assemble_apk.sh` (private repo only) |
+| T-11 | Prep for T-9: pin Filter Lab's model at one commit and write the comparison worksheet, so the first code finding has an exact target | done | Arena Agent Mode (Arena coding agent), 2026-11-23 | `docs/FILTERLAB_MODEL.md`. No Evidence entries: the worksheet makes no claim about the game, it separates Filter Lab's in-game-confirmed values from its fitted ones and says what would confirm or refute H-1 to H-8 |
