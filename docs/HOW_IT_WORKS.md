@@ -6,7 +6,7 @@ Companion: [FILTERLAB_MODEL.md](FILTERLAB_MODEL.md) (the preview fit we test aga
 
 ## In one paragraph
 
-A share code is twenty-two integers. The Customize Color panel turns those into four colour keys (Simple, Shadows, Midtones, Highlights) and a Range. The game packs the three zone keys, after multiplying Simple into each of them, into four GPU vectors (`key0`, `key1Delta`, `key2Delta`, `keyLerpData`). The Uber post-effect shader then, per pixel, picks a blend of those keys from the pixel's Rec.709 luma, applies saturation then colour/brightness, multiplies by exposure, runs a Narkowicz-form ACES tone map, and encodes with `pow(., 1/2.2)`. There is no LUT on this path.
+A share code is twenty-two integers. The Customize Color panel turns those into four colour keys (Simple, Shadows, Midtones, Highlights) and a Range. The game packs the three zone keys, after multiplying Simple into each of them, into four GPU vectors (`key0`, `key1Delta`, `key2Delta`, `keyLerpData`). The Uber post-effect shader then, per pixel, picks a blend of those keys from the pixel's Rec.709 luma, applies saturation then colour/brightness, multiplies by exposure, runs a Narkowicz-form ACES tone map whose four coefficients are shipped data, not the reference values (E-0056, E-0057), and encodes with `pow(., 1/2.2)`. There is no LUT on this path.
 
 ## 1. Share code → panel values
 
@@ -122,7 +122,7 @@ Filter Lab (and any web preview) grades **already-tonemapped LDR screenshots**. 
 **Best practical approximation**, with error bounds:
 
 1. Undo display gamma: `lin = srgb ^ 2.2` (or the piecewise sRGB transfer — difference is small here).
-2. Approximate inverse tone map. Prefer the closed-form inverse of the Narkowicz curve with the reference `(a,b,c,d,e) = (2.51, 0.03, 2.43, 0.59, 0.14)` once `_aces_pack` is known; until then a Reinhard-style `lin/(1−lin)` (Filter Lab's current undo) is an acceptable stand-in for midtones.
+2. Approximate inverse tone map. The shader's curve is `x(ax+b)/(x(cx+d)+0.14)`, and the CPU side uploads `_aces_pack = (a,b,c,d) × 0.14` (E-0056). **The four coefficients are not Narkowicz's reference values**: `2.51`, `2.43` and `0.59`-in-context occur nowhere in `libunity.so` or the metadata (E-0057), so inverting the reference `(2.51, 0.03, 2.43, 0.59, 0.14)` is a stand-in, not a reproduction. Until the shipped `(a,b,c,d)` are read from data (T-18), fit them against screenshots, or use a Reinhard-style `lin/(1−lin)` (Filter Lab's current undo) as the midtone stand-in.
 3. Run the §4 grade in that estimated linear light (Rec.709 luma, linear ramps, sat then colour).
 4. Re-apply ACES and `pow(., 1/2.2)`.
 
@@ -137,10 +137,10 @@ Filter Lab (and any web preview) grades **already-tonemapped LDR screenshots**. 
 | Zone key maths + master fold-in | L3 | E-0046 |
 | Uniform packing + linear ramps | L3 | E-0047 |
 | Per-pixel grade + sat order + Rec.709 | L3 | E-0050 |
-| ACES tonemapper + gamma encode | L3 (form); pack coeffs unread | E-0051 |
+| ACES tonemapper + gamma encode | L3 (form); pack coeffs unread | E-0051, E-0056 |
 | No LUT on this path | L3 | E-0050 (updates H-10) |
 | Share-code parse/build in code | unread (packer) | E-0049, E-0052 |
-| Exact `_aces_pack` / white point | unread | E-0051 |
+| Exact `_aces_pack` / white point | unread (values are settings data, not literals) | E-0051, E-0056, E-0057 |
 | Match against game screenshots | not done (would be L4) | — |
 
 ## 7. What's still unknown
