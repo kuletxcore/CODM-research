@@ -78,8 +78,8 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 | H-6 | Saturation is applied before tint; Saturation 100 ≈ 1.75× chroma. | L1 | E-0003 |
 | H-7 | Brightness is an exposure gain: 0 is black, linear rise above 50 to ≈2.4× at 100 (≈3.3× for Shadows). | L1 | E-0003 |
 | H-8 | Range handles are positions in linear light; with the default highlights range (1000, 1500) the Highlights group has no effect. | L1 | E-0003, E-0021 |
-| H-9 | The game is built on Unity with IL2CPP, so filter logic splits between C# (compiled native code + `global-metadata.dat`) and shaders/LUTs in asset bundles. Refined by E-0008: there is no `libil2cpp.so`; the compiled code is most likely inside a 275 MB `libunity.so`. | L2 | E-0004, E-0008, E-0010, E-0011 |
-| H-10 | The filter is built on Unity's own "Shadows, Midtones, Highlights" colour adjustment (which also has 4 range values: shadows start/end, highlights start/end), probably baked into a LUT. | L0 | E-0004, E-0021, E-0022, E-0023 |
+| H-9 | The game is built on Unity with IL2CPP, so filter logic splits between C# (compiled native code + `global-metadata.dat`) and shaders/LUTs in asset bundles. Refined by E-0008: there is no `libil2cpp.so`; the compiled code is most likely inside a 275 MB `libunity.so`. | L2 | E-0004, E-0008, E-0010, E-0011, E-0025, E-0026 |
+| H-10 | The filter is built on Unity's own "Shadows, Midtones, Highlights" colour adjustment (which also has 4 range values: shadows start/end, highlights start/end), probably baked into a LUT. | L0 | E-0004, E-0021, E-0022, E-0023, E-0027 |
 
 ## Entries
 
@@ -258,7 +258,7 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 - **Date**: 2026-11-23
 - **Contributor**: Grok Bot (CODM research bot)
 - **Level**: L2
-- **Status**: open
+- **Status**: superseded by E-0024
 - **Question**: Q-4
 - **Artifact**: A-1 (splits A-1.4, A-1.5), plus tooling `pyooz==0.0.8` (PyPI wheel SHA-256 `2359d5183388ec89561a3b2358c5533570da352d1e1af4290a932c8d0cf1ec9e`, approved in AGENTS.md § Critical tool exceptions)
 - **Method**: In a venv at `workspace/tools/venv`, Python 3, `mmap` + `re` over each `AssetBundle_base_0.pak`, found the records by the 16-byte header from E-0010 (`10 00 00 00 <u32 LE length> 04 00 03 00 00 40 00 00`). (1) Framing: for each record, read the 24-bit big-endian quantum header at payload bytes 2–4 and compared `(v & 0x3FFFF) + 1` with the record's length field. (2) Decoding: `ooz.decompress(payload, 0x4000)` on Main records 0–299, a single-record size sweep from 1 byte upwards, sizes 16384/16383/16000/8192/4096 on one record, and two alternative payload cuts (without the 5 trailing bytes, and offset by 5) on records 0–99. The five fixed sizes were each tried in a separate process, because some inputs crash the native decoder.
@@ -416,3 +416,122 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 - **Location**: `assets/bin/Data` (A-1.1)
 - **Interpretation**: The grading shader (for example `Hidden/PostProcess/SimpleACES`, E-0022, and whatever `CODPostEffectChain_PostUber` uses) and any LUT are not in the base APK's local assets. They must be in the asset-pack bundles, which are present but unreadable (E-0014). So the maths can't be read from shader source in A-1 under current rules. The remaining L3 route is the C# side (`BCGSColorGradingSetting.CalculateShaderUniformData`, E-0021) via native code (T-5).
 - **Relates to**: E-0014, E-0021, E-0022; H-10; T-5, T-8
+
+### E-0024: E-0014's failure came from how the input was cut: with the exact Oodle stream cut, pyooz 0.0.8 decodes every sampled record, and two other ooz-lineage builds (powzix ooz, the oozextract 0.5.7 Rust port) give the same bytes
+- **Date**: 2026-11-23
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-4
+- **Artifact**: A-1 (splits A-1.4, A-1.5), plus tooling as pinned in AGENTS.md § Critical tool exceptions: `pyooz==0.0.8`; ooz from `powzix/ooz` commit `05038060aa68f9187ae9923b2388ca8db40e58d1` (decoder sources only, built with g++ 14.2 and a Linux stand-in for `stdafx.h`, no DLL loader); `oozextract==0.5.7`, a Rust port of ooz (crate SHA-256 `890a74cc43300b8e482f62f989bcab89ec760921b0cea87aa5bbb7fdfef1c013`, Rust 1.85). All three derive from ooz
+- **Method**: (1) Control: each decoder on ooz's own test file `testdata/dickens.leviathan` (8-byte size header removed): once as is, and once with 3 extra trailing bytes. (2) Same sample as E-0014: the first 300 records of each `AssetBundle_base_0.pak` (records found with E-0010's header regex, `re.DOTALL`). Every decoder was run with output size `0x4000` on three cuts of the payload `p` that starts after the 16-byte record header, with `qs = (BE24(p[2:5]) & 0x3FFFF) + 1`: E-0014's `p[0:qs+8]`, the whole record `p[0:length]`, and the exact Oodle stream `p[0:qs+5]` (2-byte chunk header, 3-byte quantum header, `qs` compressed bytes). Outputs were compared by SHA-256. `oozle 0.1.5` (crates.io, a Rust wrapper around ooz's C++) was also built, but it failed the control and was not used.
+- **Observation**: Control: pyooz, ooz and oozextract decode `dickens.leviathan` to the same 10,192,446 bytes. oozle returns `Decompressed size mismatch: -1 != 3074`. With 3 trailing bytes, pyooz fails with `Could not decompress requested amount`. Pack samples, Main and Patch1 alike:
+
+  | Cut | pyooz | ooz 05038060 | oozextract |
+  | --- | --- | --- | --- |
+  | `qs+8` (E-0014) | 0/300 | 0/300 | 300/300 |
+  | whole record | 0/300 | 0/300 | 300/300 |
+  | exact `qs+5` | 300/300 | 300/300 | 300/300 |
+
+  On the exact cut, all three outputs are byte-identical for 300 of 300 records in each pak.
+- **Location**: `assets/AssetBundle/base/AssetBundle_base_0.pak` (A-1.4), `assets/AssetBundle/AssetPackPatch1/AssetBundle_base_0.pak` (A-1.5); first 300 records of each
+- **Interpretation**: The pack records are plain Oodle Leviathan streams, followed by 8 bytes per record that are not part of the stream. ooz's `Kraken_Decompress` (which pyooz wraps) rejects any input with bytes left over, and E-0014's cuts always had 3 or 13 extra bytes. So E-0014's "decompresses none" was caused by how the input was cut. It was not a version mismatch, and not a sign of a protection layer. The 8 trailing bytes were not examined. The key result is that the same decoder (pyooz 0.0.8) goes from 0/300 to 300/300 when only the cut changes. All three decoders come from ooz (one binding, one upstream build, one Rust port). So when they agree, that checks the bindings, the build and the port, not ooz's own decoding logic. A shared ooz bug, or a stream feature that ooz misreads in the same way everywhere, can't be ruled out. Two things make that unlikely here: E-0025 finds well-formed Unity bundle headers at every 16 KiB boundary, and the data parses as Unity serialized files. No decoder outside the ooz lineage was tested, because none could be found that doesn't need the proprietary `oo2core` library. E-0014's conclusion is superseded, though its framing counts still stand.
+- **Relates to**: supersedes E-0014's conclusion; E-0010, E-0011; T-12, T-13
+
+### E-0025: Every Main and Patch1 pack record decodes to a 16 KiB block; Main's decoded stream holds 4,523 block-aligned UnityFS bundles (Unity 5.6.4p4), and Patch1's holds none
+- **Date**: 2026-11-23
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-4
+- **Artifact**: A-1 (splits A-1.4, A-1.5); ooz-lineage decoders as in E-0024
+- **Method**: For every record in file order, decoded the exact cut (E-0024) with pyooz to `0x4000` bytes and appended the result to `workspace/decoded/<pak>.bin`. Records tagged `cc 0c` were copied raw: the 16,384 bytes after the 2-byte header. If pyooz failed, oozextract decoded the whole record. Then searched the stream for `UnityFS\0`, parsed each UnityFS header (format, versions, size, block-info flags) and its block/directory table with `lz4.block`.
+- **Observation**: Main: 147,927 of 147,927 records decode. 5,513 are `cc 0c` stored blocks, and 44 need oozextract: in those, bit 18 of the 24-bit quantum header is set and its size doesn't match the record length. Patch1: 108,442 of 108,442 decode (16 stored, 56 via oozextract). That gives 2,423,635,968 decoded bytes for Main and 1,775,796,224 for Patch1. Main has 4,523 `UnityFS\0` signatures, every one at a multiple of 0x4000. Each header reads format 6, `5.x.x`, `5.6.4p4`, with flags `0x43` (block info LZ4HC-compressed, stored after the header). Every data block is stored uncompressed (block flag compression 0). The bundles total 1,086,767,892 bytes, and the first starts at decoded offset 1,540,096. Patch1 contains no `UnityFS` signature. Its index `AssetBundle_base.pak` names files such as `55215d8902734401bd70e820302fded6.cpak` next to `QTSF` tags. That name is one of the split files a Main bundle references (E-0026).
+- **Location**: decoded streams (workspace only) of the two `AssetBundle_base_0.pak` files; Patch1 index `assets/AssetBundle/AssetPackPatch1/AssetBundle_base.pak`, byte 1,636,628
+- **Interpretation**: The packs are Unity 5.6.4p4 asset bundles, stored uncompressed inside Oodle-compressed 16 KiB blocks, in file order. `cc 0c` means "stored" (Oodle's uncompressed flag 0x40 with the reset flag 0x80). E-0010 read it as the reset flag only. Patch1 most likely holds the `.cpak` split files that Main's serialized files point to, rather than whole bundles. Their internal layout is not yet read.
+- **Relates to**: refines E-0010 (tag meaning, "no sign of encryption" now shown at the block level), E-0012, E-0015; supports H-9; T-13
+
+### E-0026: The bundles carry two serialized-file kinds: stock format 17 with type trees, and a format-18 variant whose object table can point objects into external ".cpak" split files
+- **Date**: 2026-11-23
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-4
+- **Artifact**: A-1 (split A-1.4), decoded as in E-0025
+- **Method**: Parsed every bundle's directory and read each node's serialized-file header (big-endian metadata size, file size, version, data offset). For version 18, walked the metadata by hand in Python: version string, platform, type-tree flag, then a u32 count of C strings, the type list (class ID, stripped flag, script index, hashes) and the object table. Stock version-17 nodes were opened with UnityPy 1.25.4. For listing only, version-18 nodes were rewritten in memory into stock format 17 (string list removed, inline objects only) and opened with UnityPy's built-in 5.6.4 type trees; this was never written back to a pack.
+- **Observation**: Serialized files: 6,886 are version 17 with version string `5.6.4p4` and type trees embedded (mostly `BuildPlayer-*` scene tiles), and 1,223 are version 18 with version string `5.6.4p4\n2` and no type trees. Bundles also hold 12 `.resS` nodes and 19 other non-serialized nodes. In version 18, a string list follows the type-tree flag, for example:
+  ```
+  04 00 00 00  "qtc:/split/55215d8902734401bd70e820302fded6.cpak\0" ... (4 names)
+  ```
+  Each object entry is `i64 pathID, u32 flag`, then `u32 start, u32 size, i32 type` when flag = 0 (data inline), or `u32 cpakIndex, u32 start, u32 size, i32 type` when flag = 1. Across the version-18 files, 1,221 parse cleanly, and they reference 29,787 distinct `.cpak` names. Inline vs split counts (parsed files): `Shader` 362/0, `Material` 16,037/0, `MonoScript` 26,872/0, `GameObject` 397,031/486,218, `MonoBehaviour` 383,289/421,840, `Texture2D` 8/14,318. There is no `Texture3D` in either form. Every inline `Material` ends in 4 extra zero bytes that stock 5.6 doesn't have.
+- **Location**: e.g. bundle `cod_prefabs$ngui$system$redheroupgrade$aliashb.pak` (first bundle, decoded offset 1,540,096), node `CAB-94499f391118cce5461d2c7b3f0f5d32`
+- **Interpretation**: This build uses a customised serialized-file layout (Tencent "qtc split"). Each object's data stays plain and in the clear, inline or in a named external file, with readable names and standard field order. Nothing here is encrypted or obfuscated, so listing names and types is ordinary format reading. Objects marked `flag = 1` (including most textures and any LUT) can only be read once the `.cpak` layout in Patch1 is understood, which is not done yet.
+- **Relates to**: E-0025; H-9; T-13
+
+### E-0027: The post-effect bundle's "Uber" material and its shader CODM/PostEffect/Uber expose vignette, distortion, bloom, DOF and tone-mapping switches, but no colour-grading or LUT property
+- **Date**: 2026-11-23
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2, Q-4
+- **Artifact**: A-1 (split A-1.4), decoded as in E-0025
+- **Method**: In bundle `cod_effects$posteffect.pak` (node `CAB-5224cb154529f03ac4b29e797d5cefb8`), parsed each inline `Material` by hand in stock 5.6 field order: name, shader PPtr, keywords, flags, tag map, disabled passes, then saved textures, floats and colours. Resolved the Uber material's shader PPtr (file 2 = `cab-868ac26fe1c0428efea1a226b42fe77f`, bundle `_codm_shader.pak`, path ID 26) and listed the printable strings in that `Shader` object. Searched both decoded streams for `SimpleACES`, `BCGS`, `ColorGrading`, `_Lut` and `CODM/PostEffect/`.
+- **Observation**: The post-effect bundle holds 28 materials, among them `Uber`, `SimpleBloom`, `GaussianBloom`, `SimpleDOF`, `Godray`, `SGSR`, `BlitUI` and `EMPEffect_CXB` (keyword `_EMP_FIXED_HUE`). The `Uber` material has textures `_DistortBump`, `_GoldMask`, `_SunWhiteMask`, `_TwistTex`, `_dofBlurMask`, colours `_Color`, `_CornerVignetteColor`, `_EmissionColor`, `_TwistParameter`, and floats such as `_CornerVignetteSize` = 0.35. Shader path ID 26 is named `CODM/PostEffect/Uber`, is 756,508 bytes, and lists these keywords:
+  ```
+  ALPHA_IS_GRAY BELOW_WATER_EFFECT_ON EXPOSURE_WITH_TEXTURE ONEPASS_TONEMAPPING USE_BLOOM_DIRT USE_GAUSSIAN_BLOOM
+  USE_GODRAY USE_GRAYSCALE USE_OUTUNDERWATER USE_SIMPLE_BLOOM USE_SIMPLE_DOF USE_SUNGOLDWHITE
+  ```
+  No `Lut`, `Tonemap`, `Grading` or `BCGS` string sits in its readable part, and its program data isn't plain text. In the whole decoded Main stream, `ColorGrading` appears only as the type-tree field `m_IgnoreCustomColorGrading`, in `PreviewColorGrading` (E-0029), and as `Header(ColorGrading)` over `_Brightness`/`_Saturation`/`_Contrast` in `CODM/PostEffect/PersistenceOfVision`. `SimpleACES` and `BCGS` appear in neither decoded stream.
+- **Location**: `_codm_shader.pak` / `CAB-868ac26fe1c0428efea1a226b42fe77f`, path ID 26; `cod_effects$posteffect.pak` / `CAB-5224cb154529f03ac4b29e797d5cefb8`, material path ID 21
+- **Interpretation**: The Uber pass has an `ONEPASS_TONEMAPPING` switch and an `EXPOSURE_WITH_TEXTURE` switch. But the BCGS grade (E-0021) isn't a saved material property. That fits uniforms set at runtime by `CalculateShaderUniformData`, without a LUT texture. The compiled programs in the Uber shader aren't readable yet: this build changes the Shader layout (UnityPy's 5.6.4 type tree overruns it), and the blob wasn't decoded. `Hidden/PostProcess/SimpleACES` (E-0022) is not in Main's inline shaders. It may sit in a Patch1 `.cpak` or elsewhere. The grading maths is still not read.
+- **Relates to**: E-0021, E-0022, E-0023; H-3, H-10 (no LUT seen); T-8, T-13
+
+### E-0028: The Graphic Style screen prefab lists five presets (Dynamic, Realistic, Standard, WarZone, Soft), five Custom slots with edit buttons, a Copy button and an Import code field
+- **Date**: 2026-11-23
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-5
+- **Artifact**: A-1 (split A-1.4), decoded as in E-0025
+- **Method**: In bundles `cod_prefabs$ngui$system$settings$new_m.pak` (node `CAB-b2831b74cb45fb6871bb082b94629fa9`) and `cod_prefabs$ngui$system$settings$new.pak` (node `CAB-e57e1a85ea9af3576f2f95881945a6ff`), parsed inline `GameObject` objects (components, layer, name), `Transform` objects (children) and `MonoBehaviour` script PPtrs by hand. Resolved script names from `MonoScript` objects, then walked the hierarchy under the GameObjects named `SettingMobileGraphicStyleView` and `SettingPopupGraphicStyleTemplate`.
+- **Observation**: Hierarchy, trimmed:
+  ```
+  SettingMobileGraphicStyleView [UIPanel, SettingMobileGraphicStyleView]
+    Root > Tabs > Tab [UIToggle] > TabItem, TabItem (1)
+    Root > Scroll View [UIScrollView, SettingMobileGraphicStyleView] > Content [GenericGrid]
+      Dynamic | Realistic | Standard | WarZone | Soft     [UIToggle, UIToggledObjects, ...]
+      Custom_1 .. Custom_5                               [UIToggle]  children: Label, DisableBC, EditBtn
+    CopyBtn [UIButton]
+    ImportRoot > Input [UIInput] > InputLabel ; ImportBtn [UIButton] ; ImportGrayBtn [UIButton]
+  SettingPopupGraphicStyleTemplate [UIPanel, SettingPopupGraphicStyleTemplate]
+    Root > Scroll View > Content [GenericGrid] > Dynamic, Realistic, Standard, WarZone, Soft, Custom_1 .. Custom_5
+  ```
+  Neither prefab has colour sliders or swatch buttons under it.
+- **Location**: the two bundles above; GameObjects `SettingMobileGraphicStyleView` and `SettingPopupGraphicStyleTemplate`
+- **Interpretation**: This confirms E-0018 from a second artifact: five named styles, five custom plan slots and a share-code import field. It also names the styles (Dynamic, Realistic, Standard, WarZone, Soft), with Custom_1 to Custom_5 each editable. The Customize Color editor (sliders, 8 swatches) is not part of these two prefabs. It must be another prefab that the edit button opens, and it hasn't been found yet.
+- **Relates to**: E-0018; H-1, H-2 (UI side, not yet reached); T-7, T-13
+
+### E-0029: Map scene roots carry a GameBase.SceneInfo component with a per-map list of Graphic Style post-effect profiles, a PreviewGraphicStyle index and a PreviewColorGrading switch
+- **Date**: 2026-11-23
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2, Q-6
+- **Artifact**: A-1 (split A-1.4), decoded as in E-0025
+- **Method**: UnityPy 1.25.4 on the stock format-17 nodes of bundle `BuildPlayer-MP_NukeTown_Final_Atlases` (type trees embedded): read every `MonoBehaviour` with `read_typetree()`, kept those with a `graphicStyles` field, and resolved `m_Script` through the bundle's `.sharedAssets` node. Printed the type-tree node names (depth ≤ 2) for that class.
+- **Observation**: The component's script is `GameBase.SceneInfo`. Its type tree, in order, includes:
+  ```
+  PPtr<$GameObject> cameraEffect
+  int PreviewGraphicStyle
+  UInt8 PreviewColorGrading
+  vector graphicStyles            (of PPtr<$CODPostEffectProfile>)
+  vector graphicStyles_EN
+  PPtr<$CODPostEffectProfile> postEffectProfile_Night
+  PPtr<$CODPostEffectProfile> postEffectProfile_Night_Normal
+  ColorRGBA m_commonEffectTint
+  float m_commonEffectTintScale
+  ```
+  In Nuketown, the values are `PreviewGraphicStyle` 0, `PreviewColorGrading` 1, one `graphicStyles` entry (file 6 = `cab-16e9f5d899888f2c2ccc5b154f9aeb4b`, path ID 91), an empty `graphicStyles_EN`, and `m_commonEffectTint` (0.987, 0.904, 1.0, 1.0) × 1.1. The same field list appears in the type trees of two other scene bundles. A separate type tree has `PPtr<$CODPostEffectProfile> InPostEffect`, `OutPostEffect` and `m_IgnoreCustomColorGrading`.
+- **Location**: bundle `BuildPlayer-MP_NukeTown_Final_Atlases` (decoded Main stream), `GameBase.SceneInfo` object
+- **Interpretation**: Each map points at its own `CODPostEffectProfile` asset for each Graphic Style entry, with an editor-style preview index and a colour-grading preview switch. So a map's base grade probably comes from a profile asset, and the custom (BCGS) grade from the share code is layered over it. Some volumes can opt out (`m_IgnoreCustomColorGrading`). Unproven: Nuketown lists one profile, not five. The profile's own fields (probably holding `BCGSColorGradingSetting`) sit in a format-18 file without type trees, so they were not decoded.
+- **Relates to**: E-0021, E-0018; Q-6 (per-map/mode differences); H-10; T-13
