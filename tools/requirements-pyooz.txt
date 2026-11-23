@@ -1,0 +1,12 @@
+# Owner-approved decoder (AGENTS.md § Critical tool exceptions). Install only with hash checking:
+#   python3 -m venv workspace/tools/venv
+#   workspace/tools/venv/bin/pip install --require-hashes --only-binary :all: --no-deps -r tools/requirements-pyooz.txt
+# Hashes are the SHA-256 digests PyPI publishes for every pyooz 0.0.8 wheel. The sdist is not allowed.
+pyooz==0.0.8 \
+    --hash=sha256:2359d5183388ec89561a3b2358c5533570da352d1e1af4290a932c8d0cf1ec9e \
+    --hash=sha256:193a87c7cd75f75890526503fe67d9160428e47086b42a3aaa092042b71cd406 \
+    --hash=sha256:61e50be91d4188e0a24fabf8ccf17063610e572231335f6c673174a9afd5a419 \
+    --hash=sha256:a96e102b3c355dbc9e0203446c3f27108f22b95a6e863c6bfbd996eaa05c48a2 \
+    --hash=sha256:7fd7b26bf34a293e2414b6361c16c4dff80c3ba0494fb89e85024c5fd136af61 \
+    --hash=sha256:9c0f22b8bec3277f807215a6256bdc6b77375e4d01067dfb580422c35b1d2d65 \
+    --hash=sha256:8b3aa6e87f993640ddf0d0f7969b807e3b205767f27c6b66bd15b5036b3a2ba6
