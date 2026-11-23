@@ -16,6 +16,7 @@ REQUIRED = ["Date", "Contributor", "Level", "Status", "Question", "Artifact", "M
 LEVELS = {"L0", "L1", "L2", "L3", "L4"}
 STATUS = re.compile(r"^(open|supported|(superseded|refuted) by E-\d{4})$")
 MAX_EXCERPT_LINES = 15
+SHA256 = re.compile(r"\b[0-9a-f]{64}\b", re.I)
 
 # Mirrors .gitignore; this catches files force-added past it.
 BANNED_SUFFIXES = (".apk", ".apkm", ".apks", ".xapk", ".obb", ".dex", ".so", ".unity3d", ".bundle", ".assets", ".ress")
@@ -32,13 +33,34 @@ def entries(text):
 
 def fields(body):
     out = {}
-    for m in re.finditer(r"^- \*\*([^*]+)\*\*:[ \t]*(.*)$", body, flags=re.M):
+    # Tolerates a trailing "*" after the bold label ("**Date***:"), as older copies of the template had.
+    for m in re.finditer(r"^- \*\*([^*]+)\*\*\**:[ \t]*(.*)$", body, flags=re.M):
         out[m.group(1).strip()] = m.group(2).strip()
     return out
 
 
+def artifact_register(text):
+    """IDs (A-1, A-2, ...) from the first column of the '## Artifact register' table."""
+    _, _, tail = text.partition("\n## Artifact register")
+    section = tail.split("\n## ", 1)[0]
+    return set(re.findall(r"^\|\s*(A-\d+)\s*\|", section, flags=re.M))
+
+
+def check_artifact(where, level, artifact, register, errors):
+    for ref in re.findall(r"\bA-\d+\b", artifact):
+        if ref not in register:
+            errors.append(f"{where}: Artifact cites {ref}, which is not in the artifact register")
+    if level == "L2" and artifact.startswith("n/a") and not artifact.startswith("n/a (tooling)"):
+        errors.append(f"{where}: L2 needs a shipped file (A-n or SHA-256), or 'n/a (tooling)' for facts about the tools")
+    if level in {"L3", "L4"}:
+        cited = any(r in register for r in re.findall(r"\bA-\d+\b", artifact))
+        if artifact.startswith("n/a") or not (cited or SHA256.search(artifact)):
+            errors.append(f"{where}: {level} must cite an artifact-register ID (A-n) or a SHA-256")
+
+
 def check_evidence(errors):
     text = EVIDENCE.read_text(encoding="utf-8")
+    register = artifact_register(text)
     seen = set()
     found = list(entries(text))
     if not found:
@@ -60,8 +82,7 @@ def check_evidence(errors):
             errors.append(f"{where}: Level must be one of L0-L4, got '{f['Level']}'")
         if f.get("Status") and not STATUS.match(f["Status"]):
             errors.append(f"{where}: Status must be open, supported, or 'superseded/refuted by E-NNNN'")
-        if f.get("Level") in {"L2", "L3", "L4"} and f.get("Artifact", "").startswith("n/a") and "tooling" not in f.get("Artifact", ""):
-            errors.append(f"{where}: {f['Level']} needs a real artifact (file, version, SHA-256)")
+        check_artifact(where, f.get("Level"), f.get("Artifact", ""), register, errors)
         for block in re.findall(r"```.*?\n(.*?)```", body, flags=re.S):
             if block.count("\n") > MAX_EXCERPT_LINES:
                 errors.append(f"{where}: excerpt longer than {MAX_EXCERPT_LINES} lines")

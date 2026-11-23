@@ -1,6 +1,6 @@
 # Progress and task board
 
-Claim a task by putting your name (human) or agent + model (AI) and the date in `Owner`, then push that change before you start. When it's done, set `State` to `done` and list the Evidence.md entries it produced. Add follow-ups as new rows; don't delete rows.
+This table is the summary; **claims happen in GitHub issues**, so parallel agents see them immediately. To claim a task, find its issue (`T-n: …`) or open one with the Research task template, then assign yourself or comment `claiming: <name or agent + model>`. When your PR finishes the task, it sets `State` to `done`, fills in `Owner` and the Evidence.md entries it produced, and closes the issue. Add follow-ups as new rows; don't delete rows.
 
 States: `open` · `claimed` · `blocked` · `done`.
 

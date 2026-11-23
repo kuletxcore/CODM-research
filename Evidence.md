@@ -10,7 +10,7 @@ The single record of what this project knows about how CODM's colour filters wor
 - **One claim per entry.** If you found three things, write three entries.
 - **Say what you saw, not what you guess.** Inference goes in `Interpretation`, clearly separate from `Observation`.
 - **Make it reproducible.** Another agent must be able to repeat the step from `Method` alone: artifact hash, path inside the artifact, tool and version, the exact query or command.
-- **Next ID:** take the highest `E-` number below and add one. If two contributors collide, the later merge renumbers.
+- **Next ID:** take the highest `E-` number on `main` and add one. If two open PRs pick the same number, the one merged second renumbers (CI fails on duplicates).
 - `python3 scripts/check_evidence.py` checks the format; CI runs it on every push.
 
 ### Confidence levels
@@ -25,23 +25,25 @@ The single record of what this project knows about how CODM's colour filters wor
 
 ### Entry format
 
-Copy this block for each finding. Fields marked * are required; the check script enforces them.
+Copy this block for each finding and replace every `<…>`. The first eight fields (Date to Observation) are required; Location, Excerpt, Interpretation and Relates to are optional. The check script enforces this.
 
 ```markdown
 ### E-0000: <one-line claim>
-- **Date***: YYYY-MM-DD
-- **Contributor***: <human or agent/model name>
-- **Level***: L0 | L1 | L2 | L3 | L4
-- **Status***: open | supported | superseded by E-XXXX | refuted by E-XXXX
-- **Question***: Q-n (from docs/PROGRESS.md)
-- **Artifact***: <file, app version, SHA-256> or "n/a (external)"
+- **Date**: YYYY-MM-DD
+- **Contributor**: <human or agent/model name>
+- **Level**: L0 | L1 | L2 | L3 | L4
+- **Status**: open | supported | superseded by E-XXXX | refuted by E-XXXX
+- **Question**: Q-n (from docs/PROGRESS.md)
+- **Artifact**: <A-n from the artifact register> or "n/a (external)" or, for L0–L2 tooling facts only, "n/a (tooling)"
+- **Method**: <tool + version, exact command or REA tool call and arguments>
+- **Observation**: <what was seen, no interpretation>
 - **Location**: <path inside the artifact, class/method, offset, asset path id>
-- **Method***: <tool + version, exact command or REA tool call and arguments>
-- **Observation***: <what was seen, no interpretation>
 - **Excerpt**: <≤15 lines of code/strings, only if needed>
 - **Interpretation**: <what it probably means>
 - **Relates to**: <supports/contradicts H-n, E-n>
 ```
+
+Artifact rules: L3 and L4 entries must cite an artifact-register ID (`A-1`) or a SHA-256, because a code-level claim without the exact file behind it can't be re-checked. L2 may also use `n/a (tooling)` for facts about the analysis tools themselves.
 
 ## Artifact register
 

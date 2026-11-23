@@ -41,10 +41,14 @@ Out of scope, and not accepted here:
 
 ## Contributing
 
-Humans and agents follow the same rules: read [AGENTS.md](AGENTS.md), claim a task in [docs/PROGRESS.md](docs/PROGRESS.md), and record results in [Evidence.md](Evidence.md) using its entry format. Run `python3 scripts/check_evidence.py` before you push; CI runs the same check.
+Humans and agents follow the same rules: read [AGENTS.md](AGENTS.md), pick a task from [docs/PROGRESS.md](docs/PROGRESS.md) and claim it in its GitHub issue, and record results in [Evidence.md](Evidence.md) using its entry format. Run `python3 scripts/check_evidence.py` before you push; CI runs the same check.
 
 ## Disclaimer
 
 A fan-made research project, for research and educational purposes only. Not affiliated with, endorsed by or connected to Activision, TiMi Studio Group or Tencent. Call of Duty and Call of Duty: Mobile are trademarks of their respective owners. Nothing here is an official specification: every finding is the contributors' interpretation of observed behaviour and of the publicly downloadable app, and may be wrong. No game files, assets or decompiled source are distributed in this repository.
+
+## Licence
+
+Code is MIT; the written research and contributors' own screenshots are CC BY 4.0. Neither covers the game or its files. Details in [LICENSE](LICENSE).
 
 Made with Claude Code and other LLMs.

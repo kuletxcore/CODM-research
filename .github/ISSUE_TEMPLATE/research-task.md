@@ -1,6 +1,6 @@
 ---
 name: Research task
-about: Propose a narrow question about how the colour filter works
+about: 'Propose or claim a narrow question about how the colour filter works (title it "T-n: …" for a task on docs/PROGRESS.md)'
 labels: research
 ---
 

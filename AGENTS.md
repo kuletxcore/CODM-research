@@ -32,11 +32,11 @@ Read these before you start:
 
 ## Workflow
 
-1. Pick an open task in docs/PROGRESS.md, add your name/agent and the date in the `Owner` column, and push that change first (a small commit), so parallel agents don't duplicate work.
+1. Pick an open task in docs/PROGRESS.md and claim it on GitHub, not in the file: find its issue (titled `T-n: …`) or open one with the **Research task** template, then assign yourself or comment `claiming: <name or agent + model>`. Skip any task whose issue is already assigned or claimed. Claims in issues are visible at once to everyone; a claim written into PROGRESS.md on your branch isn't, until it merges.
 2. Work in `workspace/` for anything derived from game files.
 3. Add Evidence.md entries as you go, not at the end. Update the hypothesis table's level and entry list if your entry changes it.
 4. Run `python3 scripts/check_evidence.py` (no dependencies). CI runs it too, and also fails on game-file extensions or secrets-like files.
-5. Mark the task done in docs/PROGRESS.md with the entry IDs it produced, and list follow-up questions as new tasks.
+5. In the same PR, set the task's row in docs/PROGRESS.md to `done` with your name and the entry IDs it produced, list follow-up questions as new rows, and close the issue from the PR (`Closes #n`).
 
 ## Git
 
