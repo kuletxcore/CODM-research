@@ -18,7 +18,7 @@ These are for human and AI reviewers (including Codex security review) of every 
 
 **Secrets and private data**
 - Adds credentials, cookies, session tokens, `.env` files, account data, or anyone's personal data (emails, gamer tags in screenshots).
-- Puts a private download link in a tracked file, an issue, a PR description or CI output. The APK link is shared privately by the owner (docs/PREPWORK.md §3).
+- Puts a link to a copy of the game (a personal mirror, cloud drive or file-share) in a tracked file, an issue, a PR description or CI output. Only the public source pages in docs/PREPWORK.md §3 (APKMirror, then APKPure) are linked.
 
 **Redistribution (AGENTS.md rule 2)**
 - Commits game files of any kind: APK/APKM/XAPK, OBB, `.so`, `.dex`, `global-metadata.dat`, asset bundles, shaders, textures, LUTs, decompiled or disassembled source. `.gitignore` and `scripts/check_evidence.py` catch common extensions; review anything they might miss (renamed files, archives, base64 blobs, Git LFS uploads).
