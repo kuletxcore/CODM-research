@@ -1,0 +1,47 @@
+# First analysis pass: runbook
+
+**Do not start before Thursday 2026-11-26, 06:00 Asia/Manila (2026-11-25 22:00 UTC).** That is when the owner's weekly usage limits reset. No scheduled task starts this automatically; the owner starts it.
+
+Preconditions (see [PREPWORK.md](PREPWORK.md)): the APK is in `workspace/apk/` with its hash in Evidence.md (T-3), and `rea doctor` passes for `jadx` (and `ghidra` before step 5). Every step writes its results to [Evidence.md](../Evidence.md) as it goes. Stay inside the scope in [AGENTS.md](../AGENTS.md#hard-rules): if a step leads into anti-cheat, protection, network or account code, back out and pick another lead.
+
+## Step 1: Inventory (Q-0, L2)
+
+- `sha256sum` every file; fill in artifact register A-1 (and A-2… for splits).
+- REA `inspect_android_package` and `inspect_apk_signature`: package name, version code, min/target SDK, splits.
+- List `lib/arm64-v8a/` and `assets/`. Record whether `libunity.so`, `libil2cpp.so` and `assets/bin/Data/Managed/Metadata/global-metadata.dat` exist (H-9). If they don't, stop and rewrite this plan for whatever engine is there.
+- Note any protection or packing (encrypted metadata, a packer's stub library) **only as "present: yes/no"**, and don't analyse it. If the metadata is encrypted, the IL2CPP route is closed, so move to step 5 (shaders) and step 7 (observation).
+
+## Step 2: Java/Kotlin layer (Q-0)
+
+- JADX via REA: `search_android_classes` for `color`, `filter`, `grade`, `lut`, `style`, `share`. Expect little: Unity games keep game logic out of Java. Record that as a finding too.
+
+## Step 3: IL2CPP metadata (Q-0, Q-1, Q-5)
+
+- REA `inspect_il2cpp_metadata` on `global-metadata.dat` + `libil2cpp.so`.
+- Search type, method and field names for: `ColorGrading`, `ColorAdjust`, `ShadowsMidtonesHighlights`, `Lut`, `Tonemap`, `Filter`, `GraphicStyle`, `ShareCode`, `Customize`, `Hue`, `Tint`, `Saturation`, `Brightness`.
+- Record matching type names with their namespace (L2). One entry per relevant type, not one per search hit.
+
+## Step 4: Share-code parser (Q-1, H-1, H-2)
+
+- Find where a string is split on `_` and parsed into 22 values. Leads: the methods on types from step 3, string literals near `Split`, and the methods behind the Import/Share buttons.
+- In Ghidra (via REA), decompile only those methods. Record: the field order, types, the divisor (e.g. `/1000f`), clamps, and how a bad code is rejected. Compare with Filter Lab's `decode()` ranges.
+
+## Step 5: Colour-grading pass (Q-2, Q-3, Q-4, H-3 to H-8, H-10)
+
+- Follow the settings object from step 4 to where it is consumed: material properties set on a post-process material, or a LUT texture being rebuilt.
+- Record the shader property names it writes (L2), and the maths in the C# side (L3).
+- Look for a LUT (`Texture3D`, or a 2D strip like 1024×32 or 256×16) and when it is rebuilt.
+
+## Step 6: Shaders and assets (Q-2, Q-4)
+
+- Use REA `inspect_asset_catalog`, or UnityPy in `workspace/`, to find shader assets named after step 5's property names. They may be in the APK's `assets/` or in downloaded resource packs (T-4).
+- Mobile builds ship compiled shader variants (GLES/Vulkan). Record the maths in the evidence, as pseudo-maths: order of operations, constants, colour space. Don't commit the shader text.
+
+## Step 7: Close the loop (Q-2, L4)
+
+- For each L3 finding that changes a constant or the order of operations, write the expected result for one of Filter Lab's calibration screenshots, and open an issue in the companion repo with the evidence IDs (T-9).
+
+## Stop conditions
+
+- Usage limits approaching: commit Evidence.md and PROGRESS.md as they are, so the next agent can resume.
+- Encrypted or packed code paths: record "present" and go around them. Don't analyse protection.

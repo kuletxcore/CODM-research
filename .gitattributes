@@ -1,0 +1,7 @@
+# Git LFS only for large captures the contributors made themselves (see AGENTS.md › Git).
+# Never for game files: those are git-ignored and must not be committed at all.
+evidence/media/**/*.mp4 filter=lfs diff=lfs merge=lfs -text
+evidence/media/**/*.mov filter=lfs diff=lfs merge=lfs -text
+evidence/media/**/*.webm filter=lfs diff=lfs merge=lfs -text
+evidence/media/**/*.mkv filter=lfs diff=lfs merge=lfs -text
+evidence/media/**/*.exr filter=lfs diff=lfs merge=lfs -text
