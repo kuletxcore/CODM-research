@@ -70,7 +70,7 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 
 | ID | Claim | Current level | Entries |
 | --- | --- | --- | --- |
-| H-1 | The share code is 22 integers: preset slot, enabled, 4 Range values (shadows handle, shadows falloff, highlights handle, highlights falloff), then 4 groups (Simple, Shadows, Midtones, Highlights) of `hue_tint_brightness_saturation`. | L3 (panel side: units, Range +0.1); parser transformed | E-0002, E-0042, E-0044, E-0045, E-0049 |
+| H-1 | The share code is 22 integers: preset slot, enabled, 4 Range values (shadows handle, shadows falloff, highlights handle, highlights falloff), then 4 groups (Simple, Shadows, Midtones, Highlights) of `hue_tint_brightness_saturation`. | L3 in shape, count and order: 22 decimal ints joined by `_` (E-0063, E-0064). Field 1 is stored per profile slot (`{0}{1}_Profile{2}`), not a global "enabled" bit, and the groups are Master/Dark/Middle/Bright. | E-0002, E-0042, E-0044, E-0045, E-0049, E-0061 to E-0064 |
 | H-2 | Hue is stored as `swatch × 125 + slider × 1.25` over 8 swatches 45° apart. | L3 (8 swatches × 45°, hue key `(swatch+slider)×45/360`) | E-0002, E-0044 |
 | H-3 | Grading runs in linear HDR light **before** a Reinhard-style tone map (`v = l / (1 − l)` undoes it). | L3 refuted as written (Reinhard): grade runs in linear light before an ACES-family tone map + `pow(1/2.2)` (E-0050, E-0051); the `+0.14` denominator is code-confirmed (E-0056) but the four coefficients are **not** Narkowicz's reference values, which appear nowhere in the binary (E-0057), and their setter side is data-driven (E-0056). Linear-before-tonemap half stands. | E-0003, E-0022, E-0034, E-0050, E-0051, E-0056, E-0057 |
 | H-4 | Tint multiplies by a per-swatch colour with weight `1 − (1 − tint/100)^1.5`; the swatch colours are not a plain hue wheel. | L3 refuted as written: colour is `HSVToRGB(hue, tint, 1)`, linear in tint (E-0046) | E-0003, E-0046 |
@@ -78,7 +78,7 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 | H-6 | Saturation is applied before tint; Saturation 100 ≈ 1.75× chroma. | L3 order supported (sat before colour multiply, E-0050); 1.75× top refuted (key 0–2, ×2 at panel 100, E-0046) | E-0003, E-0046, E-0050 |
 | H-7 | Brightness is an exposure gain: 0 is black, linear rise above 50 to ≈2.4× at 100 (≈3.3× for Shadows). | L3 partly refuted: key gain `1 + bri`, 0–2×, same for every zone; 2.4/3.3 are ACES+gamma artefacts (E-0051). The camera exposure is a separate stage with its own gain (`1/(100·1.2·s0·s2²/s1)`, E-0059), so "brightness" and "exposure" are two different multipliers | E-0003, E-0046, E-0051, E-0059 |
 | H-8 | Range handles are positions in linear light; with the default highlights range (1000, 1500) the Highlights group has no effect. | L3 supported: linear `saturate` ramps on Rec.709 luma; default Highlights weight 0 for every LDR pixel (E-0050, E-0054) | E-0003, E-0021, E-0045, E-0047, E-0050, E-0054 |
-| H-9 | The game is built on Unity with IL2CPP, so filter logic splits between C# (compiled native code + `global-metadata.dat`) and shaders/LUTs in asset bundles. Refined by E-0008: there is no `libil2cpp.so`; the compiled code is most likely inside a 275 MB `libunity.so`. | L2 | E-0004, E-0008, E-0010, E-0011, E-0025, E-0026 |
+| H-9 | The game is built on Unity with IL2CPP, so filter logic splits between C# (compiled native code + `global-metadata.dat`) and shaders/LUTs in asset bundles. Refined by E-0008: there is no `libil2cpp.so`; the compiled code is most likely inside a 275 MB `libunity.so`. | L2 | E-0004, E-0008, E-0010, E-0011, E-0025, E-0026, E-0061 |
 | H-10 | The filter is built on Unity's own "Shadows, Midtones, Highlights" colour adjustment (which also has 4 range values: shadows start/end, highlights start/end), probably baked into a LUT. | L3 refuted for the displayed path: Uber fragment is pure arithmetic on four uniforms, no LUT sampler (E-0050). Custom BCGS, not Unity's stock SMH adjustment. | E-0004, E-0021, E-0022, E-0023, E-0027, E-0030, E-0047, E-0048, E-0050 |
 
 ## Entries
@@ -894,7 +894,7 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 - **Date**: 2026-11-23
 - **Contributor**: Grok Bot (CODM research bot)
 - **Level**: L2
-- **Status**: open
+- **Status**: superseded by E-0061
 - **Question**: Q-1
 - **Artifact**: A-1.2 `libunity.so`: `GetPlanProfileCode` (VA `0xbbb088c`), `ApplyPlanProfileCode` (`0xbbb17d8`), BCGS `.ctor`/`ConstrainKeys` (page `0x9982000`–`0x9983000`), `UseCustomColorGrading` (`0x9a4fde4`)
 - **Method**: Disassembly at the mapped addresses (E-0043).
@@ -952,7 +952,7 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 - **Date**: 2026-11-23
 - **Contributor**: Grok Bot (CODM research bot)
 - **Level**: L2
-- **Status**: open
+- **Status**: superseded by E-0061
 - **Question**: Q-1
 - **Artifact**: A-1.2 `libunity.so`: `ConstrainKeys` (VA `0x9982f88`), `GetPlanProfileCode` (`0xbbb088c`), `ApplyPlanProfileCode` (`0xbbb17d8`), `UseCustomColorGrading` (`0x9a4fde4`), BCGS `.ctor` page (`0x9982000`)
 - **Method**: **Clause invocation.** The owner explicitly invoked AGENTS.md rule 1's last-resort clause (relayed 2026-11-23, "I want to be as accurate as possible") for these colour-filter methods only. Work was static, on copies inside `workspace/`; nothing was patched, run, repackaged or committed. At a high level: compared the transformed bytes against the standard il2cpp entry sequence that every readable neighbour starts with, to test whether the pages hold the real functions. No reusable procedure is recorded here.
@@ -1115,3 +1115,95 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 - **Observation (callers)**: `OnePassUniformToggle` is called from `0xb8137f8` (inside the same class's `OpenOnePassToneMapping` region) and from `0xb8145f8`, the first instruction sequence of `OpenOnePassToneMapping` itself (`bl 0xb81395c` with `w1 = 1`). `OpenOnePassToneMapping` (`0xb814558`) and `CloseOnePassToneMapping` (`0xb814b78`) have no direct `bl` caller in `il2cpp`, i.e. they are reached through the method table or a delegate, the same trait E-0045 recorded for `SetParams`; the `0x9965xxx` twin of `Open` is called from `0x7699004`.
 - **Interpretation**: The tone-map stage is switched by an explicit boolean, and the three globals it writes (`1/10/1` vs `0/1/5`) are the values the shader's ONEPASS branch reads, so the numbers E-0051 saw as uniforms come from here rather than from a material asset. How the switch is driven (quality tier, mode or camera) was not traced: the open/close pair has no direct `bl` caller, so a hot-fix or script path cannot be ruled out. `_VistaApplyLowTierTonemap` names a separate low-tier keyword, so Q-6 ("does the grade differ by quality/device tier?") now has a specific, testable place to look. This entry does **not** claim the grade runs without a tone map on any device: the shader gates both grade and tone map on the same toggle keyword (E-0050, E-0051), and no device-tier mapping was read.
 - **Relates to**: E-0050, E-0051, E-0022; Q-6
+
+### E-0061: The transformed pages in `libunity.so`'s `il2cpp` section are a fixed XOR `0x9E` applied to four pages in every 64 KiB, not a position-dependent keystream; after that XOR the share-code methods decode as normal AArch64
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-0, Q-1
+- **Artifact**: A-1.2 `lib/arm64-v8a/libunity.so`, section `il2cpp` (VA `0x450d0dc`, size `0xab32554`)
+- **Method**: Owner invoked AGENTS.md rule 1's last-resort clause for these colour-filter methods (recorded in E-0052). Static work on a copy in `workspace/` only; nothing patched, run or repackaged. For each sampled 4 KiB page inside `il2cpp`, XOR the whole page with each of the 256 possible keys and score the result by the fraction of 4-byte words that Capstone 5.0.7 decodes as valid AArch64 (`workspace/tools/pagescore.py`, `keycheck.py`); then test the page predicate exhaustively over the section's first 0x20000 bytes and over blocks `0x05000000`–`0x0f000000`.
+- **Observation**: Every page whose page number satisfies `(page & 0xFFFF) ∈ {0x0000, 0x1000, 0x2000, 0xF000}` scores 1.000 with key `0x9E` and near 0.0 with all 255 other keys. Every other page scores 1.000 with key `0x00` (i.e. it is stored untransformed), including the `+0x3000` pages of the same blocks and the whole `0x10000000` block. The rule holds at the very first bytes of `il2cpp` (`pagescan.py 0x4500000 0x4520000 0.7`). All four addresses E-0049/E-0052 called unreadable fall on a transformed page: `0xbbb088c` (page `0xbbb0000`, offset `0x0000`), `0xbbb17d8` (`0xbbb1000`, `0x1000`), `0x9982f88` (`0x9982000`, `0x2000`), `0x9a4fde4` (`0x9a4f000`, `0xF000`). Applying the XOR before disassembly (`workspace/tools/dview.py`, `adis.py`) yields a clean prologue and full body for each: 979 instructions at `0xbbb088c`, 1410 at `0xbbb17d8`.
+- **Location**: `libunity.so`, `il2cpp` section; page predicate on `(page & 0xFFFF)`
+- **Excerpt**:
+  ```
+  0xbbb088c: ff4304d1  sub sp, sp, #0x110      ; after XOR 0x9E
+  0xbbb0890: fd7b0ca9  stp x29, x30, [sp, #0xc0]
+  0xbbb0894: fa670da9  stp x26, x25, [sp, #0xd0]
+  0xbbb08b8: a0de8e52  mov w0, #0x76f5
+  0xbbb08bc: 28d82296  bl  #0x446695c
+  ```
+- **Interpretation**: The transform is a page-granular fixed XOR, i.e. a constant key on 4 of every 16 pages, not a keystream that changes from word to word. E-0052's conclusion that "the same relation does not decode the next words, so it is a keystream" came from applying the relation to a page that is not one of the four transformed offsets; that conclusion is superseded by this entry. E-0052's record of the owner's clause invocation stands unchanged. The clause was used here only on the four colour-filter methods the owner named and on their colour-filter callees; the same rule would decode any protected page, so it was deliberately not applied beyond them, and nothing in the anti-cheat/integrity component (`libanort.so`) was touched.
+- **Relates to**: E-0049, E-0052, E-0043; H-1, H-9
+
+### E-0062: The string literals these methods load are not stored at the address the code reads; they are filled at startup from per-method lists in `global-metadata.dat`, and decoding those lists recovers the 22 share-code key templates and the `_` separator
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: A-1.2 `libunity.so` (`il2cpp` VAs `0xbbb088c`, `0xbbb17d8`, guard `0x446695c`, slot tables `0x105a3000`, `0xf87e880`); A-1.1 `global-metadata.dat` (v23, plaintext, sanity `0xfab11baf`)
+- **Method**: Read the `mov w0,#imm` that precedes each method's one-time `bl 0x446695c` (GetPlanProfileCode `0x76f5`, ApplyPlanProfileCode `0x76eb`). Disassembled `0x446695c` (Capstone, page rule applied) and recovered its two strides: a 6-byte list header at `0x33ce204 + 6*idx` (`start u32`, `count u16`) and 8-byte entries at `0x3565e88 + 8*(start+k)` (`slot u32`, `enc u32`). `type = enc >> 29`, `value = enc & 0x1fffffff`; the values are indices into the string-literal table at `0x108`, with `type 1` and `type 5` both resolving there (`type 6` also appears in other lists and was not needed here) (`len u32`, `dataOffset u32`, data at `0x82610`). Each entry's `slot` resolves through the relocated pointer table at `0xf87e880` (`slot*8`), whose entries are the very addresses the code loads from (`0x105a3000 + 8*k`, constant difference `0x2fe4e`), which ties the decoded literal to the instruction that uses it.
+- **Observation**: `global-metadata.dat` is plaintext (sanity `0xfab11baf`, version 23). The two lists decode fully: list `0x76f5` (28 entries) and `0x76eb` (29 entries) hold `type 1` literals `'Z'`, `'Azur_Letter_Icon_Close'` and empty strings plus, as `type 5`, the share-code strings. The `type 5` values resolve in the string-literal table to 24 strings per list: `'_'`, the same 22 key templates in both lists, and that method's own log format (`'GetPlanProfileCode {0} {1}'` / `'ApplyPlanProfileCode {0} {1}'`), i.e. 25 distinct strings across the two lists.
+- **Location**: `global-metadata.dat` offsets `0x33ce204` (list headers), `0x3565e88` (entries), `0x108`/`0x82610` (string literals)
+- **Excerpt**:
+  ```
+  slot 0x27dfe type 5 -> '_'
+  slot 0x2ff61 type 5 -> '{0}_ProfileIdx'      (code address 0x105a3898)
+  slot 0x2ff71 type 5 -> '{0}{1}_Profile{2}'    (0x105a3918)
+  slot 0x2ff69 type 5 -> '{0}_Range0'           (0x105a38d8)
+  slot 0x2ff6a type 5 -> '{0}_Range1'           (0x105a38e0)
+  slot 0x2ff82 type 5 -> 'GetPlanProfileCode {0} {1}'
+  ```
+- **Interpretation**: This is the missing instrument that E-0020 and E-0049 lacked: the metadata is readable, and the reason a literal looks like garbage at its code address is that the slot is filled at runtime, not that the string is encrypted. The `slot` numbering is per-method and not globally unique (3,423 lists contain slots in the `0x113`–`0x130` range), so a list must be identified from its own `mov w0,#listIndex` constant; decoding by slot alone gives the wrong function. The key templates themselves are the field names of the 22-value share code, in the order the two methods use them.
+- **Relates to**: E-0020, E-0043, E-0049, E-0052, E-0063, E-0064; H-1
+
+### E-0063: `ApplyPlanProfileCode` splits the share code on a single `_`, requires exactly 22 parts, and writes each part with `SetCurrentPlayerInt` under a key built from the same field template
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: A-1.2 `lib/arm64-v8a/libunity.so`, `ApplyPlanProfileCode` at VA `0xbbb17d8` (1410 instructions)
+- **Method**: Capstone 5.0.7 disassembly after the E-0061 page XOR (`workspace/tools/adis.py`), with `adrp`+`ldr` pairs resolved to absolute VAs and `bl` targets resolved to C# names through the E-0043 mapping (`workspace/tools/lookup.py`). Literal slots decoded per E-0062.
+- **Observation**: The method takes `(int planIndex, string code, string keyPrefix)` (registers `w1`, `x2`, `x3`), logs `'ApplyPlanProfileCode {0} {1}'` through `PublishLog`, builds a one-character string `'_'` (`0x5f`) and calls `String.Split(code, '_', 0x7fffffff)`. It then compares `split.Length` with a static int and returns `false` if they differ; the body that follows is 22 unrolled blocks, each guarded by `cmp w8,#i ; b.ls` for `i = 1..21`, so the expected length is 22. Each block is `key = String.Format(template, planIndexString)` (the first two also take the prefix and the previous field), `value = int.Parse(split[i])`, `SetCurrentPlayerInt(key, value, 1)`. There are exactly 22 `Parse` calls and 22 `SetCurrentPlayerInt` calls.
+- **Location**: VA `0xbbb17d8`; separator literal at slot `0x27dfe`; key templates at slots `0x113`, `0x123`, `0x11b`–`0x11e`, `0x124`–`0x133`
+- **Excerpt**:
+  ```
+  0xbbb18d4: mov  w8, #0x5f            ; '_'
+  0xbbb18d8: strh w8, [x0, #0x20]      ; 1-char string "_"
+  0xbbb18e0: mov  x0, x21              ; the share code
+  0xbbb18e8: mov  w2, #0x7fffffff
+  0xbbb18ec: bl   Split
+  0xbbb191c: ldr  w9, [x21, #0x18]     ; split.Length
+  0xbbb1924: cmp  w9, w8               ; == expected count (22)
+  0xbbb1a14: mov  x1, x23              ; key
+  0xbbb1a1c: mov  w2, w22              ; parsed int
+  0xbbb1a20: bl   SetCurrentPlayerInt
+  ```
+- **Interpretation**: The wire format is settled: 22 decimal integers joined by one `_` each, with no prefix, suffix or padding, and a code with the wrong part count is rejected outright rather than clipped. Field order, read off the templates in the order the 22 blocks use them: 0 `{0}_ProfileIdx`, 1 `{0}{1}_Profile{2}`, 2–5 `{0}_Range0`…`Range3`, 6–9 `{0}_Master0`…`Master3`, 10–13 `{0}_Dark0`…`Dark3`, 14–17 `{0}_Middle0`…`Middle3`, 18–21 `{0}_Bright0`…`Bright3`. Every key is `keyPrefix + planIndex + '_' + name`. Field 1 is therefore not a global flag: its key ends in field 0's *value*, so it is stored per profile slot. `Master` is the group E-0047/E-0053 call the master or Simple group; `Dark`/`Middle`/`Bright` are Shadows/Midtones/Highlights. This answers Q-1 at code level and supersedes the L1 "field order by inference" in E-0049.
+- **Relates to**: E-0044, E-0045, E-0047, E-0049, E-0062, E-0064; H-1
+
+### E-0064: `GetPlanProfileCode` is the inverse builder: it reads the same 22 keys with `GetCurrentPlayerInt` and joins the values with `_`, first value bare
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: A-1.2 `lib/arm64-v8a/libunity.so`, `GetPlanProfileCode` at VA `0xbbb088c` (979 instructions)
+- **Method**: As E-0063: page XOR (E-0061), annotated Capstone disassembly, literal slots decoded from list `0x76f5` (E-0062).
+- **Observation**: The method takes `(int planIndex, string keyPrefix)` (`w1`, `x2`), starts the accumulator at the class's first static field (`String.Empty`) and runs 22 unrolled iterations in the same order as E-0063. Each iteration is `key = String.Format(Concat(keyPrefix, template), planIndexString[, previousValue])`, `v = GetCurrentPlayerInt(key, 0)`, then `Concat(acc, v.ToString())` for the first field and `Concat(acc, '_', v.ToString())` for the other 21, with the `'_'` literal at slot `0x27dfe`. It ends by logging `'GetPlanProfileCode {0} {1}'`. There are exactly 22 `GetCurrentPlayerInt` calls and 21 separator concatenations.
+- **Location**: VA `0xbbb088c`; separator literal slot `0x27dfe`; key slots `0x113`, `0x123`, `0x11b`–`0x11e`, `0x124`–`0x133`
+- **Excerpt**:
+  ```
+  0xbbb090c: ldr  x2, [x9, #0x898]     ; '{0}_ProfileIdx'
+  0xbbb091c: bl   Concat               ; keyPrefix + template
+  0xbbb0948: bl   Format
+  0xbbb098c: bl   GetCurrentPlayerInt  ; (key, 0)
+  0xbbb0a40: ldr  x2, [x26, #0xd80]    ; '_'
+  0xbbb0a4c: bl   Concat               ; acc + '_' + value
+  0xbbb1624: ldr  x1, [x8, #0x9a0]     ; 'GetPlanProfileCode {0} {1}'
+  ```
+- **Interpretation**: Build and parse are exact inverses: the same 22 templates, in the same order, with the same `keyPrefix + planIndex + '_'` prefix rule, and the same `_` join. The first field carries no leading separator, so a code has 21 underscores, and `String.Empty` as the accumulator means an empty key set still produces a well-formed (all-zero) code rather than an empty string. Together with E-0063 this fixes the share-code field order at L3: H-1's 22-integer layout is confirmed in shape and count, its field 1 ("enabled") is instead a per-profile-slot value, and its group names map to Master/Dark/Middle/Bright. What is still not read: the numeric clamps applied on the way in (E-0053 gives the per-key maxima from readable code, but not the parser's own rejection rules beyond the part count).
+- **Relates to**: E-0044, E-0045, E-0047, E-0049, E-0053, E-0062, E-0063; H-1

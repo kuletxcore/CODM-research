@@ -10,18 +10,19 @@ A share code is twenty-two integers. The Customize Color panel turns those into 
 
 ## 1. Share code → panel values
 
-**Format (L1 site + L3 panel inference).** Twenty-two integers joined by `_` (E-0040, E-0042):
+**Format (L3 codec, E-0063, E-0064).** Twenty-two decimal integers joined by a single `_` (21 separators, no prefix or suffix). `ApplyPlanProfileCode` splits on `_`, requires exactly 22 parts, and writes each with `int.Parse`; `GetPlanProfileCode` is the inverse. Field order and storage keys, read from both methods:
 
-| Index | Meaning | Raw range | Panel reading |
-| --- | --- | --- | --- |
-| 0 | Preset slot | 0–4 | Custom 1–5 |
-| 1 | Enabled | 0 or 1 | on/off |
-| 2, 3 | Shadows handle, falloff | handle 0–1000; falloff ≥ 0 (editor writes handle+100) | Range bar |
-| 4, 5 | Highlights handle, falloff | same | Range bar |
-| 6–9 | Simple: hue, tint, brightness, saturation | see below | whole-image controls |
-| 10–13 | Shadows group | same | Shadows tab |
-| 14–17 | Midtones group | same | Midtones tab |
-| 18–21 | Highlights group | same | Highlights tab |
+| Index | Key template | Group (Filter Lab name) |
+| --- | --- | --- |
+| 0 | `{0}_ProfileIdx` | profile slot (Custom 1–5) |
+| 1 | `{0}{1}_Profile{2}` | per-profile value, keyed by field 0 — **not** a global enabled bit |
+| 2–5 | `{0}_Range0` … `Range3` | Range (shadows handle/falloff, highlights handle/falloff) |
+| 6–9 | `{0}_Master0` … `Master3` | Simple: hue, tint, brightness, saturation |
+| 10–13 | `{0}_Dark0` … `Dark3` | Shadows |
+| 14–17 | `{0}_Middle0` … `Middle3` | Midtones |
+| 18–21 | `{0}_Bright0` … `Bright3` | Highlights |
+
+Every key is `keyPrefix + planIndex + '_' + name`. Field 1 is stored under a key that includes field 0's *value*, so a codec that writes a global on/off flag in slot 1 stores that flag under a different key than the game uses. Typical exported codes still write `0` or `1` there (the default is `0_1_…`).
 
 Per-field raw ↔ panel (E-0044, E-0045; slider domain confirmed 0–1 by the panel `.ctor`'s `0.125 = 1/8` swatch width, E-0052):
 
@@ -33,7 +34,7 @@ Per-field raw ↔ panel (E-0044, E-0045; slider domain confirmed 0–1 by the pa
 
 **Defaults.** `0_1_30_300_1000_1500` then four neutral groups `0_0_0_1000`.
 
-**Still unread in code (E-0049, E-0052).** The functions that build and parse the 22-integer string sit in packer-protected pages. Field order above is what Filter Lab uses and what the panel/BCGS side implies; it has not been read from the parser itself. Owner-invoked last-resort analysis identified the packer but did not recover those bodies.
+The page transform that had hidden these methods is a fixed XOR `0x9E` on four pages per 64 KiB (E-0061, superseding E-0049 and E-0052). The numeric rejection rules beyond the part count (out-of-range values, `NaN`) and the `ConstrainKeys` body were not read.
 
 **Worked example — Apex (Cranked)** (owner-confirmed, E-0040):
 
@@ -41,7 +42,7 @@ Per-field raw ↔ panel (E-0044, E-0045; slider domain confirmed 0–1 by the pa
 0_1_30_300_1000_1500_176_130_240_1000_190_130_-40_980_131_310_220_1020_0_0_0_1000
 ```
 
-That is: Custom 1, on; default Range; Simple ≈ Lime 0 / tint 13 / bri 62 / sat 50; Shadows ≈ Red 15 / tint 13 / bri 48 / sat 49; Midtones ≈ Orange 10 / tint 31 / bri 61 / sat 51; Highlights neutral.
+That is: Custom 1, per-profile value 1; default Range; Simple ≈ Lime 0 / tint 13 / bri 62 / sat 50; Shadows ≈ Red 15 / tint 13 / bri 48 / sat 49; Midtones ≈ Orange 10 / tint 31 / bri 61 / sat 51; Highlights neutral.
 
 ## 2. Panel → BCGS colour keys (CPU)
 
@@ -132,27 +133,27 @@ Filter Lab (and any web preview) grades **already-tonemapped LDR screenshots**. 
 
 | Step | Level | Evidence |
 | --- | --- | --- |
-| 22-int layout & defaults | L1 (site) + L3 (panel units) | E-0040, E-0042, E-0044, E-0045 |
+| 22-int layout & defaults | L3 (codec) + L3 (panel units) | E-0063, E-0064, E-0040, E-0044, E-0045 |
 | Panel → key (hue/tint/bri/sat) | L3 | E-0044, E-0052 |
 | Zone key maths + master fold-in | L3 | E-0046 |
 | Uniform packing + linear ramps | L3 | E-0047 |
 | Per-pixel grade + sat order + Rec.709 | L3 | E-0050 |
 | ACES tonemapper + gamma encode | L3 (form); pack coeffs unread | E-0051, E-0056 |
 | No LUT on this path | L3 | E-0050 (updates H-10) |
-| Share-code parse/build in code | unread (packer) | E-0049, E-0052 |
+| Share-code parse/build in code | L3 (supersedes E-0049, E-0052) | E-0061 to E-0064 |
 | Exact `_aces_pack` / white point | unread (values are settings data, not literals) | E-0051, E-0056, E-0057 |
 | Match against game screenshots | not done (would be L4) | — |
 
 ## 7. What's still unknown
 
-1. The share-code build/parse and `ConstrainKeys` bodies (packer-protected; owner clause invoked, static recovery stopped at identifying the packer — E-0052).
-2. The runtime `_aces_pack` (a,b,c,d) and `_aces_whitePoint_scalar` values from a `CODPostEffectProfile`.
+1. The parser's numeric rejection rules beyond the exact 22-part count (out-of-range values, a single bad field, falloff upper bound), and what field 1 actually does at runtime. `ConstrainKeys` was not read. No further protection work beyond E-0061–E-0064.
+2. The runtime `_aces_pack` (a,b,c,d) and `_aces_whitePoint_scalar` values from a `CODPostEffectProfile` (T-18). The coefficients are not Narkowicz's reference values (E-0057).
 3. Whether a downloaded hot fix can replace any of the above (the per-method guard in E-0049 allows it); findings describe what 1.0.60 ships.
 4. Pixel-exact L4 confirmation against in-game screenshots.
 5. Whether any *other* post pass (LogC LUT, separate SimpleACES material) also touches the frame before/after Uber; the stock LogC helpers are not on the BCGS path (E-0048), but another pass has not been ruled out.
 
 ## See also
 
-- [Evidence.md](../Evidence.md) — E-0042 to E-0053
+- [Evidence.md](../Evidence.md) — E-0042 to E-0064
 - [FILTERLAB_MODEL.md](FILTERLAB_MODEL.md) — confirm/refute worksheet
 - [IMPORT_FLOW.md](IMPORT_FLOW.md) — pasting a code into Custom 1–5
