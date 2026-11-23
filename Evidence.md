@@ -1332,3 +1332,53 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 - **Location**: decoded Main stream; examples at the 6500 K slot of the E-0035 profiles in `scenes#other.pak` / `CAB-0cf421f670c1c36086b0400f75d98eee`
 - **Interpretation**: E-0057 is still right that the literals 2.51 / 2.43 / 0.59 do not occur in `libunity.so` or the metadata. The common *asset* values are those literals divided by 0.14, and `SetACESParam` multiplies 0.14 back on (E-0056), so a profile that stores this group uploads the Narkowicz pack at runtime. The field mapping (`aces_a..d`, then perhaps `whitePoint`) is inferred from that arithmetic, from the repeated 4-tuple, and from the metadata names — not from a type tree — so this stays L2. The trailing 50 / 5.16 / 4.65 may be white point (unconfirmed). Because some profiles store a different group, a Filter Lab preview should not assume one global curve: the uniforms come from the active post-effect profile, not from the share code. T-18 remains open for a type-tree confirmation.
 - **Relates to**: E-0035, E-0056, E-0057; H-3; issue #49, T-18
+
+### E-0076: `_aces_a`..`_aces_d` and `_whitePoint` are the five parameters of `RuntimeData`'s constructor and of its `Set` method — not fields; the underscore-free `aces_a`..`aces_d`, `aces_pack`, `whitePoint` and `ExposureSetting` are strings with no reference at all. E-0072's field mapping therefore rests on names that are not fields
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.1 `assets/bin/Data/Managed/Metadata/global-metadata.dat` (v23, plaintext, sanity `0xfab11baf`), 63,951,972 bytes
+- **Method**: Resolved every identifier's string-table index, then searched the whole file for each index as a little-endian `u32` and mapped each hit to its header table. Walked the 10-byte parameter records (E-0077) to read each record's `nameIndex`; read `parameterStart` (record `+12`) and the trailing parameter count from the 42-byte method records, and solved `parameterStart <= idx < parameterStart + count` for the two indices that own the `_aces_*` run. Read type names from the 80-byte type-definition records.
+- **Observation**: `_aces_a` (string index `0x3667cd`), `_aces_b`, `_aces_c`, `_aces_d`, `_whitePoint` each occur **exactly twice** as a `nameIndex`, and both occurrences are in the **parameters** table, as one run of five consecutive records — parameter indices 134,542–134,546 and 134,547–134,551. Those two runs belong to:
+  ```
+  row 161570  .ctor   parameterStart=134542  count=5  declaring type 19540
+  row 161571  Set     parameterStart=134547  count=5  declaring type 19540
+  type[19540] = 'RuntimeData'
+  ```
+  The underscore-free spellings have **zero** references anywhere in the file: `aces_a` (`0x3667ce`), `aces_b`, `aces_c`, `aces_d`, `aces_pack` (`0x366815`), `whitePoint` (`0x3667ee`) and `ExposureSetting` (`0x36142d`). No field record in the 303,846-row field table carries any of these names. `m_ACESMaterial` *is* a real field (record 44,015).
+- **Location**: `global-metadata.dat`: parameters table at `0x22076a0` (10-byte records), methods at `0xc9f148` (42-byte records), type definitions at `0x2fb3214` (80-byte records), string table at `0x2c9efc`
+- **Excerpt**:
+  ```
+  _aces_a      refs=2  parameters+0x14878c, parameters+0x1487be
+  _aces_b      refs=2  parameters+0x148796, parameters+0x1487c8
+  _aces_c      refs=2  parameters+0x1487a0, parameters+0x1487d2
+  _aces_d      refs=2  parameters+0x1487aa, parameters+0x1487dc
+  _whitePoint  refs=2  parameters+0x1487b4, parameters+0x1487e6
+  aces_a / aces_b / aces_c / aces_d / aces_pack / whitePoint / ExposureSetting   refs=0
+  ```
+- **Interpretation**: This corrects the naming step E-0072 built its field mapping on. E-0072 says the metadata names for the setter's settings object "include `aces_a`, `aces_b`, `aces_c`, `aces_d` and `whitePoint` (next to `ExposureSetting`)". Two things are off: the names that actually appear in a record are the **underscore-prefixed** forms, and they are the **parameter list of `RuntimeData`'s constructor and of `Set`**, not fields of a settings object. The underscore-free spellings — the ones E-0072 quotes — are orphan strings with no reference at all, so string-table adjacency is the only thing linking them to anything. Consequence for T-18: the 4-float group in the asset records is **not** named by any managed field, so a type-tree confirmation of `aces_a..d` / `whitePoint` cannot come from `global-metadata.dat`. That route is closed; the confirmation has to come from the serialized asset type tree (or from `RuntimeData`'s constructor argument order, which is at least a fixed, readable order: a, b, c, d, whitePoint). The coefficient *values* E-0072 read from the profiles are unaffected — only the claim about what names them is.
+- **Relates to**: E-0056, E-0072, E-0077; H-3; issue #49, T-18
+
+### E-0077: The v23 metadata in this build uses non-stock record sizes — parameters 10 bytes, properties 12, fields 12, type definitions 80, methods 42 — and carries two extra header tables between `fieldRefs` and `attributeData`. Stock tools reject it for that reason, not because it is encrypted
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-0
+- **Artifact**: n/a (tooling)
+- **Method**: Read the header's (offset, size) pairs; for each table, tried every stride that divides the size exactly and scored it by the fraction of sampled records whose `nameIndex` resolves to a printable identifier. Cross-checked the winners against independent constraints: `parameterStart` must span `0..395,620`, a method's `parameterCount` must equal the gap to the next method's `parameterStart`, and a field's owning type must bracket its index.
+- **Observation**: Winning strides, each at 100% printable names over ~400–1,500 samples: methods **42 B** (493,116 rows, already E-0043), parameters **10 B** (395,621 records; size `0x3c5df4` = 10 × 395,621 + 2 trailing bytes), fields **12 B** (303,846), properties **12 B** (43,777), type definitions **80 B** (53,219). `parameterStart` sits at method-record `+12` and runs 0…395,620 with 273,350 `-1` entries; the method **token** is at `+16` and always `0x06xxxxxx`; **declaringType** is at `+20` (1…53,129, monotone, i.e. methods are grouped by type). The header has **two extra (offset,size) pairs at slots 23 and 24** (`0x33ce204`/`0x197c84` and `0x3565e88`/`0x778d90`) between `fieldRefs` and `attributeData`, so every stock index past 22 is shifted by two. The 0x3565e88 table is the string-literal entry table used in E-0062.
+- **Location**: `global-metadata.dat` header bytes 0x08–0xC8; tables as listed
+- **Excerpt**:
+  ```
+  stride 10 : parameters    395,621 records   (size % 10 == 2 trailing bytes)
+  stride 12 : fields        303,846
+  stride 12 : properties     43,777
+  stride 80 : typeDefinitions 53,219
+  stride 42 : methods       493,116
+  header slot 23/24: 0x33ce204/0x197c84 and 0x3565e88/0x778d90  (extra tables)
+  ```
+- **Interpretation**: E-0020 concluded that "the tables don't line up with a stock v23 layout" and stopped; this entry shows the layout is a *trimmed* one, not an opaque one. Stock sizes are parameters 12, properties 20, type definitions 88, methods 36; here each is smaller, and the header carries two extra tables. That is why REA 6.10.1 refuses the file ("unsupported-version … versions 24, 27, 29, 31, 39 are decoded") while the content is plainly readable. Practically: a reader has to use these strides and skip two header slots, and then `parameterStart`/`parameterCount`/`declaringType` are all recoverable, which is what made E-0076 possible. This is a statement about the shipped file's layout only; it says nothing about any protection mechanism, and no transform was undone to obtain it.
+- **Relates to**: E-0020, E-0043, E-0062, E-0076; H-9

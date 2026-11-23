@@ -151,7 +151,7 @@ Filter Lab (and any web preview) grades **already-tonemapped LDR screenshots**. 
 ## 7. What's still unknown
 
 1. The parser's numeric rejection rules beyond the exact 22-part count (out-of-range values, a single bad field, falloff upper bound), and what field 1 actually does at runtime. `ConstrainKeys` was not read. No further protection work beyond E-0061–E-0064.
-2. A type-tree confirmation of E-0072's profile 4-float group (`aces_a..d`) and of the trailing value that may be `whitePoint` (T-18). Common gameplay profiles reconstruct Narkowicz after ×0.14; some named profiles do not.
+2. A type-tree confirmation of E-0072's profile 4-float group and of the trailing value that may be `whitePoint` (T-18). Common gameplay profiles reconstruct Narkowicz after ×0.14; some named profiles do not. **The metadata route to this is closed (E-0076):** `_aces_a`..`_aces_d` and `_whitePoint` are `RuntimeData`'s constructor and `Set` parameter names, not fields, and the underscore-free spellings are unreferenced strings — so the confirmation has to come from the serialized asset type tree or from `RuntimeData`'s argument order.
 3. Whether a downloaded hot fix can replace any of the above (the per-method guard in E-0049 allows it); findings describe what 1.0.60 ships.
 4. Pixel-exact L4 confirmation against in-game screenshots.
 5. The rest of the post-chain: sharpening, killcam/spectate/menus/ADS (issue #54). Bloom-before-grade in Uber is settled (E-0071); the HUD is not graded (E-0067). What drives `ONEPASS_TONEMAPPING` / `_VistaApplyLowTierTonemap` (T-19), and a Low vs Max in-game comparison (issue #50), are still open.
