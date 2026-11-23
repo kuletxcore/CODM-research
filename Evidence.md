@@ -78,7 +78,7 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 | H-6 | Saturation is applied before tint; Saturation 100 ≈ 1.75× chroma. | L1 | E-0003 |
 | H-7 | Brightness is an exposure gain: 0 is black, linear rise above 50 to ≈2.4× at 100 (≈3.3× for Shadows). | L1 | E-0003 |
 | H-8 | Range handles are positions in linear light; with the default highlights range (1000, 1500) the Highlights group has no effect. | L1 | E-0003 |
-| H-9 | The game is built on Unity with IL2CPP, so filter logic splits between C# (compiled native code + `global-metadata.dat`) and shaders/LUTs in asset bundles. Refined by E-0008: there is no `libil2cpp.so`; the compiled code is most likely inside a 275 MB `libunity.so`. | L2 | E-0004, E-0008 |
+| H-9 | The game is built on Unity with IL2CPP, so filter logic splits between C# (compiled native code + `global-metadata.dat`) and shaders/LUTs in asset bundles. Refined by E-0008: there is no `libil2cpp.so`; the compiled code is most likely inside a 275 MB `libunity.so`. | L2 | E-0004, E-0008, E-0010, E-0011 |
 | H-10 | The filter is built on Unity's own "Shadows, Midtones, Highlights" colour adjustment (which also has 4 range values: shadows start/end, highlights start/end), probably baked into a LUT. | L0 | E-0004 |
 
 ## Entries
@@ -196,3 +196,94 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 - **Observation**: Main and Patch1 each hold one large `assets/AssetBundle/<pack>/AssetBundle_base_0.pak` (880,865,536 and 673,276,032 bytes), a small `AssetBundle_base.pak` (about 2.5–2.8 MB) and an `AssetBundle_base_packorder.bin`. Config holds a single `assets/0db.bytes` (50,212,552 bytes). No `.bundle`, `.assets` or `.unity3d` entries exist in any pack.
 - **Interpretation**: The shaders and any LUT textures, if they ship in the APK at all, are inside a custom pak container that UnityPy will not open directly. Whether the format is readable is the open part of T-4. If it turns out to be encrypted, record "present" and work from code instead (AGENTS.md rule 1).
 - **Relates to**: H-10; T-4, T-8
+
+
+### E-0010: Main's and Patch1's data paks are runs of 16-byte records whose payload tags match Oodle Leviathan chunks, with plaintext UnityFS signatures in the clear
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-4
+- **Artifact**: A-1 (splits A-1.4, A-1.5), assembled and hash-checked with `scripts/assemble_apk.sh --packs`
+- **Method**: Python 3.11 `zipfile` over the hash-checked files in `workspace/apk/splits/`; chunked scan (8 MiB windows, 256 KiB carry, each match counted once at its start offset) of `assets/AssetBundle/base/AssetBundle_base_0.pak` (Main) and `assets/AssetBundle/AssetPackPatch1/AssetBundle_base_0.pak` (Patch1) for the record header `\x10\x00\x00\x00 <u32 LE length> \x04\x00\x03\x00 \x00\x40\x00\x00`, the payload tag at +16, and plaintext strings/magics (`UnityFS\0`, `CAB-`, zstd, LZ4-frame, PNG, KTX); first 64 bytes hex-dumped. Nothing decompressed or decoded.
+- **Observation**: Both data paks open `01 00 00 01 01 02 03 04`, two LE u32 just under the file size, `30 00 00 00` (`0x3000`) and `10 00 00 00` then `ff ff ff ff ...`. Main: 136,916 record headers, 136,916 tagged `8c 0c` at +16, 0 tagged `cc 0c`; lengths 14–16,385 bytes, mean 5,160; 5,103 `UnityFS\0` signatures; `CAB-` ×270, zstd ×2,648, no LZ4/PNG/KTX. Patch1: 105,626 headers, all `8c 0c`; lengths 14–16,354, mean 5,632; 0 `UnityFS\0`; zstd ×1 only. Example Main record at byte 673,920:
+  ```
+  10 00 00 00 74 12 00 00 04 00 03 00 00 40 00 00   record header: tag 0x10, length 0x1274
+  8c 0c 00 12 66 80 12 64 55 6e 69 74 79 46 53 00   "8c 0c" ... "UnityFS\0"
+  ```
+- **Location**: `assets/AssetBundle/base/AssetBundle_base_0.pak` (A-1.4), `assets/AssetBundle/AssetPackPatch1/AssetBundle_base_0.pak` (A-1.5)
+- **Interpretation**: `0x8C`/`0xCC` followed by `0x0C` is Oodle's Leviathan compressed-chunk marker (`0xCC` sets the reset flag), and `0x3000`/`0x1000` match 12 KiB / 4 KiB block sizes. The data paks are most likely Unity asset bundles cut into blocks and compressed with Oodle Leviathan; a bundle's first literal bytes (`UnityFS\0`) survive in the clear, so the container is readable at header level and shows no sign of encryption at the container level — not proven until a record decodes. Main's 5,103 clear bundle signatures are a lower bound on the bundle count (bundle headers are LZ-coded).
+- **Relates to**: refines E-0009; supports H-9; T-4, T-8, T-12
+
+
+### E-0011: libunity.so ships an Oodle 2 decoder, including Leviathan
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-4
+- **Artifact**: A-1 (split A-1.2)
+- **Method**: Extracted `lib/arm64-v8a/libunity.so` from the hash-checked `workspace/apk/splits/split_config.arm64_v8a.apk`; Python 3.11 scan for ASCII runs ≥ 5 bytes; counted runs containing `oodle` and filtered for `leviathan`, source paths and codec messages. No disassembly.
+- **Observation**: 163 `oodle` strings in `libunity.so`; none in any other `.so` in the split. They include Oodle 2 source paths (`v:\devel\projects\oodle2\core\newlzhc.cpp`, `...\rrhuffman.cpp`, …) and the messages `Use one of the modern Oodle codecs (Kraken, Mermaid, Leviathan, Selkie, Hydra).` and `OODLE ERROR : Leviathan decoder scratch too small`.
+- **Location**: `lib/arm64-v8a/libunity.so` string table (A-1.2)
+- **Excerpt**:
+  ```
+  v:\devel\projects\oodle2\core\newlzhc.cpp
+  v:\devel\projects\oodle2\core\rrhuffman.cpp
+  Use one of the modern Oodle codecs (Kraken, Mermaid, Leviathan, Selkie, Hydra).
+  OODLE ERROR : Leviathan decoder scratch too small
+  ```
+- **Interpretation**: the game ships an Oodle decoder in the same binary as the engine and (E-0008) the IL2CPP-compiled game code, so reading E-0010's `8c 0c` records as Oodle Leviathan blocks is plausible; the pak reader is a container/compression routine inside `libunity.so`, not colour-filter code.
+- **Relates to**: supports E-0010; E-0008; T-12
+
+
+### E-0012: The pak indexes name entries only by 32-hex hashes, so shader or LUT bundles can't be identified from the index
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-4
+- **Artifact**: A-1 (splits A-1.4, A-1.5)
+- **Method**: Python 3.11 `re.findall(rb'([0-9a-f]{32})\.cpak')` over `AssetBundle_base.pak` in Main and Patch1 (chunked scan, each name counted once at its start offset); inspected the first hit's context. Nothing extracted or decoded.
+- **Observation**: Main's index holds 13,840 distinct names of the form `<32 lowercase hex digits>.cpak`; Patch1's holds 17,822. Names live in records carrying tag `QTSF` followed by length byte `0x25` (37 = 32 hex chars + `.cpak`), e.g. Main's first hit `90056d46a0a540b47b996f939f584d47.cpak`. No readable path, folder or asset name appears next to a hash. `QTSF` occurs 18,954 (Main) / 17,825 (Patch1) times.
+- **Location**: `assets/AssetBundle/base/AssetBundle_base.pak` (A-1.4), `assets/AssetBundle/AssetPackPatch1/AssetBundle_base.pak` (A-1.5), first hit at offset 0x1a0fc
+- **Excerpt**:
+  ```
+  51 54 53 46 1a 7c 2a 5f 08 ... 25 00 00 00 65 32 63 39 63 65 64 35 62 65 30 38 30 61 62 34 65 61 36 66 32 31 33 34 39 35 63 66 37 32 31 35 2e 63 70 61 6b
+  "QTSF"                                                  length 0x25                                            "e2c9ced5be080ab4ea66f213495cf7215.cpak"
+  ```
+- **Interpretation**: bundles are probably addressed by a 128-bit hash of their original path, so neither index says which bundle holds a colour-grading shader or LUT — that needs decoded bundle internals (object types/names), which is blocked on an Oodle decoder (see T-12). Main's 13,840 index names exceed E-0010's 5,103 clear signatures, consistent with bundle headers being LZ-coded.
+- **Relates to**: E-0009, E-0010; T-4, T-12
+
+
+### E-0013: Config's 0db.bytes is an obfuscated game-data table store, not a shader or bundle container
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-4
+- **Artifact**: A-1 (split A-1.6)
+- **Method**: First 160 bytes of `assets/0db.bytes` hex-dumped; Python 3.11 regex for readable `<name>_.bytes` entries over the whole file (chunked scan); magic scan for `UnityFS\0`, `CAB-`, zstd, LZ4-frame, PNG, KTX over the same stream. No decoding of names.
+- **Observation**: a name table of 16-bit length + path + offsets, e.g. `AudioBytes/zVZR_.bytes` (length `16 00`) and `DataAssetBytes/aCPQMTlUVRTUCCMTlUVSZH_.bytes` (length `2c 00`).
+  ```
+  68 01 01 00 00 00 00 00 45 05 00 00 16 00 41 75 64 69 6f 42 79 74 65 73 2f 7a 56 5a 52 5f 2e 62 79 74 65 73   AudioBytes/zVZR_.bytes
+  00 00 00 00 d0 3a 00 00 2c 00 44 61 74 61 41 73 73 65 74 42 79 74 65 73 2f 61 43 50 51 4d 54 6c 55 56 52   DataAssetBytes/aCPQMTlUVRTUCCMTlUVR...
+  ```
+  1,349 readable name hits: DataTableBytes 1,180, TextJson 75, js 43, DataAssetBytes 28, LanguageBytes 10, DataPropertyBytes 8, xlua 4, AudioBytes 1. Folder names are readable; file names are obfuscated letter strings. 18 hits contain `lut`. Magics: zstd ×10; no `UnityFS\0`, `CAB-`, PNG or KTX.
+- **Location**: `assets/0db.bytes` (A-1.6), name table from offset 0
+- **Interpretation**: Config holds game-data tables and scripts (`xlua`, `js`, `DataTableBytes`), not Unity bundles or textures — the colour-grading shader or LUT is unlikely to be here. A filter preset or swatch table could still be one of the `DataTableBytes` files. Names were not decoded (AGENTS.md rule 1), so name hits containing `lut` are not evidence of LUT data.
+- **Relates to**: refines E-0009; T-4, T-12
+
+
+### E-0014: T-4 answered at L2: the packs are readable containers, but no colour-grade shader or LUT is identified in A-1
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-4
+- **Artifact**: A-1 (splits A-1.4, A-1.5, A-1.6)
+- **Method**: Synthesis of E-0010–E-0013 over the hash-checked assemblies in `workspace/apk/splits/`. No new measurement.
+- **Observation**: Main and Patch1 data paks parse as Oodle-Leviathan record streams with clear-text `UnityFS\0` bundle signatures (E-0010); `libunity.so` carries the Oodle 2 decoder (E-0011); both pak indexes name entries only by `<32 hex>.cpak` hashes (E-0012); Config's `0db.bytes` is an obfuscated game-data table store with no bundle/image magic (E-0013). No record was decompressed or decoded.
+- **Location**: n/a (synthesis of E-0010–E-0013)
+- **Interpretation**: if the colour-grading shader or LUT ships in A-1 at all, it is inside the Oodle-compressed bundle records; bundle-internal object types and names can't be listed without an Oodle decoder. Oodle is proprietary (RAD/Epic) and open-source reimplementations raise AGENTS.md rule 7, so the decode decision needs the owner's call. Deferred as follow-up T-12: decode the records in `workspace/`, then list object types/names only (Shader, Texture3D/Texture2D, Material); if a record does not decode, record "present" and stop (rule 1). H-10 stays L0.
+- **Relates to**: E-0010, E-0011, E-0012, E-0013; H-10 context; T-4 done, T-12 open
