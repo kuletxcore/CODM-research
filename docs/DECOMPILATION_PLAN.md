@@ -1,6 +1,6 @@
 # First analysis pass: runbook
 
-**Do not start before Thursday 2026-11-26, 06:00 Asia/Manila (2026-11-25 22:00 UTC).** That is when the owner's weekly usage limits reset. No scheduled task starts this automatically; the owner starts it.
+**Thursday gate (owner's Claude Code session only).** The owner's Claude Code session must not start this first decompilation pass before Thursday 2026-11-26, 06:00 Asia/Manila (2026-11-25 22:00 UTC), when its weekly usage quota resets. That restriction does not apply to Grok Bot, Arena, or any other agent: they may start now, as [AGENTS.md](../AGENTS.md) rule 6 already says. No scheduled task starts this automatically.
 
 Preconditions (see [PREPWORK.md](PREPWORK.md)): the APK is in `workspace/apk/` with its hash in Evidence.md (T-3), and `rea doctor` passes for `jadx` (and `ghidra` before step 5). Every step writes its results to [Evidence.md](../Evidence.md) as it goes. Stay inside the scope in [AGENTS.md](../AGENTS.md#hard-rules): if a step leads into anti-cheat, protection, network or account code, back out and pick another lead.
 
