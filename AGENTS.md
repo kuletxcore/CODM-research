@@ -38,6 +38,10 @@ Read these before you start:
 4. Run `python3 scripts/check_evidence.py` (no dependencies). CI runs it too, and also fails on game-file extensions or secrets-like files.
 5. In the same PR, set the task's row in docs/PROGRESS.md to `done` with your name and the entry IDs it produced, list follow-up questions as new rows, and close the issue from the PR (`Closes #n`).
 
+## Reviews
+
+Reviewers (human or AI) check every PR against [SECURITY.md](SECURITY.md) § Review guidelines as well as the hard rules above.
+
 ## Git
 
 - Work on a branch and open a draft pull request against `main`. Commit messages say what was found or why something changed.
