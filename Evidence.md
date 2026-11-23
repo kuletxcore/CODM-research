@@ -2,7 +2,7 @@
 
 The single record of what this project knows about how CODM's colour filters work, and how strongly it knows it. Every conclusion in the README, the docs or the companion [CODM Filter Lab](https://github.com/kuletxcore/CODM-share-code-generator) should trace back to an entry here.
 
-> Fan-made research, not affiliated with, endorsed by or connected to Activision, TiMi Studio Group or Tencent. Apart from A-1's two code splits, chunked under `apk/A-1/` while this repo is private, no game files, assets or decompiled source are stored here; excerpts are kept to the few lines a claim needs.
+> Fan-made research, not affiliated with, endorsed by or connected to Activision, TiMi Studio Group or Tencent. Apart from A-1's two code splits and its Main, Patch1 and Config asset packs (about 1.6 GB more), chunked under `apk/A-1/` while this repo is private, no game files, extracted assets or decompiled source are stored here; excerpts are kept to the few lines a claim needs.
 
 ## How to use this log
 
@@ -79,7 +79,7 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 | H-7 | Brightness is an exposure gain: 0 is black, linear rise above 50 to ≈2.4× at 100 (≈3.3× for Shadows). | L1 | E-0003 |
 | H-8 | Range handles are positions in linear light; with the default highlights range (1000, 1500) the Highlights group has no effect. | L1 | E-0003, E-0021 |
 | H-9 | The game is built on Unity with IL2CPP, so filter logic splits between C# (compiled native code + `global-metadata.dat`) and shaders/LUTs in asset bundles. Refined by E-0008: there is no `libil2cpp.so`; the compiled code is most likely inside a 275 MB `libunity.so`. | L2 | E-0004, E-0008, E-0010, E-0011, E-0025, E-0026 |
-| H-10 | The filter is built on Unity's own "Shadows, Midtones, Highlights" colour adjustment (which also has 4 range values: shadows start/end, highlights start/end), probably baked into a LUT. | L0 | E-0004, E-0021, E-0022, E-0023, E-0027 |
+| H-10 | The filter is built on Unity's own "Shadows, Midtones, Highlights" colour adjustment (which also has 4 range values: shadows start/end, highlights start/end), probably baked into a LUT. | L0 | E-0004, E-0021, E-0022, E-0023, E-0027, E-0030 |
 
 ## Entries
 
@@ -408,7 +408,7 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 - **Date**: 2026-11-23
 - **Contributor**: Grok Bot (CODM research bot)
 - **Level**: L2
-- **Status**: open
+- **Status**: superseded by E-0030
 - **Question**: Q-4
 - **Artifact**: A-1 (split A-1.1: `assets/bin/Data`, 228 entries)
 - **Method**: UnityPy 1.25.4 `UnityPy.load('workspace/base/assets/bin/Data')`. Counted object types; for `Texture2D`, `Texture3D`, `Material` and `RenderTexture` read `m_Name`; for `Shader` took names from raw data (E-0022). Filtered names with `(?i)lut|grad|tone|colou?r|style|curve|ramp`.
@@ -535,3 +535,46 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 - **Location**: bundle `BuildPlayer-MP_NukeTown_Final_Atlases` (decoded Main stream), `GameBase.SceneInfo` object
 - **Interpretation**: Each map points at its own `CODPostEffectProfile` asset for each Graphic Style entry, with an editor-style preview index and a colour-grading preview switch. So a map's base grade probably comes from a profile asset, and the custom (BCGS) grade from the share code is layered over it. Some volumes can opt out (`m_IgnoreCustomColorGrading`). Unproven: Nuketown lists one profile, not five. The profile's own fields (probably holding `BCGSColorGradingSetting`) sit in a format-18 file without type trees, so they were not decoded.
 - **Relates to**: E-0021, E-0018; Q-6 (per-map/mode differences); H-10; T-13
+
+### E-0030: None of A-1.1's 98 local Texture2D objects is LUT-shaped with LUT structure, checked by size and pixels rather than name; this narrows E-0023 to the base APK and leaves the grading assets' source open
+- **Date**: 2026-11-23
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-4
+- **Artifact**: A-1 (split A-1.1: `assets/bin/Data`, its `.resS` streams and `unity default resources`)
+- **Method**: UnityPy 1.25.4 `UnityPy.load('workspace/base/assets/bin/Data')`, every `Texture2D` object regardless of name.
+  - **Header:** UnityPy's own Texture2D reader fails on all 98 (Unity 5.6.4p4 type-tree mismatch), so each header was read from `obj.get_raw_data()`: `m_Name` (u32 length + bytes, 4-aligned), then `<5i` width, height, complete size, `m_TextureFormat`, mip count; the stream offset/size/path come from the `…resS` record.
+  - **LUT-shape flags** (docs/DECOMPILATION_PLAN.md §5): strips `n²×n` or `n×n²` for n = 8, 16, 32, 64; square atlases holding `n³` texels (64×64 = 16³, 512×512 = 64³); 1-px-high ramps; any `Texture3D`.
+  - **Pixel test on flagged textures:** decoded in memory with `texture2ddecoder` 1.0.5 (`decode_etc1`, `decode_etc2a8`) or raw RGBA4444/RGB24/RGBA32/ARGB32. Per tile layout, checked whether mean red rises monotonically along x within a tile, green along y, and blue from tile to tile (span > 150/255, step tolerance 2).
+  - **Positive control:** synthetic identity LUTs (64×64 tiled-16 and 256×16 strip) pass all three tests.
+  - No pixels were saved.
+- **Observation**: Results by shape class:
+  - **Inventory:** 98 `Texture2D`, 0 `Texture3D`. Formats: RGBA4444 ×33, ETC2_RGBA8 ×24, RGBA32 ×17, RGB24 ×14, ETC_RGB4 ×8, Alpha8 ×1, ARGB32 ×1. Four are 0×0 dynamic font textures.
+  - **Strips and ramps:** no texture has a strip shape (no 256×16, 1024×32, 4096×64 or transposes) or is 1 px high.
+  - **Seven flagged as square n³ atlases:** six 64×64 (`Trans_EndGameSettlementPopupView_Text02`, `aispace_logo`, `WarningSign`, `Icon`, `entranceIcon`, `FX_PCMouse_Mark_A`) and one 512×512 (`Best_1`).
+  - **Pixel test:** all seven fail all three gradient tests. For example, `Best_1`'s red goes from 198 to 200 across tiles, and `aispace_logo`'s blue is 0 throughout.
+- **Location**: `assets/bin/Data/*` (A-1.1), Texture2D objects; for example `sharedassets1.assets` path id of `Global_VNG` (256×64, ETC2_RGBA8)
+- **Interpretation**:
+  - **What this establishes:** A-1.1's local data has no LUT texture of any standard shape, whatever its name. This replaces E-0023's name-regex check.
+  - **E-0023's other conclusion doesn't follow:** E-0023 also said the grading assets "must be in the asset packs", which isn't established. The packs are one candidate, being read in T-13. Downloaded resources (docs/PREPWORK.md §3) are another, and a LUT built at runtime into a `RenderTexture` would leave no texture asset at all.
+  - **H-10:** still L0, and this neither supports nor refutes a baked LUT.
+- **Relates to**: supersedes E-0023 (narrows it); H-10; E-0021, E-0022; T-8, T-13
+
+### E-0031: E-0010's pack-record counts, gaps, magics and entropy figures are reproducible with scripts/pak_records.py
+- **Date**: 2026-11-23
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L2
+- **Status**: supported
+- **Question**: Q-4
+- **Artifact**: A-1 (splits A-1.4, A-1.5), unzipped into `workspace/packs/` after `scripts/assemble_apk.sh --packs`
+- **Method**: `python3 scripts/pak_records.py workspace/packs/Main/assets/AssetBundle/base/AssetBundle_base_0.pak` and the same for `workspace/packs/Patch1/assets/AssetBundle/AssetPackPatch1/AssetBundle_base_0.pak`.
+  - The script is standard-library-only and prints counts only.
+  - It uses the 16-byte record header with `re.DOTALL`, tallies the 2 bytes at +16 and the gap from `record + 16 + length` to the next record, and counts magic strings with `mmap.find`.
+  - Entropy is sampled over 4,096-byte windows every `max(4096, size // 200)` bytes from offset 0, which is the procedure behind E-0010's figures.
+- **Observation**: Output per pack:
+  - **Main:** 147,927 records (`8c0c` 142,414, `cc0c` 5,513), lengths 14–16,394 (mean 5,495), 134,649 of 147,926 gaps between 28 and 31 bytes, `UnityFS` 5,103, zstd 2,648, `CAB-` 270, no LZ4/PNG/KTX. Entropy median 7.93 over 201 windows.
+  - **Patch1:** 108,442 records (`8c0c` 108,426, `cc0c` 16), lengths 14–16,394 (mean 5,569), `UnityFS` 0, zstd 1. Entropy median 7.93.
+- **Location**: same files as E-0010
+- **Interpretation**: E-0010's numbers come out exactly with a committed, re-runnable procedure, which answers the review note that its method was not reproducible. Its reading of the payload format is now refined by T-13's decoding work (E-0024, E-0025 in #31).
+- **Relates to**: supports E-0010, E-0017; T-4

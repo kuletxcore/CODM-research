@@ -61,7 +61,7 @@ The script copies or downloads into `workspace/apk/` (git-ignored) and refuses t
 unzip -o -d workspace/apk/splits workspace/apk/*.apkm
 ```
 
-Any copy is fine if the hash matches. Never commit the full bundle or a link to a copy of it (link the public source pages above instead), attach it to a release, or upload it anywhere yourself. The only committed game files are A-1's two code splits, chunked under `apk/A-1/` for agents in sandboxes, and only because the repo is private: it's a copyrighted ~2 GB binary, and redistribution is out of scope (AGENTS.md rule 2).
+Any copy is fine if the hash matches. Never commit the full bundle or a link to a copy of it (link the public source pages above instead), attach it to a release, or upload it anywhere yourself. The only committed game files are A-1's two code splits and its Main, Patch1 and Config asset packs (about 1.6 GB more), chunked under `apk/A-1/` for agents in sandboxes, and only because the repo is private: it's a copyrighted ~2 GB binary, and redistribution is out of scope (AGENTS.md rule 2).
 
 The bundle is an APKMirror `.apkm` (zip of split APKs, versionCode 17120): `base.apk`, `split_config.arm64_v8a.apk` and `split_config.armeabi_v7a.apk`, plus Play Asset Delivery packs `split_AssetPackMain.apk`, `split_AssetPackPatch1.apk`, `split_AssetPackConfig.apk`, `split_AssetPackAudioLQ.apk` and `split_AssetPackVideo.apk`. Per-split hashes are A-1.1 to A-1.8. Use the arm64 split for native analysis.
 
