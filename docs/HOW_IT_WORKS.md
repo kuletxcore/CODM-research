@@ -6,7 +6,7 @@ Companion: [FILTERLAB_MODEL.md](FILTERLAB_MODEL.md) (the preview fit we test aga
 
 ## In one paragraph
 
-A share code is twenty-two integers. The Customize Color panel turns those into four colour keys (Simple, Shadows, Midtones, Highlights) and a Range. The game packs the three zone keys, after multiplying Simple into each of them, into four GPU vectors (`key0`, `key1Delta`, `key2Delta`, `keyLerpData`). The Uber post-effect shader then, per pixel, picks a blend of those keys from the pixel's Rec.709 luma, applies saturation then colour/brightness, multiplies by exposure, runs a Narkowicz-form ACES tone map whose four coefficients are shipped data, not the reference values (E-0056, E-0057), and encodes with `pow(., 1/2.2)`. There is no LUT on this path.
+A share code is twenty-two integers. The Customize Color panel turns those into four colour keys (Simple, Shadows, Midtones, Highlights) and a Range. The game packs the three zone keys, after multiplying Simple into each of them, into four GPU vectors (`key0`, `key1Delta`, `key2Delta`, `keyLerpData`). The Uber post-effect shader then, per pixel, picks a blend of those keys from the pixel's Rec.709 luma, applies saturation then colour/brightness, multiplies by exposure, runs a Narkowicz-form ACES tone map and encodes with `pow(., 1/2.2)`. The four coefficients are settings data (E-0056): many gameplay profiles store Narkowicz's `(2.51, 0.03, 2.43, 0.59)` divided by 0.14, which the CPU then multiplies back (E-0072, L2); some named profiles store a different group. There is no LUT on this path. Bloom, when enabled, is added to the scene colour before the grade (E-0071). The filter does not affect the HUD (E-0067).
 
 ## 1. Share code → panel values
 
@@ -34,7 +34,7 @@ Per-field raw ↔ panel (E-0044, E-0045; slider domain confirmed 0–1 by the pa
 
 **Defaults.** `0_1_30_300_1000_1500` then four neutral groups `0_0_0_1000`.
 
-The page transform that had hidden these methods is a fixed XOR `0x9E` on four pages per 64 KiB (E-0061, superseding E-0049 and E-0052). The numeric rejection rules beyond the part count (out-of-range values, `NaN`) and the `ConstrainKeys` body were not read.
+The page transform that had hidden these methods is a fixed XOR `0x9E` on four pages per 64 KiB (E-0061, superseding E-0049 and E-0052). In game (L1): a malformed code such as `NaN`, or the wrong number of parts, shows the toast **Invalid Share code** (E-0065); the import box is free text and the check runs on Apply (E-0068). The owner recalls that out-of-range values fall back to defaults rather than clamping (E-0066, tentative). `ConstrainKeys` and the numeric range rules were not read from code (T-20 / issue #52).
 
 **Worked example — Apex (Cranked)** (owner-confirmed, E-0040):
 
@@ -117,13 +117,13 @@ The fitted 2.4/3.3/`^1.56`/`^1.5`/1.75 numbers are what the ACES+gamma stage loo
 
 Filter Lab (and any web preview) grades **already-tonemapped LDR screenshots**. That changes two things (E-0054):
 
-1. **Highlights on the default Range never fire.** Mid→bright weight is `saturate(2L−2)`, zero for every `L ≤ 1`. An LDR frame has `L ≤ 1`, so Highlights is a no-op unless the user lowers `highlightPos` below 1000.
+1. **Highlights on the default Range is a no-op for a still LDR frame that has already been tonemapped**, because mid→bright is `saturate(2L−2)` and an LDR screenshot has `L ≤ 1`. In the live game, bloom is added *before* the grade (E-0071), and the scene+bloom sum is not clamped to 1, so Highlights can fire on default-Range pixels whose luma goes above 1.
 2. **Pre-tonemap HDR values are not recoverable exactly.** ACES is many-to-one above its white point, so the brightest pixels have no unique inverse.
 
 **Best practical approximation**, with error bounds:
 
 1. Undo display gamma: `lin = srgb ^ 2.2` (or the piecewise sRGB transfer — difference is small here).
-2. Approximate inverse tone map. The shader's curve is `x(ax+b)/(x(cx+d)+0.14)`, and the CPU side uploads `_aces_pack = (a,b,c,d) × 0.14` (E-0056). **The four coefficients are not Narkowicz's reference values**: `2.51`, `2.43` and `0.59`-in-context occur nowhere in `libunity.so` or the metadata (E-0057), so inverting the reference `(2.51, 0.03, 2.43, 0.59, 0.14)` is a stand-in, not a reproduction. Until the shipped `(a,b,c,d)` are read from data (T-18), fit them against screenshots, or use a Reinhard-style `lin/(1−lin)` (Filter Lab's current undo) as the midtone stand-in.
+2. Approximate inverse tone map. The shader's curve is `x(ax+b)/(x(cx+d)+0.14)`, and the CPU side uploads `_aces_pack = (a,b,c,d) × 0.14` (E-0056). The literals 2.51 / 2.43 / 0.59 are not in the binary (E-0057), but many `CODPostEffectProfile` records store exactly those values divided by 0.14, so after the CPU multiply the uploaded pack *is* the Narkowicz reference (E-0072, L2). Some named profiles (WinnerCircle, GameFrontEnd) store a different group, so a preview should use the active profile's coefficients, not one global curve. Until the field mapping has a type tree (T-18), treat the common Narkowicz inverse as the default gameplay stand-in and fit the others against screenshots.
 3. Run the §4 grade in that estimated linear light (Rec.709 luma, linear ramps, sat then colour).
 4. Re-apply ACES and `pow(., 1/2.2)`.
 
@@ -138,22 +138,26 @@ Filter Lab (and any web preview) grades **already-tonemapped LDR screenshots**. 
 | Zone key maths + master fold-in | L3 | E-0046 |
 | Uniform packing + linear ramps | L3 | E-0047 |
 | Per-pixel grade + sat order + Rec.709 | L3 | E-0050 |
-| ACES tonemapper + gamma encode | L3 (form); pack coeffs unread | E-0051, E-0056 |
+| ACES tonemapper + gamma encode | L3 (form); common profile pack is Narkowicz after ×0.14 (L2) | E-0051, E-0056, E-0072 |
 | No LUT on this path | L3 | E-0050 (updates H-10) |
 | Share-code parse/build in code | L3 (supersedes E-0049, E-0052) | E-0061 to E-0064 |
-| Exact `_aces_pack` / white point | unread (values are settings data, not literals) | E-0051, E-0056, E-0057 |
+| Exact `_aces_pack` / white point | L2 from profile floats; type tree and white point unconfirmed | E-0051, E-0056, E-0057, E-0072 |
+| Bloom vs grade order | L3: bloom added before grade | E-0071 |
+| HUD coverage | L1: scene only, not HUD | E-0067 |
+| Quality / API variants | L3: GLES=Vulkan variant set; grade always with ACES; `ONEPASS_TONEMAPPING` strips both | E-0069, E-0070 |
+| Malformed-code toast | L1: "Invalid Share code" | E-0065, E-0068 |
 | Match against game screenshots | not done (would be L4) | — |
 
 ## 7. What's still unknown
 
 1. The parser's numeric rejection rules beyond the exact 22-part count (out-of-range values, a single bad field, falloff upper bound), and what field 1 actually does at runtime. `ConstrainKeys` was not read. No further protection work beyond E-0061–E-0064.
-2. The runtime `_aces_pack` (a,b,c,d) and `_aces_whitePoint_scalar` values from a `CODPostEffectProfile` (T-18). The coefficients are not Narkowicz's reference values (E-0057).
+2. A type-tree confirmation of E-0072's profile 4-float group (`aces_a..d`) and of the trailing value that may be `whitePoint` (T-18). Common gameplay profiles reconstruct Narkowicz after ×0.14; some named profiles do not.
 3. Whether a downloaded hot fix can replace any of the above (the per-method guard in E-0049 allows it); findings describe what 1.0.60 ships.
 4. Pixel-exact L4 confirmation against in-game screenshots.
-5. Whether any *other* post pass (LogC LUT, separate SimpleACES material) also touches the frame before/after Uber; the stock LogC helpers are not on the BCGS path (E-0048), but another pass has not been ruled out.
+5. The rest of the post-chain: sharpening, killcam/spectate/menus/ADS (issue #54). Bloom-before-grade in Uber is settled (E-0071); the HUD is not graded (E-0067). What drives `ONEPASS_TONEMAPPING` / `_VistaApplyLowTierTonemap` (T-19), and a Low vs Max in-game comparison (issue #50), are still open.
 
 ## See also
 
-- [Evidence.md](../Evidence.md) — E-0042 to E-0064
+- [Evidence.md](../Evidence.md) — E-0042 to E-0072
 - [FILTERLAB_MODEL.md](FILTERLAB_MODEL.md) — confirm/refute worksheet
 - [IMPORT_FLOW.md](IMPORT_FLOW.md) — pasting a code into Custom 1–5

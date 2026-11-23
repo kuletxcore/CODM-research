@@ -72,12 +72,12 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 | --- | --- | --- | --- |
 | H-1 | The share code is 22 integers: preset slot, enabled, 4 Range values (shadows handle, shadows falloff, highlights handle, highlights falloff), then 4 groups (Simple, Shadows, Midtones, Highlights) of `hue_tint_brightness_saturation`. | L3 in shape, count and order: 22 decimal ints joined by `_` (E-0063, E-0064). Field 1 is stored per profile slot (`{0}{1}_Profile{2}`), not a global "enabled" bit, and the groups are Master/Dark/Middle/Bright. | E-0002, E-0042, E-0044, E-0045, E-0049, E-0061 to E-0064 |
 | H-2 | Hue is stored as `swatch × 125 + slider × 1.25` over 8 swatches 45° apart. | L3 (8 swatches × 45°, hue key `(swatch+slider)×45/360`) | E-0002, E-0044 |
-| H-3 | Grading runs in linear HDR light **before** a Reinhard-style tone map (`v = l / (1 − l)` undoes it). | L3 refuted as written (Reinhard): grade runs in linear light before an ACES-family tone map + `pow(1/2.2)` (E-0050, E-0051); the `+0.14` denominator is code-confirmed (E-0056) but the four coefficients are **not** Narkowicz's reference values, which appear nowhere in the binary (E-0057), and their setter side is data-driven (E-0056). Linear-before-tonemap half stands. | E-0003, E-0022, E-0034, E-0050, E-0051, E-0056, E-0057 |
+| H-3 | Grading runs in linear HDR light **before** a Reinhard-style tone map (`v = l / (1 − l)` undoes it). | L3 refuted as written (Reinhard): grade runs in linear light before an ACES-family tone map + `pow(1/2.2)` (E-0050, E-0051); the `+0.14` denominator is code-confirmed (E-0056) but the four coefficients are **not** Narkowicz's reference values, which appear nowhere in the binary (E-0057), and their setter side is data-driven (E-0056). Linear-before-tonemap half stands. | E-0003, E-0022, E-0034, E-0050, E-0051, E-0056, E-0057 , E-0072 |
 | H-4 | Tint multiplies by a per-swatch colour with weight `1 − (1 − tint/100)^1.5`; the swatch colours are not a plain hue wheel. | L3 refuted as written: colour is `HSVToRGB(hue, tint, 1)`, linear in tint (E-0046) | E-0003, E-0046 |
 | H-5 | A Shadows/Midtones/Highlights tint also darkens, by an amount that depends on the swatch's luminance. | L3 supported: zone key × Rec.601 luma of its colour; master not scaled | E-0003, E-0046 |
 | H-6 | Saturation is applied before tint; Saturation 100 ≈ 1.75× chroma. | L3 order supported (sat before colour multiply, E-0050); 1.75× top refuted (key 0–2, ×2 at panel 100, E-0046) | E-0003, E-0046, E-0050 |
 | H-7 | Brightness is an exposure gain: 0 is black, linear rise above 50 to ≈2.4× at 100 (≈3.3× for Shadows). | L3 partly refuted: key gain `1 + bri`, 0–2×, same for every zone; 2.4/3.3 are ACES+gamma artefacts (E-0051). The camera exposure is a separate stage with its own gain (`1/(100·1.2·s0·s2²/s1)`, E-0059), so "brightness" and "exposure" are two different multipliers | E-0003, E-0046, E-0051, E-0059 |
-| H-8 | Range handles are positions in linear light; with the default highlights range (1000, 1500) the Highlights group has no effect. | L3 supported: linear `saturate` ramps on Rec.709 luma; default Highlights weight 0 for every LDR pixel (E-0050, E-0054) | E-0003, E-0021, E-0045, E-0047, E-0050, E-0054 |
+| L3 supported for the ramps, qualified for default Highlights: linear `saturate` ramps on Rec.709 luma; default Highlights weight 0 for every *un-bloomed* LDR pixel (E-0050, E-0054), but bloom is added before the grade and the sum is not clamped, so luma can exceed 1 (E-0071) | E-0003, E-0021, E-0045, E-0047, E-0050, E-0054, E-0071 |
 | H-9 | The game is built on Unity with IL2CPP, so filter logic splits between C# (compiled native code + `global-metadata.dat`) and shaders/LUTs in asset bundles. Refined by E-0008: there is no `libil2cpp.so`; the compiled code is most likely inside a 275 MB `libunity.so`. | L2 | E-0004, E-0008, E-0010, E-0011, E-0025, E-0026, E-0061 |
 | H-10 | The filter is built on Unity's own "Shadows, Midtones, Highlights" colour adjustment (which also has 4 range values: shadows start/end, highlights start/end), probably baked into a LUT. | L3 refuted for the displayed path: Uber fragment is pure arithmetic on four uniforms, no LUT sampler (E-0050). Custom BCGS, not Unity's stock SMH adjustment. | E-0004, E-0021, E-0022, E-0023, E-0027, E-0030, E-0047, E-0048, E-0050 |
 
@@ -1207,3 +1207,128 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
   ```
 - **Interpretation**: Build and parse are exact inverses: the same 22 templates, in the same order, with the same `keyPrefix + planIndex + '_'` prefix rule, and the same `_` join. The first field carries no leading separator, so a code has 21 underscores, and `String.Empty` as the accumulator means an empty key set still produces a well-formed (all-zero) code rather than an empty string. Together with E-0063 this fixes the share-code field order at L3: H-1's 22-integer layout is confirmed in shape and count, its field 1 ("enabled") is instead a per-profile-slot value, and its group names map to Master/Dark/Middle/Bright. What is still not read: the numeric clamps applied on the way in (E-0053 gives the per-key maxima from readable code, but not the parser's own rejection rules beyond the part count).
 - **Relates to**: E-0044, E-0045, E-0047, E-0049, E-0053, E-0062, E-0063; H-1
+
+### E-0065: A malformed share code such as `NaN` is rejected with the toast "Invalid Share code"; the owner reports the same for a 21- or 23-number code
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: n/a (external): owner-supplied in-game screenshot, 2026-11-24, Asia/Manila (not committed)
+- **Method**: The owner sent a screenshot of the Graphic Style import dialog and wrote that malformed codes (`NaN`, 21 or 23 numbers, etc.) show "invalid share code". The screenshot itself is not stored in this repo. The toast wording below is taken from that screenshot; the 21- and 23-number cases are owner-reported and were not in the frame.
+- **Observation**: The screenshot shows the Graphic Style import dialog with Custom 1 to 5 tiles, the text `NaN` in the import box next to the APPLY button, and a toast reading **Invalid Share code** over the Custom 2 tile. The owner stated that a code with 21 or 23 numbers is rejected the same way.
+- **Location**: running-game Graphic Style import UI; screenshot not in the repo
+- **Interpretation**: This is owner-observed L1 behaviour, not a finding from A-1. It matches the L3 part-count check in E-0063 (`ApplyPlanProfileCode` rejects a split whose length is not 22). `NaN` is not a decimal integer, so `int.Parse` would also fail; the exact exception-to-toast path was not read. The on-screen wording is "Invalid Share code".
+- **Relates to**: E-0063, E-0064, E-0002; H-1; issue #52
+
+### E-0066: The owner recalls that an out-of-range field falls back to the default values rather than being clamped (tentative)
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: n/a (external): owner statement, 2026-11-24, Asia/Manila, given from memory ("iirc")
+- **Method**: The owner wrote, from memory, that out-of-range values "reset to default values" and that only malformed text is rejected with the toast in E-0065. No screenshot of an out-of-range import was supplied. Compared with Filter Lab's earlier in-game note that a Range handle past 1000 imports the default (docs/FILTERLAB_MODEL.md §1; E-0002).
+- **Observation**: The owner stated from memory that out-of-range numbers fall back to defaults rather than being clamped. The statement was not accompanied by a screenshot of a specific out-of-range code (for example saturation `2001`) or of the sliders after Apply. Filter Lab's README, marked confirmed in game, says a Range handle past 1000 imports the default instead of clamping.
+- **Location**: owner chat, 2026-11-24; no media in the repo
+- **Interpretation**: Tentative L1 only — the owner flagged it as recalled, not re-tested in this session. It is consistent with Filter Lab's handle-past-1000 note, but it does not settle whether one bad field resets the whole code or only that field, nor the upper bound on the falloffs (indices 3 and 5). E-0063 reads an exact 22-part check and `int.Parse` per field; it does not itself describe a numeric range check. Those remaining tests are issue #52 / T-20.
+- **Relates to**: E-0063, E-0065, E-0002; H-1; issue #52
+
+### E-0067: The Graphic Style grade affects only the 3D scene, not HUD elements
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-2, Q-6
+- **Artifact**: n/a (external): owner statement, 2026-11-24, Asia/Manila
+- **Method**: The owner wrote that the filter "does NOT affect HUD elements, only the scene behind it (aka gameplay)". No screenshot of a graded scene against an ungraded HUD was attached in this session. Compared with the Uber pass being a post-effect on `_MainTex` (E-0050).
+- **Observation**: The owner stated that the colour filter does not affect HUD elements and applies only to the 3D gameplay scene behind the HUD.
+- **Location**: owner chat, 2026-11-24
+- **Interpretation**: This fits a camera post-process drawn before the UI (the Uber grade in E-0050 samples a scene colour buffer, not a full-screen composite of the HUD). It does not yet say whether the grade runs before or after bloom or sharpening, or whether it applies in killcams, spectating, menus or ADS overlays (issue #54). Bloom-before-grade in the Uber fragment is E-0071.
+- **Relates to**: E-0050, E-0071; issue #54
+
+### E-0068: The import box accepts free text, and the share-code check runs when Apply is pressed
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-1, Q-5
+- **Artifact**: n/a (external): owner-supplied in-game screenshot, 2026-11-24, Asia/Manila (not committed), plus the owner's description of the Apply path
+- **Method**: The same screenshot as E-0065 shows `NaN` already typed into the import box, with the "Invalid Share code" toast visible. The owner and the earlier import recordings (E-0037, E-0038) place the check on APPLY, not on each keystroke.
+- **Observation**: The import field contained the free text `NaN` (not a 22-integer code). The rejection toast appears in the same frame as that text and the APPLY button. Prior owner recordings (E-0037, E-0038) show the overwrite confirmation and success or failure only after APPLY is pressed.
+- **Location**: running-game Graphic Style import UI; screenshot not in the repo
+- **Interpretation**: The box is a free-text field, not a restricted numeric control. Validation of the pasted string runs when Apply is pressed, which is when E-0063's parser would be invoked. This is a Q-5 UI observation as well as a Q-1 one.
+- **Relates to**: E-0065, E-0063, E-0037, E-0038; Q-5; issue #52, issue #53
+
+### E-0069: The Uber shader has the same 2,304 compiled variants on GLES3 and on Vulkan, and every variant that contains the BCGS grade also contains the ACES tone map
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-6, Q-2
+- **Artifact**: A-1 (split A-1.4), Main bundle `_codm_shader.pak` / `CAB-868ac26fe1c0428efea1a226b42fe77f`, Shader path ID 26 `CODM/PostEffect/Uber`, decoded as in E-0050; carved GLES3 and Vulkan program blobs already in `workspace/sh/` (`uber_gles3.bin`, `uber_vulkan.bin`, `table.txt`)
+- **Method**: Split the decompressed GLES3 blob into 2,304 programs using the existing offset table (each record starts `70 bf 05 0c`, then a keyword count and names, then `#ifdef VERTEX` / `#ifdef FRAGMENT`). Split the Vulkan blob the same way on that magic (also 2,304 programs). For each variant, listed its keywords and whether the fragment text contained `keyLerpData`/`key0` (the grade) and `_aces_pack` (the tone map).
+- **Observation**: GLES3 and Vulkan each have 2,304 variants and the same 21 keyword combinations. The keywords are `ALPHA_IS_GRAY`, `BELOW_WATER_EFFECT_ON`, `EXPOSURE_WITH_TEXTURE`, `ONEPASS_TONEMAPPING`, `USE_BLOOM_DIRT`, `USE_GAUSSIAN_BLOOM`, `USE_GODRAY`, `USE_GRAYSCALE`, `USE_OUTUNDERWATER`, `USE_SIMPLE_BLOOM`, `USE_SIMPLE_DOF`, `USE_SUNGOLDWHITE`. 448 variants contain both the BCGS grade and the ACES tone map; 0 contain the grade without ACES, and 0 contain ACES without the grade. `_VistaApplyLowTierTonemap` does not appear in this shader. There is no keyword that means "Low quality" or "MP/BR/DMZ".
+- **Location**: `CODM/PostEffect/Uber` program blobs, path ID 26
+- **Interpretation**: On this shader, a device or API switch from GLES to Vulkan does not change which keyword variants exist, and a low-end path that kept the grade but skipped ACES is not present among the compiled variants. Quality, mode or a "one-pass" switch can still pick a *different* variant: the `ONEPASS_TONEMAPPING` keyword variants omit both the grade and ACES (E-0070). What actually enables that keyword, or `_VistaApplyLowTierTonemap` on some other shader, is T-19. A same-scene Low vs Max screenshot (issue #50) is still needed to see which variant the game binds.
+- **Relates to**: E-0050, E-0051, E-0060, E-0070; Q-6; issue #50
+
+### E-0070: Variants compiled with the `ONEPASS_TONEMAPPING` keyword omit the BCGS grade and the ACES tone map; they sample `_MainTex` and apply only the corner vignette
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-6, Q-4
+- **Artifact**: A-1.4, same Uber shader as E-0069
+- **Method**: From the E-0069 variant list, read the fragment `main()` of a variant whose only keyword is `ONEPASS_TONEMAPPING`, and of variants that lack that keyword (E-0050's grade path).
+- **Observation**: 384 variants carry the `ONEPASS_TONEMAPPING` keyword; none of them contain `keyLerpData`, `key0` or `_aces_pack`. A typical fragment is: sample `_MainTex`, optionally mix `_CornerVignetteColor` by a radial falloff, write `SV_Target0`. By contrast, the 448 grade variants do not have that keyword; they keep the runtime gate `if (0.0 >= _OnePassToggle) { grade; ACES; pow(1/2.2); }`.
+- **Location**: Uber GLES3 fragment records with keyword `ONEPASS_TONEMAPPING`
+- **Excerpt**:
+  ```
+  // ONEPASS_TONEMAPPING variant (no grade, no ACES)
+  u_xlat10_0 = texture(_MainTex, vs_TEXCOORD0.xy);
+  u_xlatb1 = 9.99999975e-05 < _CornerVignetteOpacity;
+  if (u_xlatb1) { /* radial vignette mix */ }
+  SV_Target0.xyz = u_xlat16_1.xyz;
+  SV_Target0.w = u_xlat10_0.w;
+  ```
+- **Interpretation**: The compile-time keyword and the runtime `_OnePassToggle` uniform are not the same switch. The keyword, when set, strips the grade and tone map out of this pass entirely (so neither the custom filter nor ACES runs *here*). The uniform, on the non-keyword variants, is the on/off already described in E-0050. Whether the keyword means "tone mapping already happened in a previous pass", "use a different shader such as the low-tier Vista path (E-0060)", or "skip the grade" was not traced (T-19).
+- **Relates to**: E-0050, E-0060, E-0069; Q-6; issue #50, T-19
+
+### E-0071: In the Uber composite, simple and Gaussian bloom are added to the scene colour *before* the BCGS grade and ACES; the sum is not clamped to 1, so default-Range Highlights can receive luma above 1
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-6, Q-3, Q-2
+- **Artifact**: A-1.4, same Uber shader as E-0069
+- **Method**: Read fragment `main()` of a `USE_SIMPLE_BLOOM` grade variant and of a `USE_GAUSSIAN_BLOOM` grade variant, and compared the order with the no-bloom grade path in E-0050.
+- **Observation**: Both bloom variants sample `_MainTex`, add a bloom term (`USE_SIMPLE_BLOOM`: a 4-tap average of `_BloomTex` scaled by `_Bloom_Settings.y`; `USE_GAUSSIAN_BLOOM`: `_GaussianBloomTex * _GaussianBloomIntensity`), apply `max(bloom, 0)`, then `rgb = scene + bloom`. The Rec.709 luma, the key lerp, the saturation/colour multiply, the exposure, ACES and `pow(1/2.2)` then run on that sum, still gated by `_OnePassToggle`. There is no `saturate` or `min(..., 1)` on the sum before the luma is taken. Vignette, if any, runs after ACES.
+- **Location**: Uber GLES3 fragments with `USE_SIMPLE_BLOOM` or `USE_GAUSSIAN_BLOOM` and without `ONEPASS_TONEMAPPING`
+- **Excerpt**:
+  ```
+  u_xlat10_0 = texture(_MainTex, vs_TEXCOORD0.xy);
+  /* simple bloom: 4 taps of _BloomTex, * 0.25 * _Bloom_Settings.y */
+  u_xlat16_4.xyz = max(u_xlat16_4.xyz, vec3(0.0));
+  u_xlat16_4.xyz = u_xlat10_0.xyz + u_xlat16_4.xyz;   // scene + bloom
+  u_xlatb0 = 0.0 >= _OnePassToggle;
+  if (u_xlatb0) {
+      u_xlat16_22 = dot(u_xlat16_4.xyz, vec3(0.2125, 0.7154, 0.0721));
+      /* key lerp, sat, colour, exposure, ACES, pow(1/2.2) */
+  }
+  ```
+- **Interpretation**: Combined with E-0054's default mid→bright weight `saturate(2L − 2)`, Highlights on the default Range (1000/1500) is no longer a guaranteed no-op once bloom is composited in this pass: any pixel whose scene+bloom Rec.709 luma exceeds 1 gets a non-zero Highlights weight. That can happen even if `_MainTex` and the bloom texture are LDR unorm (two values in `[0,1]` can sum above 1). Whether a given scene actually crosses that line still depends on bloom intensity and the contents of the buffers (issue #51's in-game test). Sharpening and the render-target format were not read.
+- **Relates to**: E-0050, E-0054, E-0069; H-8; issue #51, issue #54
+
+### E-0072: Many `CODPostEffectProfile` records store a repeated 4-float group that, after the CPU's ×0.14, is Narkowicz's (2.51, 0.03, 2.43, 0.59); some named profiles store a different group. Field identity is inferred, not type-tree confirmed
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.4, decoded Main stream as in E-0025; `CODPostEffectProfile` records previously located in E-0035 (e.g. `WinnerCircle Profile`, `Nightvision-Effect Profile`, `GameFrontEnd Post-Effect Profile`)
+- **Method**: In the decoded Main stream, searched for the 6500 K white-balance float documented in E-0035, then read the following little-endian floats. Among records whose values after that slot still look like the E-0035 profile layout, a stable prefix `6, 1, 1` appears 65 floats after 6500, followed by a 4-float group written twice. Compared that group with Narkowicz's coefficients divided by the 0.14 factor in E-0056. 139 hits of 6500.0 were scanned; 11 records matched the `6, 1, 1` prefix (the others are a different layout or a coincident 6500). No type tree was read. The exact 4-tuple (2.51, 0.03, 2.43, 0.59) does not appear as consecutive floats in Main or Patch1.
+- **Observation**: Eight of those 11 records store the group `(17.928499, 0.214285, 17.3571, 4.21428)` twice. Those four values times 0.14 recover `(2.50999, 0.03000, 2.42999, 0.589999)`, i.e. Narkowicz's `(2.51, 0.03, 2.43, 0.59)` to working precision. The float after the repeated group is `50.0` in those eight records. Two named profiles differ: `WinnerCircle Profile` stores `(1.429277, 0.702480, 1.367991, 0.794256)` twice, then `5.160`; `GameFrontEnd Post-Effect Profile` stores `(11.85357, 0.410767, 11.04023, 3.768189)` twice, then `4.650`. Metadata names for the setter's settings object include `aces_a`, `aces_b`, `aces_c`, `aces_d` and `whitePoint` (next to `ExposureSetting`).
+- **Location**: decoded Main stream; examples at the 6500 K slot of the E-0035 profiles in `scenes#other.pak` / `CAB-0cf421f670c1c36086b0400f75d98eee`
+- **Interpretation**: E-0057 is still right that the literals 2.51 / 2.43 / 0.59 do not occur in `libunity.so` or the metadata. The common *asset* values are those literals divided by 0.14, and `SetACESParam` multiplies 0.14 back on (E-0056), so a profile that stores this group uploads the Narkowicz pack at runtime. The field mapping (`aces_a..d`, then perhaps `whitePoint`) is inferred from that arithmetic, from the repeated 4-tuple, and from the metadata names — not from a type tree — so this stays L2. The trailing 50 / 5.16 / 4.65 may be white point (unconfirmed). Because some profiles store a different group, a Filter Lab preview should not assume one global curve: the uniforms come from the active post-effect profile, not from the share code. T-18 remains open for a type-tree confirmation.
+- **Relates to**: E-0035, E-0056, E-0057; H-3; issue #49, T-18
