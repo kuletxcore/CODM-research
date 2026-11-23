@@ -22,8 +22,8 @@ States: `open` · `claimed` · `blocked` · `done`.
 | --- | --- | --- | --- | --- |
 | T-1 | Lay groundwork: repo structure, evidence log, agent instructions, disclaimer, CI check | done | Claude Code, 2026-11-23 | E-0001 to E-0004 |
 | T-2 | Install REA and verify the MCP server | done | Claude Code, 2026-11-23 | E-0001 |
-| T-3 | **Get the 1.0.60 APK into the analysis environment.** APKMirror serves a Cloudflare challenge to the cloud container, even on the direct `download/?key=…` link. Options in docs/PREPWORK.md §3. Record the SHA-256 in Evidence.md's artifact register. | blocked | | |
-| T-4 | Find out whether the APK is a single APK or a bundle (`.apkm`/split APKs), and whether the filter shaders ship in it or arrive later in downloaded resource packs | open | | |
+| T-3 | Get the 1.0.60 APK into the analysis environment | done | owner + Claude Code, 2026-11-23 | A-1 (artifact register), source: APKMirror (docs/PREPWORK.md §3), verified with `scripts/fetch_apk.sh` |
+| T-4 | ~~Single APK or bundle?~~ It's an `.apkm` bundle with 5 asset packs (A-1). Still open: whether the filter shaders ship in it or arrive later in downloaded resource packs | open | | |
 | T-5 | Install the JADX provider (`REA_JADX_MCP_JAR`) and Ghidra ≥ 12.2 (`GHIDRA_INSTALL_DIR`). GitHub release downloads are blocked in the cloud container: docs/PREPWORK.md §2 | open | | |
 | T-6 | First pass, Q-0: engine and layout of the APK (runbook step 1–3). **Not before 2026-11-26 06:00 Asia/Manila.** | open | | |
 | T-7 | First pass, Q-1: find the share-code parser (runbook step 4) | open | | |

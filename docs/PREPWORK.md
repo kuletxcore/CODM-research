@@ -16,8 +16,8 @@ What the analysis environment needs before the first pass, and what was checked 
 | git-lfs | Large self-made captures | ✅ 3.4.1 |
 | JADX provider (`REA_JADX_MCP_JAR`) | Java/Kotlin layer of the APK | ❌ not installed: see §2 |
 | Ghidra ≥ 12.2 (`GHIDRA_INSTALL_DIR`) | `libil2cpp.so` / `libunity.so` | ❌ not installed: see §2 |
-| The APK (1.0.60) | Everything | ❌ not obtained: see §3 |
-| In-game resource packs | Shaders/LUTs, if not in the APK | ❓ unknown until T-4 |
+| The APK (1.0.60) | Everything | ✅ A-1 from APKMirror, verified with `scripts/fetch_apk.sh`: see §3 |
+| In-game resource packs | Shaders/LUTs, if not in the APK | ❓ the bundle ships 5 asset packs; whether the filter shaders are in them or downloaded later is T-4 |
 
 ## 2. Analysis engines: GitHub release downloads are blocked in the cloud container
 
@@ -41,23 +41,29 @@ npx -y rea-agents@6.10.1 doctor
 
 The `ghidra` and `jadx` checks should pass. Hopper, IDA and Kuna will still fail, and that's expected.
 
-## 3. Getting the APK (task T-3, blocked)
+## 3. Getting the APK (task T-3, done 2026-11-23)
 
-The release page and the direct download link (`…/download/?key=…`) both return a Cloudflare "Just a moment…" challenge (HTTP 403) to the cloud container. The project does not try to get around bot protection. Ways forward:
+Get the files from their **public source pages**, in this order of priority. The repo never hosts or links a copy of the game itself.
 
-- **Download it yourself** in a normal browser, then either:
-  - put it in a folder on your computer that a Claude session can use through Remote Control (Claude desktop app → Settings → Claude Code → Remote Control), or
-  - upload it somewhere the container can fetch with a plain HTTPS GET (a private cloud-storage link). Don't commit it to this repo: it's a copyrighted ~GB-sized binary, and Git LFS is not for that.
-- **Have another agent do the download** on a machine with a real browser, then hand over the file the same way.
+1. **A-1, global build (primary target):** Call of Duty: Mobile 1.0.60, `com.activision.callofduty.shooter`, from the [APKMirror release page](https://www.apkmirror.com/apk/activision-publishing-inc/call-of-duty-legends-of-war/call-of-duty-mobile-1-0-60-release/call-of-duty-mobile-1-0-60-android-apk-download/). Pick the bundle variant "arm64-v8a + arm-v7a" (`.apkm`, versionCode 17120).
+2. **A-2, Garena SEA build (secondary, for comparison only):** `com.garena.game.codm` 1.6.59 `.xapk`, from [APKPure](https://apkpure.com/search?q=com.garena.game.codm). Use it only to check whether a finding from A-1 also holds there, never instead of A-1.
 
-Once you have the file:
+Both sites show a Cloudflare challenge to cloud containers, so download in a normal browser, or get a copy from the owner. Then verify and place it:
 
 ```bash
-mkdir -p workspace/apk && mv ~/Downloads/<file> workspace/apk/
-sha256sum workspace/apk/*
+scripts/fetch_apk.sh ~/Downloads/com.activision.callofduty.shooter_1.0.60-17120_*.apkm   # a local file
+scripts/fetch_apk.sh '<URL>'                                                              # or a URL the owner gave you
 ```
 
-Then add the hash to the artifact register (A-1) in Evidence.md. APKMirror may serve 1.0.60 as a bundle (`.apkm`, a zip of split APKs) rather than a single APK. If so, note which splits exist (base, `config.arm64_v8a`, density/language splits).
+The script copies or downloads into `workspace/apk/` (git-ignored) and refuses the file unless its SHA-256 is `639d19284f86ff282e82cd6e06edbeed5418043393ff9d0ccbc28867ebce92f9` (A-1). Then extract the splits:
+
+```bash
+unzip -o -d workspace/apk/splits workspace/apk/*.apkm
+```
+
+Any copy is fine if the hash matches. Never commit the file or a link to a copy of it (link the public source pages above instead), attach it to a release, or upload it anywhere yourself: it's a copyrighted ~2 GB binary, and redistribution is out of scope (AGENTS.md rule 2).
+
+The bundle is an APKMirror `.apkm` (zip of split APKs, versionCode 17120): `base.apk`, `split_config.arm64_v8a.apk` and `split_config.armeabi_v7a.apk`, plus Play Asset Delivery packs `split_AssetPackMain.apk`, `split_AssetPackPatch1.apk`, `split_AssetPackConfig.apk`, `split_AssetPackAudioLQ.apk` and `split_AssetPackVideo.apk`. Per-split hashes are A-1.1 to A-1.8. Use the arm64 split for native analysis.
 
 ### Resource packs
 

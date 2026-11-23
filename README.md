@@ -15,12 +15,15 @@ This is the companion to [CODM Filter Lab](https://github.com/kuletxcore/CODM-sh
 | [docs/PREPWORK.md](docs/PREPWORK.md) | What the analysis environment needs, and what was verified on 2026-11-23. |
 | [docs/DECOMPILATION_PLAN.md](docs/DECOMPILATION_PLAN.md) | The runbook for the first analysis pass on the 1.0.60 APK. |
 | [docs/sources/videos.md](docs/sources/videos.md) | Notes from the two REA videos that started this project. |
+| [docs/AGENT_PROMPT.md](docs/AGENT_PROMPT.md) | A copy-paste prompt that onboards any coding agent. |
+| [SECURITY.md](SECURITY.md) | How to report a leak, and security review guidelines for every PR. |
 | [AGENTS.md](AGENTS.md) | Instructions for any AI agent (Claude Code, Codex, Gemini, Cursor, Copilot, Aider, …). |
 | [.mcp.json](.mcp.json) | Project-scoped REA MCP server, pinned to `rea-agents@6.10.1`. |
 
 ## Status
 
 - **2026-11-23:** groundwork laid. REA 6.10.1 is installed and its MCP server verified (263 tools, including Android package, IL2CPP metadata and asset-catalog inspectors). No analysis engine (JADX, Ghidra) is installed yet, and the APK has not been obtained (APKMirror blocks automated downloads).
+- **2026-11-23 (later):** the 1.0.60 bundle (artifact A-1, 2.1 GB `.apkm`) is sourced from its public APKMirror page and verified by hash with `scripts/fetch_apk.sh`. The repo never hosts or links a copy of the game.
 - **Analysis starts no earlier than Thursday 2026-11-26, 06:00 Asia/Manila (2026-11-25 22:00 UTC)**, when the owner's weekly usage limits reset. Until then, nothing decompiles the APK.
 
 ## Scope and rules
