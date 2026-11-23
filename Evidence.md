@@ -70,15 +70,15 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 
 | ID | Claim | Current level | Entries |
 | --- | --- | --- | --- |
-| H-1 | The share code is 22 integers: preset slot, enabled, 4 Range values (shadows handle, shadows falloff, highlights handle, highlights falloff), then 4 groups (Simple, Shadows, Midtones, Highlights) of `hue_tint_brightness_saturation`. | L3 (panel side: units, Range +0.1); parser transformed | E-0002, E-0042, E-0044, E-0045, E-0049 |
+| H-1 | The share code is 22 integers: preset slot, enabled, 4 Range values (shadows handle, shadows falloff, highlights handle, highlights falloff), then 4 groups (Simple, Shadows, Midtones, Highlights) of `hue_tint_brightness_saturation`. | L3 in shape, count and order: 22 decimal ints joined by `_` (E-0063, E-0064). Field 1 is stored per profile slot (`{0}{1}_Profile{2}`), not a global "enabled" bit, and the groups are Master/Dark/Middle/Bright. | E-0002, E-0042, E-0044, E-0045, E-0049, E-0061 to E-0064 |
 | H-2 | Hue is stored as `swatch × 125 + slider × 1.25` over 8 swatches 45° apart. | L3 (8 swatches × 45°, hue key `(swatch+slider)×45/360`) | E-0002, E-0044 |
-| H-3 | Grading runs in linear HDR light **before** a Reinhard-style tone map (`v = l / (1 − l)` undoes it). | L3 refuted as written (Reinhard): grade runs in linear light before a Narkowicz-form ACES tone map + `pow(1/2.2)` (E-0050, E-0051). Linear-before-tonemap half stands. | E-0003, E-0022, E-0034, E-0050, E-0051 |
+| H-3 | Grading runs in linear HDR light **before** a Reinhard-style tone map (`v = l / (1 − l)` undoes it). | L3 refuted as written (Reinhard): grade runs in linear light before an ACES-family tone map + `pow(1/2.2)` (E-0050, E-0051); the `+0.14` denominator is code-confirmed (E-0056) but the four coefficients are **not** Narkowicz's reference values, which appear nowhere in the binary (E-0057), and their setter side is data-driven (E-0056). Linear-before-tonemap half stands. | E-0003, E-0022, E-0034, E-0050, E-0051, E-0056, E-0057 , E-0072 |
 | H-4 | Tint multiplies by a per-swatch colour with weight `1 − (1 − tint/100)^1.5`; the swatch colours are not a plain hue wheel. | L3 refuted as written: colour is `HSVToRGB(hue, tint, 1)`, linear in tint (E-0046) | E-0003, E-0046 |
 | H-5 | A Shadows/Midtones/Highlights tint also darkens, by an amount that depends on the swatch's luminance. | L3 supported: zone key × Rec.601 luma of its colour; master not scaled | E-0003, E-0046 |
 | H-6 | Saturation is applied before tint; Saturation 100 ≈ 1.75× chroma. | L3 order supported (sat before colour multiply, E-0050); 1.75× top refuted (key 0–2, ×2 at panel 100, E-0046) | E-0003, E-0046, E-0050 |
-| H-7 | Brightness is an exposure gain: 0 is black, linear rise above 50 to ≈2.4× at 100 (≈3.3× for Shadows). | L3 partly refuted: key gain `1 + bri`, 0–2×, same for every zone; 2.4/3.3 are ACES+gamma artefacts (E-0051) | E-0003, E-0046, E-0051 |
-| H-8 | Range handles are positions in linear light; with the default highlights range (1000, 1500) the Highlights group has no effect. | L3 supported: linear `saturate` ramps on Rec.709 luma; default Highlights weight 0 for every LDR pixel (E-0050, E-0054) | E-0003, E-0021, E-0045, E-0047, E-0050, E-0054 |
-| H-9 | The game is built on Unity with IL2CPP, so filter logic splits between C# (compiled native code + `global-metadata.dat`) and shaders/LUTs in asset bundles. Refined by E-0008: there is no `libil2cpp.so`; the compiled code is most likely inside a 275 MB `libunity.so`. | L2 | E-0004, E-0008, E-0010, E-0011, E-0025, E-0026 |
+| H-7 | Brightness is an exposure gain: 0 is black, linear rise above 50 to ≈2.4× at 100 (≈3.3× for Shadows). | L3 partly refuted: key gain `1 + bri`, 0–2×, same for every zone; 2.4/3.3 are ACES+gamma artefacts (E-0051). The camera exposure is a separate stage with its own gain (`1/(100·1.2·s0·s2²/s1)`, E-0059), so "brightness" and "exposure" are two different multipliers | E-0003, E-0046, E-0051, E-0059 |
+| L3 supported for the ramps, qualified for default Highlights: linear `saturate` ramps on Rec.709 luma; default Highlights weight 0 for every *un-bloomed* LDR pixel (E-0050, E-0054), but bloom is added before the grade and the sum is not clamped, so luma can exceed 1 (E-0071) | E-0003, E-0021, E-0045, E-0047, E-0050, E-0054, E-0071 |
+| H-9 | The game is built on Unity with IL2CPP, so filter logic splits between C# (compiled native code + `global-metadata.dat`) and shaders/LUTs in asset bundles. Refined by E-0008: there is no `libil2cpp.so`; the compiled code is most likely inside a 275 MB `libunity.so`. | L2 | E-0004, E-0008, E-0010, E-0011, E-0025, E-0026, E-0061 |
 | H-10 | The filter is built on Unity's own "Shadows, Midtones, Highlights" colour adjustment (which also has 4 range values: shadows start/end, highlights start/end), probably baked into a LUT. | L3 refuted for the displayed path: Uber fragment is pure arithmetic on four uniforms, no LUT sampler (E-0050). Custom BCGS, not Unity's stock SMH adjustment. | E-0004, E-0021, E-0022, E-0023, E-0027, E-0030, E-0047, E-0048, E-0050 |
 
 ## Entries
@@ -894,7 +894,7 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 - **Date**: 2026-11-23
 - **Contributor**: Grok Bot (CODM research bot)
 - **Level**: L2
-- **Status**: open
+- **Status**: superseded by E-0061
 - **Question**: Q-1
 - **Artifact**: A-1.2 `libunity.so`: `GetPlanProfileCode` (VA `0xbbb088c`), `ApplyPlanProfileCode` (`0xbbb17d8`), BCGS `.ctor`/`ConstrainKeys` (page `0x9982000`–`0x9983000`), `UseCustomColorGrading` (`0x9a4fde4`)
 - **Method**: Disassembly at the mapped addresses (E-0043).
@@ -952,7 +952,7 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 - **Date**: 2026-11-23
 - **Contributor**: Grok Bot (CODM research bot)
 - **Level**: L2
-- **Status**: open
+- **Status**: superseded by E-0061
 - **Question**: Q-1
 - **Artifact**: A-1.2 `libunity.so`: `ConstrainKeys` (VA `0x9982f88`), `GetPlanProfileCode` (`0xbbb088c`), `ApplyPlanProfileCode` (`0xbbb17d8`), `UseCustomColorGrading` (`0x9a4fde4`), BCGS `.ctor` page (`0x9982000`)
 - **Method**: **Clause invocation.** The owner explicitly invoked AGENTS.md rule 1's last-resort clause (relayed 2026-11-23, "I want to be as accurate as possible") for these colour-filter methods only. Work was static, on copies inside `workspace/`; nothing was patched, run, repackaged or committed. At a high level: compared the transformed bytes against the standard il2cpp entry sequence that every readable neighbour starts with, to test whether the pages hold the real functions. No reusable procedure is recorded here.
@@ -994,3 +994,341 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 - **Location**: n/a (derived)
 - **Interpretation**: A canvas/WebGL preview that grades a static CODM screenshot should: (1) undo the approximate gamma (`x^2.2`), (2) apply an approximate inverse of the Narkowicz ACES fit (closed-form inverse of `x(ax+b)/(x(cx+d)+e)` with the reference `(2.51,0.03,2.43,0.59,0.14)`, or a fitted Reinhard-style stand-in until `_aces_pack` is known), (3) run the E-0050 grade in that estimated linear light, (4) re-apply ACES and `pow(.,1/2.2)`. Error bounds: midtones invert stably to within a few percent of channel value for a well-chosen inverse; near-white highlights are biased because the forward ACES crushed them; any Highlights-zone edit on an LDR still frame is a no-op under the default Range (to see Highlights on a still, lower `highlightPos` below 1000). This is why Filter Lab's fitted Reinhard undo + gamma-space grade can look close on midtones while still disagreeing with the real constants.
 - **Relates to**: E-0047, E-0050, E-0051; H-3, H-8
+
+### E-0055: The BCGS and ACES uniforms are written by one post-effect class (two copies of it), and the same per-frame call sites invoke both setters, so grade and tone map are stepped by the same object
+
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2, Q-4
+- **Artifact**: A-1.2 `lib/arm64-v8a/libunity.so` (`il2cpp` section VA `0x450d0dc`, size `0xab32554`); A-1.1 `global-metadata.dat` (v23, methods table at file offset 13,234,504)
+- **Method**: Rebuilt the E-0043 method→code map in Python (42-byte method rows, `methodIndex` at +4, code = relocated pointer at VA `0xf4c9848 + 8 × methodIndex`, 1,743,329 `R_AARCH64_RELATIVE` relocations from Kaitai/lief 1.0.0). Listed the method records around the BCGS block (indices 197,520–197,559 and 270,670–270,699). Then built a `bl`-target index over the whole `il2cpp` section with Capstone 5.0.7 (`skipdata`) and looked up every caller of `SetBCGSParam` / `SetACESParam`. Colour-filter scope only.
+- **Observation**: The same block of ~30 method names appears twice, at method indices 270,670–270,699 and 197,520–197,559: `OnePassUniformToggle, OpenOnePassToneMapping, CloseOnePassToneMapping, IsOnePass, SetRadBlurParam, SetDistortParam, GetExposureScale, ClampMatchOBAndFreeViewExposure, SetDefaultExposureParam, SetExposureParam, IsFixedExposure, CalcExposureParam, CalculateExposureParam, SetACESParam ×2, SetBCGSParam, SetDefaultBCGSParam`. Within each block the two BCGS setters sit between `SetACESParam` and the class's `.ctor`, i.e. these are private instance methods of one post-effect class, not globals.
+  - Callers of `SetBCGSParam` (`0x9965324`): `0x9905870`, `0x99652b4`, `0xc0ac3ec`, `0xc20a950`. Callers of `SetACESParam` (`0x99631ec`): `0x99058b8`, `0x9965288`, `0xc0ac3fc`, `0xc20a97c`.
+  - `0x9965288` is the tail of a method whose sequence is `bl 0x99631ec` (ACES) → `bl 0x9965324` (BCGS) → tail-call `0x99657c8` with `w2 = 1`. `0x9905870` and `0x99058b8` sit in one longer per-frame method: the first calls `SetBCGSParam` (`0x9905870`), the second calls `SetACESParam` (`0x99058b8`), with calls to `0x998bd18`, `0x9965d54` and `0x9965f10` around them. The two observed orders therefore disagree (ACES-then-BCGS at one site, BCGS-then-ACES-visible at another), and both setters only write material uniforms, so these call sites do not settle the GPU order — which the shader text already fixes (E-0050, E-0051).
+  - Both setters read their material-property IDs from one literal table at `0x1059d000`: `SetACESParam` uses `+0x658` (a `Vector4`) and `+0x660` (a float); `SetBCGSParam` uses the four consecutive 8-byte slots `+0x668`, `+0x670`, `+0x678`, `+0x680` (four `Vector4`s). `SetBCGSParam` fills those four vectors by calling `CalculateShaderUniformData` (`0x9983504`) with four 16-byte stack out-slots (`add x1..x4, sp, #0x50/#0x40/#0x30/#0x20`), then writes them in ascending ID order.
+- **Location**: VAs above; method-index blocks 197,520–197,559 and 270,670–270,699
+- **Interpretation**: The grade (BCGS) and the tone map (ACES) are stepped together by one post-effect object, so a change of style or exposure passes through a single class and the tone map cannot be driven by a separate system that the grade knows nothing about. What fixes the pixel order is the shader (E-0050, E-0051), not this call order. It also means the ACES uniforms the shader reads (`_aces_pack`, `_aces_whitePoint_scalar`) have no setter with a name of their own: they are the `[x1+0x50]`, `[x1+0x58]` and `[x1+0x60]` fields of that one settings object, written by file-local setters, so their values cannot be found by searching for an `_aces_*` method. Nothing here changes the maths; it narrows where the constants live (E-0056, E-0057).
+- **Relates to**: E-0027, E-0047, E-0051, E-0057; H-3, H-10
+
+### E-0056: `SetACESParam` computes `_aces_pack = (a, b, c, d) as one Vector4 times 0.14` and `_aces_whitePoint_scalar = whitePoint + 0.001` from four settings fields, in both a material and a shader-global variant; the four coefficients are shipped as settings data, never as float literals in the binary
+
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-4
+- **Artifact**: A-1.2 `libunity.so`: `SetACESParam` bodies VA `0x99631ec`, `0x9966c68` (material variant), `0xb8146fc`, `0xb815454` (shader-global variant); `.rodata` pools `0x3bdd84` (0.14f), `0x3beb78` (0.001f); property-ID table at `0x1059d658` / `0x1059d660`; A-1.1 metadata strings `_aces_a`..`_aces_d`, `aces_pack`, `whitePoint`, `kACESPackedParameter`
+- **Method**: Capstone disassembly with float and literal-pool annotation of all four bodies; compared their instruction sequences; searched `libunity.so` and `global-metadata.dat` for the Narkowicz reference constants and for plausible derived quadruples; listed the method records whose names contain `aces`/`whitePoint` to see whether any setter exposes them by name.
+- **Observation**: All four bodies do the same two writes; they differ only in whether they target a material or the global shader state:
+  ```
+  0x99632d4  ldp  s0,s1,[x19,#0x50]     ; a, b
+  0x99632dc  ldp  s2,s3,[x19,#0x58]     ; c, d
+  0x99632d8  ldr  s4, [x8,#0xd84]       ; 0.14f
+  0x99631d0  bl   #0xaac08d4            ; Vector4 * float (transformed, E-0057)
+  0x99632e4  Material.SetVector(id[0x658], v)
+  0x9963298  ldr  s1, [x8,#0xb78]       ; x8=0x3be000 -> 0x3beb78 = 0.001f
+  0x99632a4  fadd s0, s0, s1            ; whitePoint + 0.001
+  0x99632ac  Material.SetFloat(id[0x660], s0)
+  ```
+  No comparison, cache or dirty check appears in any of the four. The float fields read are `+0x50`, `+0x54`, `+0x58`, `+0x5c` and `+0x60` of the settings object.
+  - Searches: `2.51`, `2.43` → 0 hits in `libunity.so` and in `global-metadata.dat`; `0.59` → 3 hits in `.rodata` at `0x3bddfc`, none in the ACES region; the derived quadruple `2.51/0.14, 0.03/0.14, 2.43/0.14, 0.59/0.14` → 0 hits. `_aces_a`..`_aces_d` are consecutive identifier-table entries (offsets 3,565,517 / 3,565,525 / 3,565,533 / 3,565,541) that no method record uses as a `nameIndex`, and no method name contains `aces_a`..`aces_d`.
+- **Location**: VA `0x99631ec`–`0x9963350`, `0x9966c68`–`0x9966d30`, `0xb8146fc`, `0xb815454`; pools `0x3bdd84`, `0x3beb78`
+- **Interpretation**: The shader's `den = x(cx + d) + 0.14` is the code's own factorisation, `0.14·(c·x + d + 1)`: the `0.14` is multiplied into all four coefficients before upload, so it is a property of the shader's algebra (confirmed on the CPU side), not a fitted free parameter. The curve's shape after that point is carried entirely by four settings fields, and because the Narkowicz reference values appear nowhere in the binary, the shipped coefficients are either authored as data (a `kACESPackedParameter` word or four floats loaded from an asset/`CODPostEffectProfile`, cf. E-0035) or authored in a transformed code page (E-0057). No claim is made here that they equal Narkowicz's `2.51/0.03/2.43/0.59`; E-0051's shape match gets stronger, its constant match stays open.
+- **Relates to**: E-0035, E-0050, E-0051, E-0055, E-0057; H-3
+
+### E-0057: A data blob reachable from pointer slots holds a scalar `0.001` beside a 14-entry byte table and a `0xffffffff` sentinel, but no ACES coefficients; and Narkowicz's `2.51/0.03/2.43/0.59` occur nowhere in `libunity.so` or the metadata
+
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2, Q-4
+- **Artifact**: A-1.2 `libunity.so`, data at file VA `0xfcd747c`–`0xfcd74c0` (arena-mapped `.data`, reached through five `R_AARCH64_RELATIVE` pointer slots at `0xfcc4990`, `0xfcc4998`, `0xfcc49a0`, `0xfcc49a8`, `0xfcc51f0`); `.rodata` `0x3bdd80`–`0x3bde24`
+- **Method**: Searched every relocation target for the bit pattern of `0.001f`, dumped the containing 160 bytes with the pointers that reach it, and printed the same region as floats, u32s and bytes. Separately scanned a 0x30,000-byte window of `.rodata` (`0x2f0000`–`0x320000`, the Unity float-literal region) for Narkowicz's constants.
+- **Observation**: The blob holds, in order: eleven zero dwords, `4`, `1`, `3`, `5` (as u32/integer-literal words), then fifteen zero dwords, then `0xffffffff`, then `3a83126f` = `0.001f`, then fourteen bytes
+  ```
+  00 01 01 02 02 03 03 00 07 06 06 05 05 04
+  ```
+  and zeros after that. The five pointers at `0xfcc49xx` point inside it (`0xfcd74ac`, `0xfcd74a8`, `0xfcd74a4`, `0xfcd74a0`, `0xfcd74dc`). Nothing in the blob reads as a plausible `(a,b,c,d)` quadruple: there are no four non-zero floats in the range 0.02–3 within it. In `.rodata`, `2.51f` and `2.43f` occur zero times anywhere in the file, and no aligned block in `0x2f0000`–`0x320000` holds 2.51, 0.03, 2.43 or 0.59; the `0.14f` at `0x3bdd84` sits in an alphabetical-by-magnitude soup of unrelated literals (`0.12`, `0.134`, `10.792`, `-10.6`, `265`, `352.1814`), i.e. a shared pool, not a curated ACES table.
+- **Location**: VA `0xfcd747c`–`0xfcd74c0`; `0x3bdd80`–`0x3bde24`; pointer slots as listed
+- **Excerpt**:
+  ```
+  +0x3c  ffffffff
+  +0x40  3a83126f           ; 0.001f
+  +0x44  00 01 01 02 02 03 03 00 07 06 06 05 05 04
+  ```
+- **Interpretation**: The shape — a small integer-typed header (`4`, `1`, `3`, `5`), run of nulls, a `-1` sentinel, one float, then a byte table — is consistent with IL2CPP static/field initialiser data or a serialized settings default for the post-effect class whose fields are `kACESPackedParameter`, `kACESWhitePoint` and `m_ACESMaterial`; that identification is inference, not proven, since the type tables do not decode (E-0032/E-0043). What matters is negative and firm: this blob holds no coefficient quadruple, so the shipped `(a,b,c,d)` cannot be read from data either. Two consequences for the model: (1) the tone curve is *not* Narkowicz's reference curve in this build, because its constants appear nowhere in a 275 MB binary that does keep Unity's other colour literals; (2) `0.001` and the byte table are shipped constants of the tone-map class, so any re-grade that hard-codes the reference `(2.51, 0.03, 2.43, 0.59, 0.14)` risks a visible mismatch on highlights. Correcting E-0054's suggestion to use the reference inverse is therefore a live follow-up (T-17); this entry makes no claim about what the real curve is, only that it is not the reference one. Two consequences for the model: (1) the tone curve is *not* Narkowicz's reference curve in this build, because its constants appear nowhere in a 275 MB binary that does keep Unity's other colour literals; (2) `0.001` and the packed table are shipped constants of the tone-map class, so any re-grade that hard-codes the reference `(2.51, 0.03, 2.43, 0.59, 0.14)` risks a visible mismatch on highlights. Correcting E-0054's suggestion to use the reference inverse is therefore a live follow-up (recorded as its own task, since this entry makes no claim about what the real curve is — only that it is not the reference one).
+- **Relates to**: E-0051, E-0054, E-0056; H-3
+
+### E-0058: The one call a readable `SetACESParam` body makes into transformed code is `Vector4 × float` (`op_Multiply`); it decodes to nothing valid, so it is stored transformed like E-0049/E-0052, and the clause boundary was applied the same way
+
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.2 `libunity.so`, VA `0xaac08d4` (`op_Multiply`, reached by both readable `SetACESParam` bodies to build the pack vector)
+- **Method**: Disassembled the call target `0xaac08d4` with Capstone, which decodes nothing valid; dumped the raw words (`dc96ba80 9e96ba80 bf96ba80 fd96ba80 …`), and tested the same first-word known-plaintext check used in E-0052 against the standard il2cpp entry sequence. Also tested byte-swap and simple delta relations between consecutive words.
+- **Observation**: The words at `0xaac08d4` are not AArch64: every word has bits 31–24 = `0x80`, and there is no `stp`/`sub sp` prologue. `0x80ba96dc` byte-reversed is `dc 96 ba 80`; subtracting the E-0052 constant `0x30c0` from the *first* word after a byte swap yields `c0300000`, which is not a valid il2cpp prologue either, and the relation does not carry to the second word. The page is transformed in place, with a per-position transform, as E-0052 found for `ConstrainKeys`.
+- **Location**: VA `0xaac08d4` (and its neighbours, `0x450d0dc` `il2cpp` section)
+- **Interpretation**: This body is a `Vector4 × float` operator, not an unpacker, so nothing about the ACES coefficients is lost by not reading it: the call is named by the method table (`op_Multiply`, method index 20,216) and takes the settings object's four floats and the `0.14f` constant (E-0056). The finding worth keeping is the pattern: in this build the small IL2CPP helper bodies (`op_Multiply`, the box/unbox shims, and `ConstrainKeys`/`GetPlanProfileCode` per E-0049/E-0052) are the ones stored transformed, while the named game methods beside them read normally — so a reader should expect operator-level helpers to be unreadable and plan around them rather than through them. Recovering the body would need the app's code-protection keystream, i.e. packer/integrity work, which rule 1's last-resort clause excludes; work stopped at the boundary. Consequence for the model: `(a,b,c,d)` stay unknown, so E-0051's Narkowicz reading remains a *shape* match (the `+0.14` denominator is code-confirmed, E-0056) and not a constant-level one (E-0057).
+- **Relates to**: E-0049, E-0052, E-0056; H-3
+
+### E-0059: The frame's exposure is a separate CPU-computed gain, `1/(100 × 1.2 × s0 × s2² / s1)`, uploaded as one global float; it is a different multiplier from the colour key's `1 + bri`, so a preview that models only brightness cannot reproduce it
+
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-4
+- **Artifact**: A-1.2 `libunity.so`: `CalculateExposureParam` (VA `0xb815128`), `SetExposureParam` (`0xb8149ec`), `CalcExposureParam` (`0xb8152c8`), `GetExposureScale` (`0xb814ed4`), `ClampMatchOBAndFreeViewExposure` (`0xb8151d4`); `.rodata` `0x3bdc64`, `0x3bdc60`
+- **Method**: Capstone disassembly with float annotation; decoded the `movz`/`fmov` immediates and the literal pools.
+- **Observation**: The third argument is squared and the result is scaled by 100 and 1.2 before the reciprocal:
+  ```
+  0xb815140  fmul s2, s2, s2            ; third argument squared
+  0xb815144  mov  w8, #0x42c80000       ; 100.0f
+  0xb815148  fmul s0, s2, s0
+  0xb815154  fmul s0, s0, s2vec         ; × 100
+  0xb815158  fdiv s0, s0, s1
+  0xb81515c  ldr  s1, [x8, #0xc64]      ; pool 0x3bdc64 = 1.2f
+  0xb815160  fmul s0, s0, s1            ; × 1.2
+  0xb815168  fdiv s0, s1(=1.0), s0      ; reciprocal
+  ```
+  i.e. `CalculateExposureParam(s0, s1, s2) = 1 / (100 × 1.2 × s0 × s2² / s1)`: the first argument is a scalar gain, the second a divisor, and the third a value that enters squared. `GetExposureScale` (`0xb814ed4`) reads two byte flags (`[settings+0x1c]`, `[settings+0x2c]`) and otherwise tail-branches to `0x8e7c11c` with `[settings+0x14]` in `s0`; the min/max clamp lives in a different method, `ClampMatchOBAndFreeViewExposure` (`0xb8151d4`), which reads the two floats at `[settings+0x10]`/`[settings+0x14]` and returns `min(lo, in)` when `in ≤ hi`, else `max(hi, in)`. `SetExposureParam` (`0xb8149ec`) calls `CalcExposureParam`, writes the returned scale with `Shader.SetGlobalFloat` (`0xaaaa1fc`) using the property ID at `[0x78]+0x54`, and returns that same float.
+- **Location**: VA `0xb815128`–`0xb81516c`; `0xb8149ec`, `0xb814ed4`, `0xb8151d4`; pool `0x3bdc64` (1.2), `0x3bdc60` (0.32, 1.2)
+- **Interpretation**: Exposure is a stage of its own: a gain computed from three inputs (one entering squared) plus the `1.2` and `100` constants, written to a single global float, independent of the colour key's brightness gain `1 + bri` (E-0046). On a still image the two are indistinguishable (both are scalar multiplies before the tone curve), which is exactly why Filter Lab's `briGain` fit could absorb exposure and ACES together; a faithful preview therefore needs both factors, not one. The physical meaning of the three arguments (EV, aperture, ISO, shutter) was not traced and is not claimed here; nor is the sign convention of the squaring, only the algebra as disassembled. In the shader the gain enters as the `max(_ExposueOffsetValue + _CameraExposure, 0.0) * rgb` multiply that E-0050 reads *after* the grade and *before* the tone curve, so the order is grade → exposure → ACES → encode; this entry supplies what such a scale is computed from, and does not claim `_ExposueOffsetValue` carries this quantity.
+- **Relates to**: E-0046, E-0050, E-0051; H-7
+
+### E-0060: The one-pass tone-map path is switched at runtime by explicit open/close methods that write three global floats, and a low-tier `_VistaApplyLowTierTonemap` keyword sits beside it, so the post-grade tone map is tier-configurable even though the grade itself is not
+
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2, Q-6
+- **Artifact**: A-1.2 `libunity.so`: `OnePassUniformToggle` (`0xb81395c`), `IsOnePass` (`0xb814c48`), `OpenOnePassToneMapping` (`0xb814558`), `CloseOnePassToneMapping` (`0xb814b78`); the `0x996xxxx` twins at `0x996517c`, `0x9965bd8`
+- **Method**: Capstone disassembly; immediate annotation of the floats written by `OnePassUniformToggle`; cross-checked the metadata strings `OnePassToneMapping`, `sOnePassToneMappingKeyword`, `ProcessOnePassToneMapping`, `DisprocessOnePassToneMapping`, `_VistaApplyLowTierTonemap`.
+- **Observation**: `OnePassUniformToggle(bool)` writes three `SetGlobalFloat` values through cached property IDs: `1.0` to id at `[0x78]+0x134`, `10.0` to `+0x138` and `1.0` to `+0x13c` on the true branch, and `0.0`, `1.0` and `5.0` on the false branch. `IsOnePass` (`0xb814c48`) ends in `b 0xaaa9df8` with the property ID at `[0x78]+0x40`. The string table additionally carries `mUseSimpleACES`, `TonemappingMode`, `BeforeTonemapping` / `AfterTonemapping` and `_VistaApplyLowTierTonemap` next to the ACES names.
+- **Location**: VA `0xb81395c`–`0xb813ab0`, `0xb814c48`, `0xb814558`, `0xb814b78`
+- **Observation (callers)**: `OnePassUniformToggle` is called from `0xb8137f8` (inside the same class's `OpenOnePassToneMapping` region) and from `0xb8145f8`, the first instruction sequence of `OpenOnePassToneMapping` itself (`bl 0xb81395c` with `w1 = 1`). `OpenOnePassToneMapping` (`0xb814558`) and `CloseOnePassToneMapping` (`0xb814b78`) have no direct `bl` caller in `il2cpp`, i.e. they are reached through the method table or a delegate, the same trait E-0045 recorded for `SetParams`; the `0x9965xxx` twin of `Open` is called from `0x7699004`.
+- **Interpretation**: The tone-map stage is switched by an explicit boolean, and the three globals it writes (`1/10/1` vs `0/1/5`) are the values the shader's ONEPASS branch reads, so the numbers E-0051 saw as uniforms come from here rather than from a material asset. How the switch is driven (quality tier, mode or camera) was not traced: the open/close pair has no direct `bl` caller, so a hot-fix or script path cannot be ruled out. `_VistaApplyLowTierTonemap` names a separate low-tier keyword, so Q-6 ("does the grade differ by quality/device tier?") now has a specific, testable place to look. This entry does **not** claim the grade runs without a tone map on any device: the shader gates both grade and tone map on the same toggle keyword (E-0050, E-0051), and no device-tier mapping was read.
+- **Relates to**: E-0050, E-0051, E-0022; Q-6
+
+### E-0061: The transformed pages in `libunity.so`'s `il2cpp` section are a fixed XOR `0x9E` applied to four pages in every 64 KiB, not a position-dependent keystream; after that XOR the share-code methods decode as normal AArch64
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-0, Q-1
+- **Artifact**: A-1.2 `lib/arm64-v8a/libunity.so`, section `il2cpp` (VA `0x450d0dc`, size `0xab32554`)
+- **Method**: Owner invoked AGENTS.md rule 1's last-resort clause for these colour-filter methods (recorded in E-0052). Static work on a copy in `workspace/` only; nothing patched, run or repackaged. For each sampled 4 KiB page inside `il2cpp`, XOR the whole page with each of the 256 possible keys and score the result by the fraction of 4-byte words that Capstone 5.0.7 decodes as valid AArch64 (`workspace/tools/pagescore.py`, `keycheck.py`); then test the page predicate exhaustively over the section's first 0x20000 bytes and over blocks `0x05000000`–`0x0f000000`.
+- **Observation**: Every page whose page number satisfies `(page & 0xFFFF) ∈ {0x0000, 0x1000, 0x2000, 0xF000}` scores 1.000 with key `0x9E` and near 0.0 with all 255 other keys. Every other page scores 1.000 with key `0x00` (i.e. it is stored untransformed), including the `+0x3000` pages of the same blocks and the whole `0x10000000` block. The rule holds at the very first bytes of `il2cpp` (`pagescan.py 0x4500000 0x4520000 0.7`). All four addresses E-0049/E-0052 called unreadable fall on a transformed page: `0xbbb088c` (page `0xbbb0000`, offset `0x0000`), `0xbbb17d8` (`0xbbb1000`, `0x1000`), `0x9982f88` (`0x9982000`, `0x2000`), `0x9a4fde4` (`0x9a4f000`, `0xF000`). Applying the XOR before disassembly (`workspace/tools/dview.py`, `adis.py`) yields a clean prologue and full body for each: 979 instructions at `0xbbb088c`, 1410 at `0xbbb17d8`.
+- **Location**: `libunity.so`, `il2cpp` section; page predicate on `(page & 0xFFFF)`
+- **Excerpt**:
+  ```
+  0xbbb088c: ff4304d1  sub sp, sp, #0x110      ; after XOR 0x9E
+  0xbbb0890: fd7b0ca9  stp x29, x30, [sp, #0xc0]
+  0xbbb0894: fa670da9  stp x26, x25, [sp, #0xd0]
+  0xbbb08b8: a0de8e52  mov w0, #0x76f5
+  0xbbb08bc: 28d82296  bl  #0x446695c
+  ```
+- **Interpretation**: The transform is a page-granular fixed XOR, i.e. a constant key on 4 of every 16 pages, not a keystream that changes from word to word. E-0052's conclusion that "the same relation does not decode the next words, so it is a keystream" came from applying the relation to a page that is not one of the four transformed offsets; that conclusion is superseded by this entry. E-0052's record of the owner's clause invocation stands unchanged. The clause was used here only on the four colour-filter methods the owner named and on their colour-filter callees; the same rule would decode any protected page, so it was deliberately not applied beyond them, and nothing in the anti-cheat/integrity component (`libanort.so`) was touched.
+- **Relates to**: E-0049, E-0052, E-0043; H-1, H-9
+
+### E-0062: The string literals these methods load are not stored at the address the code reads; they are filled at startup from per-method lists in `global-metadata.dat`, and decoding those lists recovers the 22 share-code key templates and the `_` separator
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: A-1.2 `libunity.so` (`il2cpp` VAs `0xbbb088c`, `0xbbb17d8`, guard `0x446695c`, slot tables `0x105a3000`, `0xf87e880`); A-1.1 `global-metadata.dat` (v23, plaintext, sanity `0xfab11baf`)
+- **Method**: Read the `mov w0,#imm` that precedes each method's one-time `bl 0x446695c` (GetPlanProfileCode `0x76f5`, ApplyPlanProfileCode `0x76eb`). Disassembled `0x446695c` (Capstone, page rule applied) and recovered its two strides: a 6-byte list header at `0x33ce204 + 6*idx` (`start u32`, `count u16`) and 8-byte entries at `0x3565e88 + 8*(start+k)` (`slot u32`, `enc u32`). `type = enc >> 29`, `value = enc & 0x1fffffff`; the values are indices into the string-literal table at `0x108`, with `type 1` and `type 5` both resolving there (`type 6` also appears in other lists and was not needed here) (`len u32`, `dataOffset u32`, data at `0x82610`). Each entry's `slot` resolves through the relocated pointer table at `0xf87e880` (`slot*8`), whose entries are the very addresses the code loads from (`0x105a3000 + 8*k`, constant difference `0x2fe4e`), which ties the decoded literal to the instruction that uses it.
+- **Observation**: `global-metadata.dat` is plaintext (sanity `0xfab11baf`, version 23). The two lists decode fully: list `0x76f5` (28 entries) and `0x76eb` (29 entries) hold `type 1` literals `'Z'`, `'Azur_Letter_Icon_Close'` and empty strings plus, as `type 5`, the share-code strings. The `type 5` values resolve in the string-literal table to 24 strings per list: `'_'`, the same 22 key templates in both lists, and that method's own log format (`'GetPlanProfileCode {0} {1}'` / `'ApplyPlanProfileCode {0} {1}'`), i.e. 25 distinct strings across the two lists.
+- **Location**: `global-metadata.dat` offsets `0x33ce204` (list headers), `0x3565e88` (entries), `0x108`/`0x82610` (string literals)
+- **Excerpt**:
+  ```
+  slot 0x27dfe type 5 -> '_'
+  slot 0x2ff61 type 5 -> '{0}_ProfileIdx'      (code address 0x105a3898)
+  slot 0x2ff71 type 5 -> '{0}{1}_Profile{2}'    (0x105a3918)
+  slot 0x2ff69 type 5 -> '{0}_Range0'           (0x105a38d8)
+  slot 0x2ff6a type 5 -> '{0}_Range1'           (0x105a38e0)
+  slot 0x2ff82 type 5 -> 'GetPlanProfileCode {0} {1}'
+  ```
+- **Interpretation**: This is the missing instrument that E-0020 and E-0049 lacked: the metadata is readable, and the reason a literal looks like garbage at its code address is that the slot is filled at runtime, not that the string is encrypted. The `slot` numbering is per-method and not globally unique (3,423 lists contain slots in the `0x113`–`0x130` range), so a list must be identified from its own `mov w0,#listIndex` constant; decoding by slot alone gives the wrong function. The key templates themselves are the field names of the 22-value share code, in the order the two methods use them.
+- **Relates to**: E-0020, E-0043, E-0049, E-0052, E-0063, E-0064; H-1
+
+### E-0063: `ApplyPlanProfileCode` splits the share code on a single `_`, requires exactly 22 parts, and writes each part with `SetCurrentPlayerInt` under a key built from the same field template
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: A-1.2 `lib/arm64-v8a/libunity.so`, `ApplyPlanProfileCode` at VA `0xbbb17d8` (1410 instructions)
+- **Method**: Capstone 5.0.7 disassembly after the E-0061 page XOR (`workspace/tools/adis.py`), with `adrp`+`ldr` pairs resolved to absolute VAs and `bl` targets resolved to C# names through the E-0043 mapping (`workspace/tools/lookup.py`). Literal slots decoded per E-0062.
+- **Observation**: The method takes `(int planIndex, string code, string keyPrefix)` (registers `w1`, `x2`, `x3`), logs `'ApplyPlanProfileCode {0} {1}'` through `PublishLog`, builds a one-character string `'_'` (`0x5f`) and calls `String.Split(code, '_', 0x7fffffff)`. It then compares `split.Length` with a static int and returns `false` if they differ; the body that follows is 22 unrolled blocks, each guarded by `cmp w8,#i ; b.ls` for `i = 1..21`, so the expected length is 22. Each block is `key = String.Format(template, planIndexString)` (the first two also take the prefix and the previous field), `value = int.Parse(split[i])`, `SetCurrentPlayerInt(key, value, 1)`. There are exactly 22 `Parse` calls and 22 `SetCurrentPlayerInt` calls.
+- **Location**: VA `0xbbb17d8`; separator literal at slot `0x27dfe`; key templates at slots `0x113`, `0x123`, `0x11b`–`0x11e`, `0x124`–`0x133`
+- **Excerpt**:
+  ```
+  0xbbb18d4: mov  w8, #0x5f            ; '_'
+  0xbbb18d8: strh w8, [x0, #0x20]      ; 1-char string "_"
+  0xbbb18e0: mov  x0, x21              ; the share code
+  0xbbb18e8: mov  w2, #0x7fffffff
+  0xbbb18ec: bl   Split
+  0xbbb191c: ldr  w9, [x21, #0x18]     ; split.Length
+  0xbbb1924: cmp  w9, w8               ; == expected count (22)
+  0xbbb1a14: mov  x1, x23              ; key
+  0xbbb1a1c: mov  w2, w22              ; parsed int
+  0xbbb1a20: bl   SetCurrentPlayerInt
+  ```
+- **Interpretation**: The wire format is settled: 22 decimal integers joined by one `_` each, with no prefix, suffix or padding, and a code with the wrong part count is rejected outright rather than clipped. Field order, read off the templates in the order the 22 blocks use them: 0 `{0}_ProfileIdx`, 1 `{0}{1}_Profile{2}`, 2–5 `{0}_Range0`…`Range3`, 6–9 `{0}_Master0`…`Master3`, 10–13 `{0}_Dark0`…`Dark3`, 14–17 `{0}_Middle0`…`Middle3`, 18–21 `{0}_Bright0`…`Bright3`. Every key is `keyPrefix + planIndex + '_' + name`. Field 1 is therefore not a global flag: its key ends in field 0's *value*, so it is stored per profile slot. `Master` is the group E-0047/E-0053 call the master or Simple group; `Dark`/`Middle`/`Bright` are Shadows/Midtones/Highlights. This answers Q-1 at code level and supersedes the L1 "field order by inference" in E-0049.
+- **Relates to**: E-0044, E-0045, E-0047, E-0049, E-0062, E-0064; H-1
+
+### E-0064: `GetPlanProfileCode` is the inverse builder: it reads the same 22 keys with `GetCurrentPlayerInt` and joins the values with `_`, first value bare
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: A-1.2 `lib/arm64-v8a/libunity.so`, `GetPlanProfileCode` at VA `0xbbb088c` (979 instructions)
+- **Method**: As E-0063: page XOR (E-0061), annotated Capstone disassembly, literal slots decoded from list `0x76f5` (E-0062).
+- **Observation**: The method takes `(int planIndex, string keyPrefix)` (`w1`, `x2`), starts the accumulator at the class's first static field (`String.Empty`) and runs 22 unrolled iterations in the same order as E-0063. Each iteration is `key = String.Format(Concat(keyPrefix, template), planIndexString[, previousValue])`, `v = GetCurrentPlayerInt(key, 0)`, then `Concat(acc, v.ToString())` for the first field and `Concat(acc, '_', v.ToString())` for the other 21, with the `'_'` literal at slot `0x27dfe`. It ends by logging `'GetPlanProfileCode {0} {1}'`. There are exactly 22 `GetCurrentPlayerInt` calls and 21 separator concatenations.
+- **Location**: VA `0xbbb088c`; separator literal slot `0x27dfe`; key slots `0x113`, `0x123`, `0x11b`–`0x11e`, `0x124`–`0x133`
+- **Excerpt**:
+  ```
+  0xbbb090c: ldr  x2, [x9, #0x898]     ; '{0}_ProfileIdx'
+  0xbbb091c: bl   Concat               ; keyPrefix + template
+  0xbbb0948: bl   Format
+  0xbbb098c: bl   GetCurrentPlayerInt  ; (key, 0)
+  0xbbb0a40: ldr  x2, [x26, #0xd80]    ; '_'
+  0xbbb0a4c: bl   Concat               ; acc + '_' + value
+  0xbbb1624: ldr  x1, [x8, #0x9a0]     ; 'GetPlanProfileCode {0} {1}'
+  ```
+- **Interpretation**: Build and parse are exact inverses: the same 22 templates, in the same order, with the same `keyPrefix + planIndex + '_'` prefix rule, and the same `_` join. The first field carries no leading separator, so a code has 21 underscores, and `String.Empty` as the accumulator means an empty key set still produces a well-formed (all-zero) code rather than an empty string. Together with E-0063 this fixes the share-code field order at L3: H-1's 22-integer layout is confirmed in shape and count, its field 1 ("enabled") is instead a per-profile-slot value, and its group names map to Master/Dark/Middle/Bright. What is still not read: the numeric clamps applied on the way in (E-0053 gives the per-key maxima from readable code, but not the parser's own rejection rules beyond the part count).
+- **Relates to**: E-0044, E-0045, E-0047, E-0049, E-0053, E-0062, E-0063; H-1
+
+### E-0065: A malformed share code such as `NaN` is rejected with the toast "Invalid Share code"; the owner reports the same for a 21- or 23-number code
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: n/a (external): owner-supplied in-game screenshot, 2026-11-24, Asia/Manila (not committed)
+- **Method**: The owner sent a screenshot of the Graphic Style import dialog and wrote that malformed codes (`NaN`, 21 or 23 numbers, etc.) show "invalid share code". The screenshot itself is not stored in this repo. The toast wording below is taken from that screenshot; the 21- and 23-number cases are owner-reported and were not in the frame.
+- **Observation**: The screenshot shows the Graphic Style import dialog with Custom 1 to 5 tiles, the text `NaN` in the import box next to the APPLY button, and a toast reading **Invalid Share code** over the Custom 2 tile. The owner stated that a code with 21 or 23 numbers is rejected the same way.
+- **Location**: running-game Graphic Style import UI; screenshot not in the repo
+- **Interpretation**: This is owner-observed L1 behaviour, not a finding from A-1. It matches the L3 part-count check in E-0063 (`ApplyPlanProfileCode` rejects a split whose length is not 22). `NaN` is not a decimal integer, so `int.Parse` would also fail; the exact exception-to-toast path was not read. The on-screen wording is "Invalid Share code".
+- **Relates to**: E-0063, E-0064, E-0002; H-1; issue #52
+
+### E-0066: The owner recalls that an out-of-range field falls back to the default values rather than being clamped (tentative)
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: n/a (external): owner statement, 2026-11-24, Asia/Manila, given from memory ("iirc")
+- **Method**: The owner wrote, from memory, that out-of-range values "reset to default values" and that only malformed text is rejected with the toast in E-0065. No screenshot of an out-of-range import was supplied. Compared with Filter Lab's earlier in-game note that a Range handle past 1000 imports the default (docs/FILTERLAB_MODEL.md §1; E-0002).
+- **Observation**: The owner stated from memory that out-of-range numbers fall back to defaults rather than being clamped. The statement was not accompanied by a screenshot of a specific out-of-range code (for example saturation `2001`) or of the sliders after Apply. Filter Lab's README, marked confirmed in game, says a Range handle past 1000 imports the default instead of clamping.
+- **Location**: owner chat, 2026-11-24; no media in the repo
+- **Interpretation**: Tentative L1 only — the owner flagged it as recalled, not re-tested in this session. It is consistent with Filter Lab's handle-past-1000 note, but it does not settle whether one bad field resets the whole code or only that field, nor the upper bound on the falloffs (indices 3 and 5). E-0063 reads an exact 22-part check and `int.Parse` per field; it does not itself describe a numeric range check. Those remaining tests are issue #52 / T-20.
+- **Relates to**: E-0063, E-0065, E-0002; H-1; issue #52
+
+### E-0067: The Graphic Style grade affects only the 3D scene, not HUD elements
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-2, Q-6
+- **Artifact**: n/a (external): owner statement, 2026-11-24, Asia/Manila
+- **Method**: The owner wrote that the filter "does NOT affect HUD elements, only the scene behind it (aka gameplay)". No screenshot of a graded scene against an ungraded HUD was attached in this session. Compared with the Uber pass being a post-effect on `_MainTex` (E-0050).
+- **Observation**: The owner stated that the colour filter does not affect HUD elements and applies only to the 3D gameplay scene behind the HUD.
+- **Location**: owner chat, 2026-11-24
+- **Interpretation**: This fits a camera post-process drawn before the UI (the Uber grade in E-0050 samples a scene colour buffer, not a full-screen composite of the HUD). It does not yet say whether the grade runs before or after bloom or sharpening, or whether it applies in killcams, spectating, menus or ADS overlays (issue #54). Bloom-before-grade in the Uber fragment is E-0071.
+- **Relates to**: E-0050, E-0071; issue #54
+
+### E-0068: The import box accepts free text, and the share-code check runs when Apply is pressed
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-1, Q-5
+- **Artifact**: n/a (external): owner-supplied in-game screenshot, 2026-11-24, Asia/Manila (not committed), plus the owner's description of the Apply path
+- **Method**: The same screenshot as E-0065 shows `NaN` already typed into the import box, with the "Invalid Share code" toast visible. The owner and the earlier import recordings (E-0037, E-0038) place the check on APPLY, not on each keystroke.
+- **Observation**: The import field contained the free text `NaN` (not a 22-integer code). The rejection toast appears in the same frame as that text and the APPLY button. Prior owner recordings (E-0037, E-0038) show the overwrite confirmation and success or failure only after APPLY is pressed.
+- **Location**: running-game Graphic Style import UI; screenshot not in the repo
+- **Interpretation**: The box is a free-text field, not a restricted numeric control. Validation of the pasted string runs when Apply is pressed, which is when E-0063's parser would be invoked. This is a Q-5 UI observation as well as a Q-1 one.
+- **Relates to**: E-0065, E-0063, E-0037, E-0038; Q-5; issue #52, issue #53
+
+### E-0069: The Uber shader has the same 2,304 compiled variants on GLES3 and on Vulkan, and every variant that contains the BCGS grade also contains the ACES tone map
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-6, Q-2
+- **Artifact**: A-1 (split A-1.4), Main bundle `_codm_shader.pak` / `CAB-868ac26fe1c0428efea1a226b42fe77f`, Shader path ID 26 `CODM/PostEffect/Uber`, decoded as in E-0050; carved GLES3 and Vulkan program blobs already in `workspace/sh/` (`uber_gles3.bin`, `uber_vulkan.bin`, `table.txt`)
+- **Method**: Split the decompressed GLES3 blob into 2,304 programs using the existing offset table (each record starts `70 bf 05 0c`, then a keyword count and names, then `#ifdef VERTEX` / `#ifdef FRAGMENT`). Split the Vulkan blob the same way on that magic (also 2,304 programs). For each variant, listed its keywords and whether the fragment text contained `keyLerpData`/`key0` (the grade) and `_aces_pack` (the tone map).
+- **Observation**: GLES3 and Vulkan each have 2,304 variants and the same 21 keyword combinations. The keywords are `ALPHA_IS_GRAY`, `BELOW_WATER_EFFECT_ON`, `EXPOSURE_WITH_TEXTURE`, `ONEPASS_TONEMAPPING`, `USE_BLOOM_DIRT`, `USE_GAUSSIAN_BLOOM`, `USE_GODRAY`, `USE_GRAYSCALE`, `USE_OUTUNDERWATER`, `USE_SIMPLE_BLOOM`, `USE_SIMPLE_DOF`, `USE_SUNGOLDWHITE`. 448 variants contain both the BCGS grade and the ACES tone map; 0 contain the grade without ACES, and 0 contain ACES without the grade. `_VistaApplyLowTierTonemap` does not appear in this shader. There is no keyword that means "Low quality" or "MP/BR/DMZ".
+- **Location**: `CODM/PostEffect/Uber` program blobs, path ID 26
+- **Interpretation**: On this shader, a device or API switch from GLES to Vulkan does not change which keyword variants exist, and a low-end path that kept the grade but skipped ACES is not present among the compiled variants. Quality, mode or a "one-pass" switch can still pick a *different* variant: the `ONEPASS_TONEMAPPING` keyword variants omit both the grade and ACES (E-0070). What actually enables that keyword, or `_VistaApplyLowTierTonemap` on some other shader, is T-19. A same-scene Low vs Max screenshot (issue #50) is still needed to see which variant the game binds.
+- **Relates to**: E-0050, E-0051, E-0060, E-0070; Q-6; issue #50
+
+### E-0070: Variants compiled with the `ONEPASS_TONEMAPPING` keyword omit the BCGS grade and the ACES tone map; they sample `_MainTex` and apply only the corner vignette
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-6, Q-4
+- **Artifact**: A-1.4, same Uber shader as E-0069
+- **Method**: From the E-0069 variant list, read the fragment `main()` of a variant whose only keyword is `ONEPASS_TONEMAPPING`, and of variants that lack that keyword (E-0050's grade path).
+- **Observation**: 384 variants carry the `ONEPASS_TONEMAPPING` keyword; none of them contain `keyLerpData`, `key0` or `_aces_pack`. A typical fragment is: sample `_MainTex`, optionally mix `_CornerVignetteColor` by a radial falloff, write `SV_Target0`. By contrast, the 448 grade variants do not have that keyword; they keep the runtime gate `if (0.0 >= _OnePassToggle) { grade; ACES; pow(1/2.2); }`.
+- **Location**: Uber GLES3 fragment records with keyword `ONEPASS_TONEMAPPING`
+- **Excerpt**:
+  ```
+  // ONEPASS_TONEMAPPING variant (no grade, no ACES)
+  u_xlat10_0 = texture(_MainTex, vs_TEXCOORD0.xy);
+  u_xlatb1 = 9.99999975e-05 < _CornerVignetteOpacity;
+  if (u_xlatb1) { /* radial vignette mix */ }
+  SV_Target0.xyz = u_xlat16_1.xyz;
+  SV_Target0.w = u_xlat10_0.w;
+  ```
+- **Interpretation**: The compile-time keyword and the runtime `_OnePassToggle` uniform are not the same switch. The keyword, when set, strips the grade and tone map out of this pass entirely (so neither the custom filter nor ACES runs *here*). The uniform, on the non-keyword variants, is the on/off already described in E-0050. Whether the keyword means "tone mapping already happened in a previous pass", "use a different shader such as the low-tier Vista path (E-0060)", or "skip the grade" was not traced (T-19).
+- **Relates to**: E-0050, E-0060, E-0069; Q-6; issue #50, T-19
+
+### E-0071: In the Uber composite, simple and Gaussian bloom are added to the scene colour *before* the BCGS grade and ACES; the sum is not clamped to 1, so default-Range Highlights can receive luma above 1
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-6, Q-3, Q-2
+- **Artifact**: A-1.4, same Uber shader as E-0069
+- **Method**: Read fragment `main()` of a `USE_SIMPLE_BLOOM` grade variant and of a `USE_GAUSSIAN_BLOOM` grade variant, and compared the order with the no-bloom grade path in E-0050.
+- **Observation**: Both bloom variants sample `_MainTex`, add a bloom term (`USE_SIMPLE_BLOOM`: a 4-tap average of `_BloomTex` scaled by `_Bloom_Settings.y`; `USE_GAUSSIAN_BLOOM`: `_GaussianBloomTex * _GaussianBloomIntensity`), apply `max(bloom, 0)`, then `rgb = scene + bloom`. The Rec.709 luma, the key lerp, the saturation/colour multiply, the exposure, ACES and `pow(1/2.2)` then run on that sum, still gated by `_OnePassToggle`. There is no `saturate` or `min(..., 1)` on the sum before the luma is taken. Vignette, if any, runs after ACES.
+- **Location**: Uber GLES3 fragments with `USE_SIMPLE_BLOOM` or `USE_GAUSSIAN_BLOOM` and without `ONEPASS_TONEMAPPING`
+- **Excerpt**:
+  ```
+  u_xlat10_0 = texture(_MainTex, vs_TEXCOORD0.xy);
+  /* simple bloom: 4 taps of _BloomTex, * 0.25 * _Bloom_Settings.y */
+  u_xlat16_4.xyz = max(u_xlat16_4.xyz, vec3(0.0));
+  u_xlat16_4.xyz = u_xlat10_0.xyz + u_xlat16_4.xyz;   // scene + bloom
+  u_xlatb0 = 0.0 >= _OnePassToggle;
+  if (u_xlatb0) {
+      u_xlat16_22 = dot(u_xlat16_4.xyz, vec3(0.2125, 0.7154, 0.0721));
+      /* key lerp, sat, colour, exposure, ACES, pow(1/2.2) */
+  }
+  ```
+- **Interpretation**: Combined with E-0054's default mid→bright weight `saturate(2L − 2)`, Highlights on the default Range (1000/1500) is no longer a guaranteed no-op once bloom is composited in this pass: any pixel whose scene+bloom Rec.709 luma exceeds 1 gets a non-zero Highlights weight. That can happen even if `_MainTex` and the bloom texture are LDR unorm (two values in `[0,1]` can sum above 1). Whether a given scene actually crosses that line still depends on bloom intensity and the contents of the buffers (issue #51's in-game test). Sharpening and the render-target format were not read.
+- **Relates to**: E-0050, E-0054, E-0069; H-8; issue #51, issue #54
+
+### E-0072: Many `CODPostEffectProfile` records store a repeated 4-float group that, after the CPU's ×0.14, is Narkowicz's (2.51, 0.03, 2.43, 0.59); some named profiles store a different group. Field identity is inferred, not type-tree confirmed
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.4, decoded Main stream as in E-0025; `CODPostEffectProfile` records previously located in E-0035 (e.g. `WinnerCircle Profile`, `Nightvision-Effect Profile`, `GameFrontEnd Post-Effect Profile`)
+- **Method**: In the decoded Main stream, searched for the 6500 K white-balance float documented in E-0035, then read the following little-endian floats. Among records whose values after that slot still look like the E-0035 profile layout, a stable prefix `6, 1, 1` appears 65 floats after 6500, followed by a 4-float group written twice. Compared that group with Narkowicz's coefficients divided by the 0.14 factor in E-0056. 139 hits of 6500.0 were scanned; 11 records matched the `6, 1, 1` prefix (the others are a different layout or a coincident 6500). No type tree was read. The exact 4-tuple (2.51, 0.03, 2.43, 0.59) does not appear as consecutive floats in Main or Patch1.
+- **Observation**: Eight of those 11 records store the group `(17.928499, 0.214285, 17.3571, 4.21428)` twice. Those four values times 0.14 recover `(2.50999, 0.03000, 2.42999, 0.589999)`, i.e. Narkowicz's `(2.51, 0.03, 2.43, 0.59)` to working precision. The float after the repeated group is `50.0` in those eight records. Two named profiles differ: `WinnerCircle Profile` stores `(1.429277, 0.702480, 1.367991, 0.794256)` twice, then `5.160`; `GameFrontEnd Post-Effect Profile` stores `(11.85357, 0.410767, 11.04023, 3.768189)` twice, then `4.650`. Metadata names for the setter's settings object include `aces_a`, `aces_b`, `aces_c`, `aces_d` and `whitePoint` (next to `ExposureSetting`).
+- **Location**: decoded Main stream; examples at the 6500 K slot of the E-0035 profiles in `scenes#other.pak` / `CAB-0cf421f670c1c36086b0400f75d98eee`
+- **Interpretation**: E-0057 is still right that the literals 2.51 / 2.43 / 0.59 do not occur in `libunity.so` or the metadata. The common *asset* values are those literals divided by 0.14, and `SetACESParam` multiplies 0.14 back on (E-0056), so a profile that stores this group uploads the Narkowicz pack at runtime. The field mapping (`aces_a..d`, then perhaps `whitePoint`) is inferred from that arithmetic, from the repeated 4-tuple, and from the metadata names — not from a type tree — so this stays L2. The trailing 50 / 5.16 / 4.65 may be white point (unconfirmed). Because some profiles store a different group, a Filter Lab preview should not assume one global curve: the uniforms come from the active post-effect profile, not from the share code. T-18 remains open for a type-tree confirmation.
+- **Relates to**: E-0035, E-0056, E-0057; H-3; issue #49, T-18
