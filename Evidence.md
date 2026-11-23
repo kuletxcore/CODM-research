@@ -78,7 +78,7 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 | H-6 | Saturation is applied before tint; Saturation 100 ≈ 1.75× chroma. | L1 | E-0003 |
 | H-7 | Brightness is an exposure gain: 0 is black, linear rise above 50 to ≈2.4× at 100 (≈3.3× for Shadows). | L1 | E-0003 |
 | H-8 | Range handles are positions in linear light; with the default highlights range (1000, 1500) the Highlights group has no effect. | L1 | E-0003 |
-| H-9 | The game is built on Unity with IL2CPP, so filter logic splits between C# (compiled native code + `global-metadata.dat`) and shaders/LUTs in asset bundles. Refined by E-0008: there is no `libil2cpp.so`; the compiled code is most likely inside a 275 MB `libunity.so`. | L2 | E-0004, E-0008, E-0010 |
+| H-9 | The game is built on Unity with IL2CPP, so filter logic splits between C# (compiled native code + `global-metadata.dat`) and shaders/LUTs in asset bundles. Refined by E-0008: there is no `libil2cpp.so`; the compiled code is most likely inside a 275 MB `libunity.so`. | L2 | E-0004, E-0008, E-0010, E-0011 |
 | H-10 | The filter is built on Unity's own "Shadows, Midtones, Highlights" colour adjustment (which also has 4 range values: shadows start/end, highlights start/end), probably baked into a LUT. | L0 | E-0004 |
 
 ## Entries
@@ -266,3 +266,42 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 - **Location**: `assets/AssetBundle/base/AssetBundle_base_0.pak` (A-1.4) and `assets/AssetBundle/AssetPackPatch1/AssetBundle_base_0.pak` (A-1.5); for example, the record at byte 673,920 of the Main file
 - **Interpretation**: The records carry Oodle-style framing (2-byte Leviathan tag, then a 24-bit quantum size that matches the record length almost every time), but the one approved decoder can't decompress their payloads. From here, two causes can't be told apart: `ooz` may be incompatible with this Oodle build, or the payloads may be transformed beyond plain compression. E-0010's "no sign of encryption at container level" is now less certain. Telling the two apart would mean studying a possible protection layer, which AGENTS.md rule 1 and the exception's own terms forbid. So the colour assets are recorded as **present but not readable**, and work on the packs stops. The colour-grading search moves to the code route (T-7/T-8, via `global-metadata.dat` and `libunity.so`) and to L1 in-game observation.
 - **Relates to**: E-0009, E-0010, E-0011, E-0012; H-10 stays L0; T-8, T-12
+
+### E-0015: The pak indexes carry more QTSF tags than hashed names (18,954 vs 13,840 in Main; 17,825 vs 17,822 in Patch1)
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent), from draft PR #16; integrated and re-counted by Grok Bot (CODM research bot)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-4
+- **Artifact**: A-1 (splits A-1.4, A-1.5)
+- **Method**: Arena: chunked Python 3.11 scan of `AssetBundle_base.pak` in Main and Patch1 for `QTSF`. Re-check: `open(p,'rb').read().count(b'QTSF')` on the same files, assembled with `scripts/assemble_apk.sh --packs`.
+- **Observation**: `QTSF` occurs 18,954 times in Main's index and 17,825 times in Patch1's. Both counts are the same in both runs. E-0012 counted 13,840 and 17,822 distinct `<32 hex>.cpak` names in the same files.
+- **Location**: `assets/AssetBundle/base/AssetBundle_base.pak` (A-1.4), `assets/AssetBundle/AssetPackPatch1/AssetBundle_base.pak` (A-1.5)
+- **Interpretation**: Main's index has about 5,100 more `QTSF` records than `.cpak` names. They may be records without a name, sub-entries, or chance byte matches. This entry doesn't say which, and the difference matters only once a record can be mapped to a bundle (blocked: E-0014).
+- **Relates to**: E-0012; T-4, T-12
+
+### E-0016: libunity.so also carries a Leviathan-specific Oodle decoder error string
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent), from draft PR #16; integrated and re-checked by Grok Bot (CODM research bot)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-4
+- **Artifact**: A-1 (split A-1.2)
+- **Method**: `strings -n 5 lib/arm64-v8a/libunity.so | grep -i leviathan | sort -u`
+- **Observation**: Two strings mention Leviathan: the codec list already quoted in E-0011, and `OODLE ERROR : Leviathan decoder scratch too small`.
+- **Location**: `lib/arm64-v8a/libunity.so` string table (A-1.2)
+- **Interpretation**: The shipped Oodle build has a Leviathan decoder, not only the codec list. This fits E-0010's reading of the `8c 0c` tags as Leviathan chunks. It does not explain why `pyooz` 0.0.8 fails on them (E-0014).
+- **Relates to**: supports E-0010, E-0011; E-0014
+
+### E-0017: The lower pak record counts in draft PR #16 (136,916 / 105,626) come from a regex whose `.` skipped length bytes equal to 0x0A, not from fewer records
+- **Date**: 2026-11-23
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-4
+- **Artifact**: A-1 (splits A-1.4, A-1.5)
+- **Method**: Python 3 `re` over each `AssetBundle_base_0.pak`, with the header pattern `\x10\x00\x00\x00....\x04\x00\x03\x00\x00\x40\x00\x00` compiled with and without `re.DOTALL`. For each DOTALL match, checked overlap with the previous record (`header + 16 + length`) and whether the u32 20 bytes before the header equals that position. Also simulated PR #16's 8 MiB-window / 256 KiB-carry scan.
+- **Observation**: With `re.DOTALL`: Main has 147,927 records and Patch1 108,442 (E-0010's counts). None overlaps another, and in every one the u32 20 bytes before the header equals that offset. The windowed scan also gives 147,927. Without `re.DOTALL`: Main gives 136,916 (PR #16's figure exactly) and Patch1 105,627 (PR #16 reports 105,626). Main's 5,513 records tagged `cc 0c` are among those the non-DOTALL pattern misses, and PR #16 reports 0 `cc 0c`.
+- **Location**: `assets/AssetBundle/base/AssetBundle_base_0.pak` (A-1.4), `assets/AssetBundle/AssetPackPatch1/AssetBundle_base_0.pak` (A-1.5)
+- **Interpretation**: In Python, `.` doesn't match `\n` (0x0A) without `re.DOTALL`. So any record whose 4-byte length field contains a 0x0A byte is skipped. PR #16's 136,916 is a subset, and E-0010's 147,927 / 108,442 stand. Every record carries a self-pointing offset, so the extra records are real, not chance matches. The off-by-one in Patch1 (105,627 here, 105,626 in PR #16) isn't explained; it may be a record at a scan-window edge. PR #16 also read `0x3000`/`0x1000` in the file header as 12 KiB/4 KiB block sizes. That doesn't affect E-0010's reading of the per-record `0x4000` as a 16 KiB block.
+- **Relates to**: confirms E-0010's counts; E-0015, E-0016
