@@ -1332,3 +1332,61 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 - **Location**: decoded Main stream; examples at the 6500 K slot of the E-0035 profiles in `scenes#other.pak` / `CAB-0cf421f670c1c36086b0400f75d98eee`
 - **Interpretation**: E-0057 is still right that the literals 2.51 / 2.43 / 0.59 do not occur in `libunity.so` or the metadata. The common *asset* values are those literals divided by 0.14, and `SetACESParam` multiplies 0.14 back on (E-0056), so a profile that stores this group uploads the Narkowicz pack at runtime. The field mapping (`aces_a..d`, then perhaps `whitePoint`) is inferred from that arithmetic, from the repeated 4-tuple, and from the metadata names — not from a type tree — so this stays L2. The trailing 50 / 5.16 / 4.65 may be white point (unconfirmed). Because some profiles store a different group, a Filter Lab preview should not assume one global curve: the uniforms come from the active post-effect profile, not from the share code. T-18 remains open for a type-tree confirmation.
 - **Relates to**: E-0035, E-0056, E-0057; H-3; issue #49, T-18
+
+### E-0073: The common profile's tone curve has an exact closed-form inverse over the whole LDR range and saturates at a finite pre-tonemap value (`x = 7.242` in reference form); this replaces E-0054's "approximate inverse / fitted Reinhard stand-in"
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: derived from E-0051, E-0056 and E-0072 (no new game bytes read)
+- **Method**: Substituted the CPU's `_aces_pack = (a,b,c,d) × 0.14` (E-0056) into the shader's `num`/`den` (E-0051) and simplified by hand; solved the resulting rational equation for `x`; evaluated forward and inverse numerically in Python (IEEE double) over 200,000 samples of `y ∈ (0,1]` and a grid of linear `x`.
+- **Observation**: The `0.14` cancels: `x·(0.14a·x + 0.14b) / (x·(0.14c·x + 0.14d) + 0.14) = x(ax+b) / (x(cx+d) + 1)`, so the effective curve is the profile's **stored** quadruple with constant term 1. Writing `y = x(Ax+B)/(x(Cx+D)+1)` and solving for `x` gives `(yC − A)x² + (yD − B)x + y = 0`, hence `x = [−(yD−B) + sqrt((yD−B)² − 4(yC−A)y)] / (2(yC−A))`, taking the root in `[0, ∞)`. In reference form (`a,b,c,d,e = 2.51, 0.03, 2.43, 0.59, 0.14`) the same expression reads `x = [−(yd−b) + sqrt((yd−b)² − 4(yc−a)(ye))] / (2(yc−a))`. Round-trip: `max |fwd(inv(y)) − y| = 5.6e−16` over 200,000 samples, i.e. exact to double precision. The curve reaches `y = 1` at `x = 7.242` and then keeps rising to its asymptote `a/c = 1.0329`, so every linear value above 7.242 maps to the same output.
+- **Location**: n/a (derived)
+- **Excerpt**:
+  ```
+  num = x * (0.14a*x + 0.14b)
+  den = x * (0.14c*x + 0.14d) + 0.14
+  y   = num/den = x*(a*x+b) / (x*(c*x+d) + 1)
+  solve for x:  (yC - A)x^2 + (yD - B)x + y = 0
+  ```
+- **Interpretation**: E-0054 told a web preview to use "a fitted Reinhard-style stand-in until `_aces_pack` is known". For the common gameplay profile the coefficients are now known (E-0072, L2) and the inverse is a closed-form quadratic root, so nothing needs fitting and nothing is approximated on `y ∈ [0,1]`. What is genuinely unrecoverable is sharper than E-0054's "the brightest pixels": it is exactly the pre-tonemap region `x > 7.242`, a computable threshold rather than a vague highlight band. Two caveats travel with this entry: the coefficient group is inferred from asset floats and not from a type tree (T-18), and the whole result assumes the E-0072 group is the one uploaded for the profile being replicated. E-0054's default-Range Highlights observation is untouched here, and is already qualified by E-0071.
+- **Relates to**: E-0051, E-0054, E-0056, E-0057, E-0072; H-3
+
+### E-0074: The tone curve is per-profile, so a single global reference inverse is not safe: on WinnerCircle footage it misestimates midtones by up to 45%, and by up to 15% with GameFrontEnd
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: derived from E-0072 (no new game bytes read)
+- **Method**: For each of the three groups in E-0072, built the effective curve from its stored quadruple (E-0073), then measured the error a preview makes by assuming the common Narkowicz inverse: `x̂ = inv_common(min(fwd_profile(x), 1))`, scanning linear `x` over `[0.02, 1]` at 100,000 steps and reporting the worst relative error. The `min(.,1)` is the LDR screenshot's own clip.
+- **Observation**: The three curves saturate at different pre-tonemap values (7.242 / 4.857 / 4.407) and have different asymptotes (1.0329 / 1.0448 / 1.0737), so the "crushed highlight" band starts in a different place for each. Applying the common inverse to footage rendered by another profile gives:
+  ```
+  footage profile      worst midtone error from the common inverse
+  common (Narkowicz)    0.0%   (the inverse is exact, E-0073)
+  WinnerCircle         45.0%   at linear 0.473  (inverse returns 0.260)
+  GameFrontEnd         15.2%   at linear 0.401  (inverse returns 0.340)
+  ```
+- **Location**: n/a (derived)
+- **Interpretation**: "Use the Narkowicz inverse as the default" is right only in the sense of *default for the common gameplay profile*; it is not a global curve. For the two named exceptions the preview must key the inverse off the active post-effect profile, or fit it per screenshot — a 45% midtone error is far too large to absorb into an "error bound". Since the uniforms come from the active `CODPostEffectProfile` and not from the share code (E-0072), the profile identity is knowable per scene but not from the code string alone. Field identity is still inferred, not type-tree confirmed (T-18), so the two exception figures are only as good as E-0072's group.
+- **Relates to**: E-0072, E-0073, E-0075; H-3
+
+### E-0075: The white-point clamp does not bind for any of the three profile groups in E-0072, so ignoring it costs nothing on those profiles — but the field that carries it is still unidentified
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: derived from E-0051, E-0056 and E-0072 (no new game bytes read)
+- **Method**: E-0056 gives `_aces_whitePoint_scalar = whitePoint + 0.001`; E-0051 gives `x = min(rgb, _aces_whitePoint_scalar + 0.001)` before the curve. Compared each group's trailing float from E-0072 with that group's own saturation point from E-0073.
+- **Observation**: The clamp only changes the output when the white point is *below* the curve's own `y = 1` point, because then it truncates the curve and the effective ceiling becomes `y(whitePoint) < 1` instead of 1. For all three groups it sits above:
+  ```
+  group             asymptote a/c   x at y=1   whitePoint   clamp binds?
+  common (Narkowicz)      1.0329       7.242      50.000           no
+  WinnerCircle            1.0448       4.857       5.160           no
+  GameFrontEnd            1.0737       4.407       4.650           no
+  ```
+- **Location**: n/a (derived)
+- **Interpretation**: For these three profiles a preview that ignores the white point and clips at 1.0 makes no extra error, which is the "white-point check" T-17 asked for — with the result *negative* rather than a new parameter to model. Two limits on that: it covers only the three groups E-0072 read, and it is conditional on E-0072's trailing float actually being `whitePoint` (inferred from position in the record, not from a type tree, T-18). A profile that stores a white point below its own saturation point would show a hard ceiling under 1.0; a cheap in-game tell is a scene that should clip but whose brightest pixels stop measurably short of white.
+- **Relates to**: E-0051, E-0056, E-0072, E-0073; H-3
