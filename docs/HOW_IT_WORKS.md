@@ -80,9 +80,9 @@ Apex (Cranked), default white balance (E-0047):
 | `key2Delta` | `(−0.159, −0.068, 0.238, −0.020)` |
 | `keyLerp` | `(3.704, −0.111, 2.000, −2.000)` |
 
-## 4. Per-pixel colour (the Uber shader)
+## 4. Per-pixel colour (Uber vs one-pass forward tiers)
 
-Inside `CODM/PostEffect/Uber` (and inlined into many other shaders), when the one-pass toggle is on (E-0050, E-0051):
+Inside `CODM/PostEffect/Uber` when `_OnePassToggle == 0` (E-0050, E-0051, E-0070), and inlined into **190 forward, terrain, character, weapon, skybox, and particle shaders** across the 429-shader corpus when `_OnePassToggle == 1` / `ONEPASS_TONEMAPPING` is active (E-0076):
 
 ```
 L      = 0.2125·R + 0.7154·G + 0.0721·B          // Rec.709 of the linear pixel
@@ -92,11 +92,21 @@ key    = key0 + key1Delta·w1 + key2Delta·w2      // vec4
 rgb    = lerp(L, rgb, key.w)                     // saturation first
 rgb    = key.rgb * rgb                           // then colour + brightness
 rgb    = max(exposure, 0) * rgb
-rgb    = ACES_Narkowicz(rgb; _aces_pack, whitePoint)   // e = 0.14 hard-coded
-rgb    = pow(rgb, 0.4545)                        // ≈ 1/2.2 encode
+rgb    = ToneMapAndEncode(rgb)                   // tier-dependent (see below)
 ```
 
-Confidence: **L3** for the algebra (shader text); the runtime `_aces_pack` / white-point numbers are uniforms whose values were not read (**L2** for the exact curve shape).
+**How quality tiers switch `ToneMapAndEncode` (L3, E-0073 to E-0079):**
+
+| Graphics quality (`mDeviceLevel`) | Path (`CheckShouldUseHDR` + `Shader.globalMaximumLOD`) | Pre-grade bloom | Tone map + display encode |
+| --- | --- | --- | --- |
+| **Very High / Max (5, 6)** & **High (4) in lobby** | Multi-pass HDR (`RGB111110Float`) → `CODM/PostEffect/Uber`, `LOD 500/700` | Yes (`scene + bloom`, E-0071) | Narkowicz ACES (`_aces_pack`, `+0.14`) + `pow(y, 0.4545)` |
+| **High (4) in-match** (`InLobby == false`) | One-pass LDR (`mRTFormat = 7`), forward `LOD 500` (`_OnePassToggle = 1`) | No | Narkowicz ACES (`_aces_pack`, `+0.14`) + exact sRGB power `max(1.055·y^(1/2.4) − 0.055, 0)` |
+| **Medium (3)** | One-pass LDR, forward `LOD 300` | No | Narkowicz ACES (`_aces_pack`, `+0.14`) + `pow(y, 0.4545)` |
+| **Low (2) & Very Low (1)** (`LOD 120`/`220` & `100`) | One-pass LDR, forward `LOD 120` / `100` | No | Gamma-baked rational `s(91s + 6.1) / (s(91s + 6.5) + 0.1)`, `s = saturate(0.1·rgb)` (no `_aces_pack`, no `pow`) |
+
+Three side effects accompany one-pass mode (`VeryLow`–`Medium` and `High` in-match): Battle Royale's distant terrain ring (`CODM/Vista/VistaStandard`, driven by `_VistaApplyLowTierTonemap = IsOnePass() ? 1 : 0`) runs the `91s` rational curve **without** BCGS (E-0078); 20 transparent FX/particle shaders drop BCGS/ACES to `pow(0.4545)` only while `DeACES`/`UIBackground` skip their inverse-ACES pre-pass (E-0079); and there is **no colour-grading LUT** in any of the 429 shaders (E-0076).
+
+Confidence: **L3** for the shader algebra and tier routing; the runtime `_aces_pack` / white-point numbers come from profile data (**L2**, E-0072).
 
 What this settles against Filter Lab's fit:
 
@@ -139,12 +149,12 @@ Filter Lab (and any web preview) grades **already-tonemapped LDR screenshots**. 
 | Uniform packing + linear ramps | L3 | E-0047 |
 | Per-pixel grade + sat order + Rec.709 | L3 | E-0050 |
 | ACES tonemapper + gamma encode | L3 (form); common profile pack is Narkowicz after ×0.14 (L2) | E-0051, E-0056, E-0072 |
-| No LUT on this path | L3 | E-0050 (updates H-10) |
+| No LUT anywhere in shipped shaders | L3 | E-0050, E-0076 (all 429 shaders; updates H-10) |
 | Share-code parse/build in code | L3 (supersedes E-0049, E-0052) | E-0061 to E-0064 |
 | Exact `_aces_pack` / white point | L2 from profile floats; type tree and white point unconfirmed | E-0051, E-0056, E-0057, E-0072 |
-| Bloom vs grade order | L3: bloom added before grade | E-0071 |
+| Bloom vs grade order | L3: bloom added before grade in Uber | E-0071 |
 | HUD coverage | L1: scene only, not HUD | E-0067 |
-| Quality / API variants | L3: GLES=Vulkan variant set; grade always with ACES; `ONEPASS_TONEMAPPING` strips both | E-0069, E-0070 |
+| Quality / API / one-pass tiers | L3: GLES=Vulkan Uber; HDR Uber on VeryHigh/Extreme + High lobby; one-pass inline BCGS in 190 shaders below that (`LOD 500` ACES+sRGB, `300` ACES+`pow(0.4545)`, `120/100` `91s` rational); `VistaStandard` ungraded in one-pass | E-0069, E-0070, E-0073 to E-0079 |
 | Malformed-code toast | L1: "Invalid Share code" | E-0065, E-0068 |
 | Match against game screenshots | not done (would be L4) | — |
 
@@ -153,11 +163,11 @@ Filter Lab (and any web preview) grades **already-tonemapped LDR screenshots**. 
 1. The parser's numeric rejection rules beyond the exact 22-part count (out-of-range values, a single bad field, falloff upper bound), and what field 1 actually does at runtime. `ConstrainKeys` was not read. No further protection work beyond E-0061–E-0064.
 2. A type-tree confirmation of E-0072's profile 4-float group (`aces_a..d`) and of the trailing value that may be `whitePoint` (T-18). Common gameplay profiles reconstruct Narkowicz after ×0.14; some named profiles do not.
 3. Whether a downloaded hot fix can replace any of the above (the per-method guard in E-0049 allows it); findings describe what 1.0.60 ships.
-4. Pixel-exact L4 confirmation against in-game screenshots.
-5. The rest of the post-chain: sharpening, killcam/spectate/menus/ADS (issue #54). Bloom-before-grade in Uber is settled (E-0071); the HUD is not graded (E-0067). What drives `ONEPASS_TONEMAPPING` / `_VistaApplyLowTierTonemap` (T-19), and a Low vs Max in-game comparison (issue #50), are still open.
+4. Pixel-exact L4 confirmation against in-game screenshots, including an L1 Low vs Max and MP vs BR visual comparison (issue #50).
+5. The rest of the post-chain: sharpening, killcam/spectate/menus/ADS (issue #54), and `CODPostEffectChain.CheckSupport` (`0x9a1150c`, left undecoded on a transformed page). Bloom-before-grade in Uber (`E-0071`), ungraded HUD (`E-0067`), and one-pass / SubShader `LOD` routing (`E-0073`–`E-0079`) are settled at L3.
 
 ## See also
 
-- [Evidence.md](../Evidence.md) — E-0042 to E-0072
+- [Evidence.md](../Evidence.md) — E-0042 to E-0079
 - [FILTERLAB_MODEL.md](FILTERLAB_MODEL.md) — confirm/refute worksheet
 - [IMPORT_FLOW.md](IMPORT_FLOW.md) — pasting a code into Custom 1–5

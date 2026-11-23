@@ -72,14 +72,14 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 | --- | --- | --- | --- |
 | H-1 | The share code is 22 integers: preset slot, enabled, 4 Range values (shadows handle, shadows falloff, highlights handle, highlights falloff), then 4 groups (Simple, Shadows, Midtones, Highlights) of `hue_tint_brightness_saturation`. | L3 in shape, count and order: 22 decimal ints joined by `_` (E-0063, E-0064). Field 1 is stored per profile slot (`{0}{1}_Profile{2}`), not a global "enabled" bit, and the groups are Master/Dark/Middle/Bright. | E-0002, E-0042, E-0044, E-0045, E-0049, E-0061 to E-0064 |
 | H-2 | Hue is stored as `swatch × 125 + slider × 1.25` over 8 swatches 45° apart. | L3 (8 swatches × 45°, hue key `(swatch+slider)×45/360`) | E-0002, E-0044 |
-| H-3 | Grading runs in linear HDR light **before** a Reinhard-style tone map (`v = l / (1 − l)` undoes it). | L3 refuted as written (Reinhard): grade runs in linear light before an ACES-family tone map + `pow(1/2.2)` (E-0050, E-0051); the `+0.14` denominator is code-confirmed (E-0056) but the four coefficients are **not** Narkowicz's reference values, which appear nowhere in the binary (E-0057), and their setter side is data-driven (E-0056). Linear-before-tonemap half stands. | E-0003, E-0022, E-0034, E-0050, E-0051, E-0056, E-0057 , E-0072 |
+| H-3 | Grading runs in linear HDR light **before** a Reinhard-style tone map (`v = l / (1 − l)` undoes it). | L3 refuted as written (Reinhard): grade runs in linear light before an ACES-family tone map + `pow(1/2.2)` on Uber/Medium (`LOD 300`), exact piecewise sRGB on High one-pass (`LOD 500/700`), or a gamma-baked rational `s(91s+6.1)/(s(91s+6.5)+0.1)` on Low/VeryLow (`LOD 120/100`) (E-0050, E-0051, E-0077); the `+0.14` denominator is code-confirmed (E-0056), the four coefficients are settings data rather than binary literals (E-0057) that often reconstruct Narkowicz after ×0.14 (E-0072). Linear-before-tonemap half stands across all tiers. | E-0003, E-0022, E-0034, E-0050, E-0051, E-0056, E-0057, E-0072, E-0076, E-0077 |
 | H-4 | Tint multiplies by a per-swatch colour with weight `1 − (1 − tint/100)^1.5`; the swatch colours are not a plain hue wheel. | L3 refuted as written: colour is `HSVToRGB(hue, tint, 1)`, linear in tint (E-0046) | E-0003, E-0046 |
 | H-5 | A Shadows/Midtones/Highlights tint also darkens, by an amount that depends on the swatch's luminance. | L3 supported: zone key × Rec.601 luma of its colour; master not scaled | E-0003, E-0046 |
 | H-6 | Saturation is applied before tint; Saturation 100 ≈ 1.75× chroma. | L3 order supported (sat before colour multiply, E-0050); 1.75× top refuted (key 0–2, ×2 at panel 100, E-0046) | E-0003, E-0046, E-0050 |
 | H-7 | Brightness is an exposure gain: 0 is black, linear rise above 50 to ≈2.4× at 100 (≈3.3× for Shadows). | L3 partly refuted: key gain `1 + bri`, 0–2×, same for every zone; 2.4/3.3 are ACES+gamma artefacts (E-0051). The camera exposure is a separate stage with its own gain (`1/(100·1.2·s0·s2²/s1)`, E-0059), so "brightness" and "exposure" are two different multipliers | E-0003, E-0046, E-0051, E-0059 |
 | L3 supported for the ramps, qualified for default Highlights: linear `saturate` ramps on Rec.709 luma; default Highlights weight 0 for every *un-bloomed* LDR pixel (E-0050, E-0054), but bloom is added before the grade and the sum is not clamped, so luma can exceed 1 (E-0071) | E-0003, E-0021, E-0045, E-0047, E-0050, E-0054, E-0071 |
 | H-9 | The game is built on Unity with IL2CPP, so filter logic splits between C# (compiled native code + `global-metadata.dat`) and shaders/LUTs in asset bundles. Refined by E-0008: there is no `libil2cpp.so`; the compiled code is most likely inside a 275 MB `libunity.so`. | L2 | E-0004, E-0008, E-0010, E-0011, E-0025, E-0026, E-0061 |
-| H-10 | The filter is built on Unity's own "Shadows, Midtones, Highlights" colour adjustment (which also has 4 range values: shadows start/end, highlights start/end), probably baked into a LUT. | L3 refuted for the displayed path: Uber fragment is pure arithmetic on four uniforms, no LUT sampler (E-0050). Custom BCGS, not Unity's stock SMH adjustment. | E-0004, E-0021, E-0022, E-0023, E-0027, E-0030, E-0047, E-0048, E-0050 |
+| H-10 | The filter is built on Unity's own "Shadows, Midtones, Highlights" colour adjustment (which also has 4 range values: shadows start/end, highlights start/end), probably baked into a LUT. | L3 refuted across all 429 shaders: Uber (`E-0050`) and 190 forward/sky/particle shaders (`E-0076`) inline the same 4-uniform BCGS arithmetic with no LUT sampler on any quality tier. | E-0004, E-0021, E-0022, E-0023, E-0027, E-0030, E-0047, E-0048, E-0050, E-0076 |
 
 ## Entries
 
@@ -1332,3 +1332,182 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 - **Location**: decoded Main stream; examples at the 6500 K slot of the E-0035 profiles in `scenes#other.pak` / `CAB-0cf421f670c1c36086b0400f75d98eee`
 - **Interpretation**: E-0057 is still right that the literals 2.51 / 2.43 / 0.59 do not occur in `libunity.so` or the metadata. The common *asset* values are those literals divided by 0.14, and `SetACESParam` multiplies 0.14 back on (E-0056), so a profile that stores this group uploads the Narkowicz pack at runtime. The field mapping (`aces_a..d`, then perhaps `whitePoint`) is inferred from that arithmetic, from the repeated 4-tuple, and from the metadata names — not from a type tree — so this stays L2. The trailing 50 / 5.16 / 4.65 may be white point (unconfirmed). Because some profiles store a different group, a Filter Lab preview should not assume one global curve: the uniforms come from the active post-effect profile, not from the share code. T-18 remains open for a type-tree confirmation.
 - **Relates to**: E-0035, E-0056, E-0057; H-3; issue #49, T-18
+
+### E-0073: `OpenOnePassToneMapping` enables `ONEPASS_TONEMAPPING`, writes `_OnePassToggle = 1` and FX blend uniforms, and still uploads the global ACES, BCGS, and exposure parameters
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-6, Q-4, Q-2
+- **Artifact**: A-1 (split A-1.1: `assets/bin/Data/Managed/Metadata/global-metadata.dat`; split A-1.2: `lib/arm64-v8a/libunity.so`)
+- **Method**: Capstone 5.0.7 disassembly on plain (untransformed) `il2cpp` pages, paired with per-method metadata usage lists (`E-0062`) and the class field-offset table (`0x101373b0`): `ShaderIDs..cctor` (`0xb227594`, pages `0x7000`–`0xa000`), `ShaderKeywords..cctor` (`0xb22a724`, page `0xa000`), `GameEngine.SceneSetting.OnePassUniformToggle` (`0x9963354`, page `0x3000`), `OpenOnePassToneMapping` (`0x996517c`, page `0x5000`), `CloseOnePassToneMapping` (`0x9965bd8`, page `0x5000`), `IsOnePass` (`0x9965ca8`, page `0x5000`), and `GameBase.GameFramework.StartLogin` (`0x7698f68`, page `0x8000`).
+- **Observation**: `ShaderIDs..cctor` (`TypeInfo` `[0x10446f50]`, static fields `[+0x78]`) initializes property IDs `_CameraExposure` at `+0x54` (`0xb2278dc`), `_OnePassToggle` at `+0x134` (`0xb2280bc`), `_DstBlendFX` at `+0x138` (`0xb2280e0`), `_SrcBlendFX` at `+0x13c` (`0xb228104`), `_SrcAlphaBlendUI` at `+0x144` (`0xb22814c`), `_gDepthTexture1` at `+0x324` (`0xb22922c`), and `_VistaApplyLowTierTonemap` at `+0x578` (`0xb22a718`). `ShaderKeywords..cctor` (`TypeInfo` `[0x104492c8]`, static fields `[+0x78]`) stores `"ONEPASS_TONEMAPPING"` at `+0x40` (`0xb22a8a8`). `OnePassUniformToggle(bool)` (`0x9963354`) writes `_SrcAlphaBlendUI = 5.0`, then on `true` writes `_OnePassToggle = 1.0`, `_SrcBlendFX = 1.0`, `_DstBlendFX = 10.0`, and on `false` writes `_OnePassToggle = 0.0`, `_SrcBlendFX = 5.0`, `_DstBlendFX = 1.0`, and `_gDepthTexture1 = Texture2D.blackTexture`. `OpenOnePassToneMapping(CODPostEffectProfile, BCGSColorGradingSetting)` (`0x996517c`) calls `Shader.EnableKeyword("ONEPASS_TONEMAPPING")`, `OnePassUniformToggle(true)`, falls back to `CODPostEffectProfile.Default` (`0x998bc3c`) when `profile == null`, calls `SetACESParam(profile.+0x30)` (`0x99631ec`), selects `bcgs` if non-null else `profile.+0x20`, calls `SetBCGSParam(bcgs, null)` (`0x9965324`), and tail-calls `SetExposureParam(profile.+0x28, true)` (`0x99657c8`). `CloseOnePassToneMapping()` (`0x9965bd8`) calls `Shader.DisableKeyword("ONEPASS_TONEMAPPING")` and tail-calls `OnePassUniformToggle(false)`. `IsOnePass()` (`0x9965ca8`) tail-calls `Shader.IsKeywordEnabled("ONEPASS_TONEMAPPING")`. `GameFramework.StartLogin` (`0x7699004`) calls `OpenOnePassToneMapping(null, null)`.
+- **Location**: `libunity.so` VAs `0xb227594`–`0xb22a8ac`, `0x9963354`–`0x99634e8`, `0x996517c`–`0x99652cc`, `0x9965bd8`–`0x9965d18`, `0x7699004`
+- **Excerpt**:
+  ```
+  0x99651f4: ldr  x1, [x8, #0x40]       ; "ONEPASS_TONEMAPPING"
+  0x99651f8: bl   #0xaaa9dc0            ; Shader.EnableKeyword
+  0x9965218: mov  w1, #1
+  0x996521c: bl   #0x9963354            ; SceneSetting.OnePassUniformToggle
+  0x996526c: ldr  x21, [x20, #0x30]
+  0x9965288: bl   #0x99631ec            ; SceneSetting.SetACESParam
+  0x996528c: cbnz x19, #0x9965294
+  0x9965290: ldr  x19, [x20, #0x20]
+  0x99652ac: mov  x1, x19
+  0x99652b0: mov  x2, xzr
+  0x99652b4: bl   #0x9965324            ; SceneSetting.SetBCGSParam
+  0x99652b8: ldr  x1, [x20, #0x28]
+  0x99652cc: b    #0x99657c8            ; SceneSetting.SetExposureParam
+  ```
+- **Interpretation**: Resolves E-0060's unnamed property slots on the `SceneSetting` class used in gameplay (`0x996xxxx`). Entering one-pass mode does **not** turn off BCGS or ACES globally: although `ONEPASS_TONEMAPPING` and `_OnePassToggle = 1.0` strip the grade and tone map out of `CODM/PostEffect/Uber` (`E-0070`), `OpenOnePassToneMapping` immediately uploads the global ACES, BCGS (preferring an explicit `BCGSColorGradingSetting` argument over the profile's default), and exposure uniforms so forward shaders can consume them directly, while switching FX blend factors from standard alpha (`SrcAlpha=5, One=1`) to premultiplied (`One=1, OneMinusSrcAlpha=10`) for LDR rendering. `StartLogin` puts the client into one-pass mode with `CODPostEffectProfile.Default` before any scene camera initializes.
+- **Relates to**: E-0050, E-0055, E-0056, E-0059, E-0060, E-0070; Q-6, Q-4; issue #59, T-19
+
+### E-0074: `CODPostEffectChain.CheckShouldUseHDR` and `CheckRTFormat` disable HDR render targets below High, and on High when `InLobby` is false or `UseOnePassWithHigh` is set, while `ForceUpdateBCGS` still uploads `m_OverrideBCGS` globally
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-6, Q-4
+- **Artifact**: A-1 (split A-1.1: `assets/bin/Data/Managed/Metadata/global-metadata.dat`; split A-1.2: `lib/arm64-v8a/libunity.so`)
+- **Method**: Mapped `CODPostEffectChain` (`td=19522`) field offsets from `0x101373b0` and disassembled its plain-page methods (`(va & 0xf000) ∉ {0x0000, 0x1000, 0x2000, 0xf000}`): `IsEnablePostProcess` (`0x9a16418`), `CheckRTFormat` (`0x9a16628`), `GetBCGS` (`0x9a16714`), `CheckShouldUseHDR` (`0x9a16958`), `ChangeHDR` (`0x9a169ec`), `ApplyPostEffectProfile` (`0x9a16a9c`), `get_UseUber` (`0x9a1de94`), `UpdateFlag` (`0x9a1e638`), `PostFinalPass` (`0x9a2c00c`), `ForceUpdateBCGS` (`0x9a35bc4`), `ForceUpdateEditor` (`0x9a38b98`), `SetDeviceLevel` (`0x9a38c58`), and `DoPostFinalPassWithCapture` (`0x9a3c384`). Methods on transformed pages (`CheckNightGameMode` `0x9a10530`, `CheckSupport` `0x9a1150c`) were not decoded.
+- **Observation**: On `CODPostEffectChain`, `+0x1c` is `mRTFormat`, `+0xd0` `mPostEffectProfile`, `+0xe8` `InLobby` (`bool`), `+0xec` `mDeviceLevel` (`int`), `+0x200` `mSupportHDR` (`bool`), `+0x201` `mUseOnePass` (`bool`), `+0x204` `UseOnePassWithHigh` (`int`/`enum`), `+0x488` `mUseSimpleACES` (`bool`), `+0x490` `mUberMat`, and `+0x920` `m_OverrideBCGS`. `ForceUpdateEditor` (`0x9a38bf0`) reads `SystemSetting.m_ActingUserSettingLevel` (`+0x84`) into `CheckNightGameMode` and stores the return value in `mDeviceLevel` (`+0xec`); `SetDeviceLevel` (`0x9a38c7c`) writes `mDeviceLevel` directly. `CheckShouldUseHDR` (`0x9a16958`) returns `0` if `mDeviceLevel < 4` or `UseOnePassWithHigh == 1`; if `mDeviceLevel == 4`, returns `(UseOnePassWithHigh | InLobby) != 0`; otherwise (`mDeviceLevel >= 5`) returns `1`. `CheckRTFormat` (`0x9a16628`) calls `CheckShouldUseHDR`: if `0`, it stores `mRTFormat = 7`; if non-zero, it probes `0x3b9eb24` (`SystemInfo.SupportsRenderTextureFormat`) with `0x16` (`RGB111110Float`), then `8`, `2`, `7`, storing the first supported value in `mRTFormat`. `IsEnablePostProcess` (`0x9a16418`) returns `mUseOnePass == 0`. `UpdateFlag` (`0x9a1e964`) packs `mUseSimpleACES` (`+0x488`) into bit 19 of `mEffectFlag` (`+0x1a8`), which `get_UseUber` (`0x9a1de94`) and `PostFinalPass` (`0x9a2c00c`) test before blitting `mUberMat` (`+0x490`, e.g. `DoPostFinalPassWithCapture` `0x9a3c410`). `GetBCGS` (`0x9a167ec`) returns `m_OverrideBCGS` (`+0x920`) when non-null and else `profile.+0x20`, and `ForceUpdateBCGS` (`0x9a35bec`–`0x9a35c24`) passes `GetBCGS()` unconditionally to `SceneSetting.SetBCGSParam` (`0x9965324`). `ChangeHDR` (`0x9a16a20`) and `ApplyPostEffectProfile` (`0x9a16be0`) call `CheckSupport` (`0x9a1150c`), which sits on transformed page `0x1000`.
+- **Location**: `libunity.so` VAs `0x9a16418`–`0x9a16a60`, `0x9a1de94`, `0x9a1e964`, `0x9a2c00c`, `0x9a35bc4`–`0x9a35c24`, `0x9a38b98`–`0x9a38c88`, `0x9a3c410`
+- **Excerpt**:
+  ```
+  0x9a1696c: ldr  w8, [x0, #0xec]       ; mDeviceLevel
+  0x9a16970: cmp  w8, #4
+  0x9a16974: b.lt #0x9a16984            ; < 4 -> return 0
+  0x9a16978: ldr  w9, [x0, #0x204]      ; UseOnePassWithHigh
+  0x9a1697c: cmp  w9, #1
+  0x9a16980: b.ne #0x9a1698c
+  0x9a16984: mov  w0, wzr
+  0x9a16988: ret
+  0x9a1698c: cmp  w8, #4
+  0x9a16990: b.ne #0x9a169a8            ; > 4 -> return 1
+  0x9a16994: ldrb w8, [x0, #0xe8]       ; InLobby
+  0x9a16998: orr  w8, w9, w8
+  0x9a1699c: cmp  w8, #0
+  0x9a169a0: cset w0, ne
+  0x9a169a4: ret
+  ```
+- **Interpretation**: With `SystemSetting`'s 1-based quality levels (`1=VeryLow, 2=Low, 3=Medium, 4=High, 5=VeryHigh, 6=Extreme`, E-0075), HDR `RGB111110Float` (`0x16`) + `Uber` multi-pass tone mapping is used only on **VeryHigh and Extreme** (`>= 5`) and on **High in the lobby** (`mDeviceLevel == 4` with `InLobby == true` and `UseOnePassWithHigh == 0`), provided the GPU supports format `0x16`. **VeryLow, Low, Medium, and High in-match** (`mDeviceLevel == 4, InLobby == false`) force `mRTFormat = 7` (LDR `Default`) and run the one-pass path instead (`mUseOnePass = true`, `IsEnablePostProcess() == false`). Crucially, `GetBCGS()` returns `m_OverrideBCGS` (the custom Graphic Style / share-code grade) and `ForceUpdateBCGS` uploads it to global shader uniforms even when `Uber` is off. Because `CheckSupport` (`0x9a1150c`) and `CheckNightGameMode` (`0x9a10530`) sit on `0x1000`/`0x0000` pages, the exact `CheckSupport -> Open/CloseOnePassToneMapping` wire-up inside `0x9a1150c` was left undecoded per project scope.
+- **Relates to**: E-0055, E-0060, E-0070, E-0073, E-0075; Q-6; issue #59, #50, T-19
+
+### E-0075: `SystemSetting` maps quality levels `1..6` (`VeryLow..Extreme`) to `Shader.globalMaximumLOD` `{100, 120 (or 220), 300, 500, 500, 700}`
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: A-1 (split A-1.1: `assets/bin/Data/Managed/Metadata/global-metadata.dat`; split A-1.2: `lib/arm64-v8a/libunity.so`)
+- **Method**: Mapped `GameEngine.SystemSetting` (`td=23187`) field offsets from `0x101373b0`; disassembled plain-page methods `SystemSetting..ctor` (`0x66aed8c`, page `0xe000`), `PrepareQualitySettingValues` (`0x66b8120`, page `0x8000`), `InternalApplySetting` (`0x66b89f8`, page `0x8000`), `get_ShaderLOD` (`0x66c4f5c`, page `0x4000`), and `UnityEngine.Shader.set_globalMaximumLOD` (`0xaaa9e6c`, page `0x9000`); resolved `RuntimeHelpers.InitializeArray`'s `FieldInfo` usage `781` via `global-metadata.dat` `fieldRefs` (`0x3cdec18 + 781×6`) to `<PrivateImplementationDetails>` (`td=53145`, `fi=364189`) default-value blob at `0x21577b4 + 0x5d19a`.
+- **Observation**: On `SystemSetting`, `+0x68` is `m_ShaderLODSetting`, `+0x80` `m_UserSettingLevel`, `+0x84` `m_ActingUserSettingLevel`, `+0x88` `m_DeviceDefaultLevel`, and `+0x230` `m_ShaderLOD`. `SystemSetting..ctor` (`0x66aee10`–`0x66aee4c`) allocates `new int[7]` for `m_ShaderLODSetting` and calls `InitializeArray` with `$field-69FBB7DF2B4F6AF2CCBA04F63676BF4D6328400A` (`fi=364189`), whose 28-byte initializer in `global-metadata.dat` is `(100, 100, 120, 300, 500, 500, 700)`. `PrepareQualitySettingValues` (`0x66b8174`–`0x66b81dc`) clamps `m_UserSettingLevel` to `[0, m_ShaderLODSetting.Length - 1]`, sets `m_ShaderLOD = m_ShaderLODSetting[idx]`, and when `m_UserSettingLevel == 2` and `m_DeviceDefaultLevel >= 4`, adds `0x64` (`100`) so `m_ShaderLOD` becomes `220`. `InternalApplySetting` (`0x66b8a78`–`0x66b8ab8`) clamps `m_ShaderLOD` to `[0x64, 0x2bc]` (`[100, 700]`) and invokes icall `0x3bc8ccc` (the same icall resolved by `Shader.set_globalMaximumLOD` at `0xaaa9e74`), then enables `"USE_4BONES"` if `Shader.globalMaximumLOD >= 0x1f4` (`500`) and disables it otherwise (`0x66b8ac8`–`0x66b8ae8`).
+- **Location**: `libunity.so` VAs `0x66aee10`–`0x66aee4c`, `0x66b8174`–`0x66b81dc`, `0x66b8a78`–`0x66b8ae8`, `0xaaa9e6c`; `global-metadata.dat` offset `0x21b494e`
+- **Excerpt**:
+  ```
+  0x66b81b0: add  x8, x21, w8, sxtw #2  ; &m_ShaderLODSetting[idx]
+  0x66b81b4: ldr  w21, [x19, #0x80]     ; m_UserSettingLevel
+  0x66b81b8: ldr  w8, [x8, #0x20]       ; {100,100,120,300,500,500,700}[idx]
+  0x66b81bc: cmp  w21, #2
+  0x66b81c0: str  w8, [x19, #0x230]     ; m_ShaderLOD
+  0x66b81c4: b.ne #0x66b81dc
+  0x66b81c8: ldr  w9, [x19, #0x88]      ; m_DeviceDefaultLevel
+  0x66b81cc: cmp  w9, #4
+  0x66b81d0: b.lt #0x66b81dc
+  0x66b81d4: add  w8, w8, #0x64         ; 120 + 100 = 220
+  0x66b81d8: str  w8, [x19, #0x230]
+  ```
+- **Interpretation**: Unity selects the highest SubShader whose `LOD <= Shader.globalMaximumLOD`. Consequently: `VeryLow (1) -> 100`, `Low (2) -> 120` on low/mid hardware (`m_DeviceDefaultLevel < 4`) or `220` on High+ hardware (`>= 4`), `Medium (3) -> 300`, `High (4) -> 500`, `VeryHigh (5) -> 500`, and `Extreme/Max (6) -> 700`. On shaders whose SubShader LOD ladder is `{700, 500, 300, 120, 100}` (`E-0077`), both `120` and `220` select the `LOD 120` SubShader.
+- **Relates to**: E-0003, E-0074, E-0077; Q-6; issue #59, #50, T-19
+
+### E-0076: Across all 429 `Shader` assets in A-1 (`364` Main + `65` Base), 190 forward, skybox, terrain, and particle shaders inline the exact 4-uniform BCGS grade alongside `CODM/PostEffect/Uber`
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-6, Q-4, Q-2
+- **Artifact**: A-1 (split A-1.1: `assets/bin/Data`; split A-1.4: `assets/AssetBundle/base/AssetBundle_base_0.pak`; splits A-1.5, A-1.6)
+- **Method**: Decoded all `166,878` Oodle records in `AssetBundle_base_0.pak` (`5,111` `UnityFS` bundles, including `_codm_shader.pak` -> `CAB-868ac26fe1c0428efea1a226b42fe77f`, `118,819,780` bytes) with `pyooz` (`ooz.decompress`), and loaded `base.apk`'s `assets/bin/Data` with UnityPy 1.25.4; verified `split_AssetPackPatch1.apk` and `split_AssetPackConfig.apk` carry `0` additional shader `.pak` bundles. Extracted all `429` `Shader` objects (`364` Main + `65` Base), recovered exact `m_ParsedForm.m_Name` for all `429` (`0` unknown), and decompressed **every** GLES3x `SZSK`/zstd SubShader blob (`(m_Platforms[k] & 0xff) == 9`, `zstandard` `stream_reader(..., read_across_frames=True)`).
+- **Observation**: The `429` shaders partition exhaustively into: (1) `1` post-process shader (`CODM/PostEffect/Uber`, `CAB-868ac26fe1c0428efea1a226b42fe77f` `path_id=26`), the **only** shader gated by `0.0 >= _OnePassToggle`; (2) `190` forward, terrain, character, weapon, skybox, and particle shaders (`188` Main + `2` Base) whose GLES3 fragment programs inline the identical 4-uniform BCGS evaluation (`dot(rgb, vec3(0.2125, 0.7154, 0.0721))`, `clamp(L * keyLerpData.xz + keyLerpData.yw, 0, 1)`, `key0 + key1Delta*w1 + key2Delta*w2`, saturation before `key.rgb * rgb`), with `48` declaring `ONEPASS_TONEMAPPING` and `142` gating via `0.0 < _OnePassToggle` and/or SubShader `LOD`; (3) `1` distant terrain shader (`CODM/Vista/VistaStandard`, `path_id=4616`) declaring `_VistaApplyLowTierTonemap` without BCGS (`E-0078`); (4) `20` `ONEPASS_TONEMAPPING` FX/particle shaders applying `pow(x, 0.4545)` without BCGS or ACES (`E-0079`); (5) `10` `ONEPASS_TONEMAPPING` `DeACES`/`UIBackground`/UI/decal shaders (`E-0079`); and (6) `207` plain unlit, UI, shadow, depth, and post-helper shaders with neither BCGS, ACES, nor `ONEPASS_TONEMAPPING`. None of the `429` shaders samples a 2D or 3D colour-grading LUT texture.
+- **Location**: `CAB-868ac26fe1c0428efea1a226b42fe77f` (`357` shaders) + `7` bundle shaders in A-1.4; `assets/bin/Data` (`65` shaders) in A-1.1
+- **Interpretation**: Answers E-0070's open question: `ONEPASS_TONEMAPPING` and `_OnePassToggle = 1` strip the grade and tone map from `Uber` because **190 forward/skybox/particle shaders execute that exact same 4-uniform BCGS grade + tone map at the end of their own fragment shader** when rendering directly to an LDR target (`E-0073`, `E-0074`). Conversely, when `Uber` is active (`ONEPASS_TONEMAPPING` disabled, `_OnePassToggle = 0`, `LOD >= 500`), those forward shaders bypass their inline BCGS+tonemap block and output linear HDR scene colour for `Uber` to composite with bloom (`E-0071`) and grade once. Also refutes H-10's LUT hypothesis across the entire shipped shader corpus, not just `Uber`.
+- **Relates to**: E-0023, E-0050, E-0070, E-0071, E-0073, E-0074, E-0077; H-3, H-10; Q-6, Q-4; issue #59, #50, T-19
+
+### E-0077: In 106 multi-LOD core shaders (`CODStandard*`, `CODM/Terrain/*`, `Special Weapon/*`), `LOD 700/500` uses ACES + exact sRGB, `LOD 300` uses ACES + `pow(0.4545)`, and `LOD 120/100` keeps BCGS but replaces ACES with `s(91s + 6.1) / (s(91s + 6.5) + 0.1)`
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-6, Q-2, Q-4
+- **Artifact**: A-1 (split A-1.4: `CAB-868ac26fe1c0428efea1a226b42fe77f`, e.g. `CODStandard Static` `path_id=956`, `CODStandard Terrain` `path_id=938`, `CODStandard Hair` `path_id=1004`, `CODM/Terrain/3Tex_VertexBlend_NormSpecRealtime` `path_id=1015`)
+- **Method**: Read the `m_Platforms` header array right before the `SZSK` stream table in each `Shader` asset, where `m_Platforms[k] = (SubShader_LOD << 8) | GraphicsAPI` (`9` = GLES3x, `18` = Vulkan), and compared the decompressed GLES3 fragment `main()` across `LOD` `700` (`0x2bc09`), `500` (`0x1f409`), `300` (`0x12c09`), `120` (`0x07809`), and `100` (`0x06409`).
+- **Observation**: In `106` of the `190` BCGS forward shaders (including `CODStandard Static` `956`, `CODStandard Hair` `1004`, `CODStandard Terrain` `938`, `CODM/Terrain/3Tex_VertexBlend_NormSpecRealtime` `1015`, `Special Weapon/Glasslike` `1000`, `Special Weapon/Lava` `1007`), every SubShader tier keeps the identical 4-uniform BCGS grade followed by `* vec3(_CameraExposure)`, then branches by SubShader `LOD`:
+  - `LOD 700` & `LOD 500` (`0x2bc09`, `0x1f409`): gated by `if (0.0 < _OnePassToggle)`; runs `min(c, _aces_whitePoint_scalar)`, `(c*(a*c+b))/(c*(z*c+w)+0.14)` (`_aces_pack`, no `_ExposueOffsetValue`, no `+0.001` bias), and **piecewise-linear-free exact sRGB power** `max(exp2(log2(max(y, 0.0)) * 0.416666657) * 1.05499995 - 0.0549999997, 0.0)`.
+  - `LOD 300` (`0x12c09`): runs `_aces_pack` with `+0.14` and encodes with `exp2(log2(max(y, 1e-4)) * 0.45449999)` (unconditional in `956`/`938`/`1004`; gated by `0.0 < _OnePassToggle` in `1015`).
+  - `LOD 120` & `LOD 100` (`0x07809`, `0x06409`): omits `_aces_pack`, `_aces_whitePoint_scalar`, and any subsequent `pow`; instead computes `s = clamp(c * _CameraExposure * 0.1, 0.0, 1.0)` and outputs `s * (91.0 * s + 6.0999999) / (s * (91.0 * s + 6.5) + 0.100000001)` directly to `SV_Target0.xyz`.
+  Vulkan (`api = 18`) carries the matching per-LOD `SZSK` table (`0x2bc12`, `0x1f412`, `0x12c12`, `0x07812`). The remaining `70` ACGS-pack BCGS shaders keep `_aces_pack` across their SubShaders, while `7` shaders (`LobbyHair_BR(Legacy)` `1032` & Base `1`, `CODMStandardThinFilmIn` `2418`, `CODStandard Static Addlight Shadow Only` `3122`, `WeaponSpine` `3455`, `CODStandard BackgroundCard` `980`, `GKLandscape` `1697`) use `BCGS + 91s` rational only.
+- **Location**: `CAB-868ac26fe1c0428efea1a226b42fe77f`, `path_id=956` (`CODStandard Static`), `SZSK[1]` (`0x2bc09`), `SZSK[2]` (`0x1f409`), `SZSK[3]` (`0x12c09`), `SZSK[4]` (`0x07809`), `SZSK[5]` (`0x06409`)
+- **Excerpt**:
+  ```
+  u_xlat16_0 = key1Delta * u_xlat16_3.xxxx + key0;
+  u_xlat16_0 = key2Delta * u_xlat16_3.yyyy + u_xlat16_0;
+  u_xlat16_22 = u_xlat16_22 * u_xlat16_0.w + (-u_xlat16_22);
+  u_xlat16_1.xyz = u_xlat16_1.xyz * u_xlat16_0.www + (-vec3(u_xlat16_22));
+  u_xlat16_1.xyz = u_xlat16_0.xyz * u_xlat16_1.xyz;
+  u_xlat16_1.xyz = u_xlat16_1.xyz * vec3(_CameraExposure);
+  u_xlat16_1.xyz = u_xlat16_1.xyz * vec3(0.100000001, 0.100000001, 0.100000001);
+  u_xlat16_1.xyz = clamp(u_xlat16_1.xyz, 0.0, 1.0);
+  u_xlat16_3.xyz = u_xlat16_1.xyz * vec3(91.0, 91.0, 91.0) + vec3(6.0999999, 6.0999999, 6.0999999);
+  u_xlat16_3.xyz = u_xlat16_1.xyz * u_xlat16_3.xyz;
+  u_xlat16_4.xyz = u_xlat16_1.xyz * vec3(91.0, 91.0, 91.0) + vec3(6.5, 6.5, 6.5);
+  u_xlat16_1.xyz = u_xlat16_1.xyz * u_xlat16_4.xyz + vec3(0.100000001, 0.100000001, 0.100000001);
+  SV_Target0.xyz = u_xlat16_3.xyz / u_xlat16_1.xyz;
+  ```
+- **Interpretation**: Combined with `E-0074` and `E-0075`, CODM actually has **four** distinct tone-map + display-encoding regimes behind the **same** linear BCGS colour grade:
+  1. **VeryHigh / Extreme (`LOD 500/700`, HDR `Uber`):** bloom added before grade (`E-0071`), BCGS grade, `(_CameraExposure + _ExposueOffsetValue)`, Narkowicz ACES (`_aces_pack`), `pow(x, 0.4545)`.
+  2. **High in-match (`LOD 500`, one-pass forward):** no bloom, BCGS grade, `_CameraExposure` only, Narkowicz ACES (`_aces_pack`), and `max(1.055 * x^(1/2.4) - 0.055, 0)` (up to `~8/255` darker than `x^0.4545` in deep shadows).
+  3. **Medium (`LOD 300`, one-pass forward):** no bloom, BCGS grade, `_CameraExposure`, Narkowicz ACES (`_aces_pack`), `pow(x, 0.4545)`.
+  4. **Low & VeryLow (`LOD 120` / `220` & `LOD 100`, one-pass forward):** no bloom, **full 4-uniform BCGS grade preserved**, `_CameraExposure`, then the gamma-baked filmic rational `y = s(91s + 6.1)/(s(91s + 6.5) + 0.1)` with `s = clamp(0.1*x, 0, 1)` (an ALU-free Hejl/Burgess-Dawson-style curve that already outputs display-encoded sRGB without `log2`/`exp2`, mapping `x=0 -> 0`, `x=0.18 -> 0.449`, `x=1 -> 0.858`, `x>=10 -> 0.995` and ignoring profile `_aces_pack` differences such as `E-0072`). This explains why `E-0003` saw custom share codes work on Oppo F11 (Low) while exhibiting slight highlight/shadow rolloff differences vs Infinix GT50 Pro (Max).
+- **Relates to**: E-0003, E-0050, E-0051, E-0071, E-0072, E-0074, E-0075, E-0076; H-3; Q-6, Q-2; issue #59, #50, T-19
+
+### E-0078: `CODPostEffectChain.UpdateFlag` sets `_VistaApplyLowTierTonemap = SceneSetting.IsOnePass() ? 1 : 0`, and only `CODM/Vista/VistaStandard` (`path_id=4616`) reads it — applying the `91s` curve without BCGS
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: A-1 (split A-1.2: `lib/arm64-v8a/libunity.so`; split A-1.4: `CAB-868ac26fe1c0428efea1a226b42fe77f`, `path_id=4616`)
+- **Method**: Disassembled `CODPostEffectChain.UpdateFlag` (`0x9a1e638`–`0x9a1eddc`, plain page `0xe000`) with Capstone 5.0.7, and searched all `429` decoded shaders (`E-0076`) for `_VistaApplyLowTierTonemap`.
+- **Observation**: In `CODPostEffectChain.UpdateFlag`, at `0x9a1eaf4`–`0x9a1ecd8`, when `Application.isPlaying` (`icall 0x3b9a74c`) returns non-zero, the method loads `ShaderIDs._VistaApplyLowTierTonemap` (`[0x10446f50]->static_fields[+0x578]`), calls `GameEngine.SceneSetting.IsOnePass()` (`0x9965ca8`), selects `1.0f` on non-zero or `0.0f` on zero (`fcsel s8, s1, s0, ne`), and calls `Shader.SetGlobalFloat` (`icall 0x3bc8d50`). Across all `429` shaders in A-1, **only one** shader declares `_VistaApplyLowTierTonemap`: `CODM/Vista/VistaStandard` (`CAB-868ac26fe1c0428efea1a226b42fe77f`, `path_id=4616`). Its GLES3 fragment (`SZSK[1]`, `LOD 100`) declares neither `key0`, `key1Delta`, `key2Delta`, `keyLerpData`, nor `_aces_pack`; instead it computes `s = clamp(max(_ExposueOffsetValue + _CameraExposure, 0.0) * c * 0.1, 0.0, 1.0)`, evaluates `r = s*(91s + 6.1)/(s*(91s + 6.5) + 0.1)`, and writes `(0.5 < _VistaApplyLowTierTonemap) ? r : c` to `SV_Target0.xyz`.
+- **Location**: `libunity.so` VA `0x9a1ec64`–`0x9a1ecd8`; `CAB-868ac26fe1c0428efea1a226b42fe77f` `path_id=4616` (`SZSK[1]`, program `4`)
+- **Excerpt**:
+  ```
+  u_xlat16_20 = _ExposueOffsetValue + _CameraExposure;
+  u_xlat16_20 = max(u_xlat16_20, 0.0);
+  u_xlat16_3.xyz = vec3(u_xlat16_20) * u_xlat16_2.xyz;
+  u_xlat16_3.xyz = u_xlat16_3.xyz * vec3(0.100000001, 0.100000001, 0.100000001);
+  u_xlat16_3.xyz = clamp(u_xlat16_3.xyz, 0.0, 1.0);
+  u_xlat16_4.xyz = u_xlat16_3.xyz * vec3(91.0, 91.0, 91.0) + vec3(6.0999999, 6.0999999, 6.0999999);
+  u_xlat16_4.xyz = u_xlat16_3.xyz * u_xlat16_4.xyz;
+  u_xlat16_5.xyz = u_xlat16_3.xyz * vec3(91.0, 91.0, 91.0) + vec3(6.5, 6.5, 6.5);
+  u_xlat16_3.xyz = u_xlat16_3.xyz * u_xlat16_5.xyz + vec3(0.100000001, 0.100000001, 0.100000001);
+  u_xlat16_3.xyz = u_xlat16_4.xyz / u_xlat16_3.xyz;
+  u_xlatb0 = 0.5<_VistaApplyLowTierTonemap;
+  SV_Target0.xyz = (bool(u_xlatb0)) ? u_xlat16_3.xyz : u_xlat16_2.xyz;
+  ```
+- **Interpretation**: Resolves `_VistaApplyLowTierTonemap` (`E-0060`) completely: it is not a general low-tier post-process path, but a one-pass toggle for Battle Royale's distant `VistaStandard` terrain ring. On VeryHigh/Extreme (`IsOnePass() == false`), `VistaStandard` outputs linear `c` and receives the full BCGS grade + ACES inside `Uber`. On VeryLow, Low, Medium, and High in-match (`IsOnePass() == true`), `VistaStandard` tone-maps itself with the `91s` rational curve **without applying BCGS**, so distant BR backdrop mountains do not receive the custom Graphic Style grade in one-pass tiers even though playable terrain (`CODM/Terrain/*`) and props (`CODStandard*`) do (`E-0077`).
+- **Relates to**: E-0060, E-0073, E-0076, E-0077; Q-6; issue #59, #50, T-19
+
+### E-0079: In one-pass mode, 20 FX/particle shaders drop BCGS/ACES to `pow(0.4545)` only, 5 `DeACES`/`UIBackground` shaders skip inverse-ACES, and `LoadoutInGame*ModelView` overrides `_OnePassToggle` per renderer
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: A-1 (split A-1.1: `assets/bin/Data`; split A-1.2: `lib/arm64-v8a/libunity.so`; split A-1.4: `CAB-868ac26fe1c0428efea1a226b42fe77f`)
+- **Method**: Inspected the non-`CODStandard` buckets of the 429-shader GLES3 audit (`E-0076`) and disassembled plain-page caller `GameUI.LoadoutInGameEquipmentModelView.ProcessOnePassToneMapping` (`0x4fd8204`–`0x4fd83dc`, page `0x8000`) and `CXBDormChat.CXBDormChatNpcAvatarShow.ShouldUsePreviewLowQualityMaterials` (`0x521cf74`, page `0xc000`).
+- **Observation**: Among the `429` shaders: (a) `20` `ONEPASS_TONEMAPPING` FX/particle shaders (including `CODM/FX/DissoveAlphaBlend` `1048`, `CODM/FX/DissolveAdd` `966`, `CODM/FX/FXPickUp` `923`, `CODM/Particles/ScrollUVS_Add` `950`, `CODM/Particles/FlashAlpha Blended-UI` `931`) omit BCGS and ACES in both variants and add only `pow(x, 0.4545)` when `ONEPASS_TONEMAPPING` is enabled; (b) `7` FX/crosshair shaders (`CustomUVParticle` `1582`, `StageSpotlight` `2264`, `OceanCausticUpdate` `2426`, `MSParticleWithDisplacementAdd` `4080`, `MythicGhostDomino` `877`, `TSNFresnel` `4629`, `Special Weapon/CrossHair` `928`) apply `BCGS + pow(x, 0.4545)` with no tone-map curve; (c) `3` `Unlit/Transparent Colored DeACES*` shaders (`1695`, `4763`, Base `fbf26a2e...`) and `2` `Unlit/UIBackground` shaders (`4109`, Base `d07d4a9a...`) strip their inverse-ACES pre-pass when `ONEPASS_TONEMAPPING` is set (or `0.0 < _OnePassToggle` on `UIBackground`); (d) on the C# side, `LoadoutInGameEquipmentModelView.ProcessOnePassToneMapping` (`0x4fd8204`) enables `"ONEPASS_TONEMAPPING"` on each child renderer's material (`0x4fd8330`–`0x4fd8344`) and writes `_OnePassToggle = 1.0f` (`[0x10446f50]+0x134`, `0x4fd839c`–`0x4fd83c8`) into the renderer's `MaterialPropertyBlock`.
+- **Location**: `CAB-868ac26fe1c0428efea1a226b42fe77f` `path_id` `923, 928, 931, 950, 966, 1048, 1582, 1695, 4109, 4763`; `libunity.so` VA `0x4fd8204`–`0x4fd83dc`
+- **Interpretation**: Completes the inventory of visual differences between multi-pass HDR (`VeryHigh`/`Extreme` and `High` lobby) and one-pass LDR (`VeryLow`/`Low`/`Medium` and `High` in-match): beyond the absence of bloom (`E-0071`) and the SubShader tone-curve switch (`E-0077`) / `VistaStandard` (`E-0078`), `20` transparent FX/particle shaders skip the custom BCGS grade in one-pass mode (relying on premultiplied `1 / 10` blend factors from `OnePassUniformToggle`, `E-0073`), `DeACES`/`UIBackground` stop pre-inverting ACES because `Uber` will not run ACES over them (`E-0022`, `E-0067`), and in-match Loadout 3D previews force one-pass tone mapping per-renderer via `MaterialPropertyBlock` regardless of the world camera's mode.
+- **Relates to**: E-0022, E-0060, E-0067, E-0070, E-0071, E-0073, E-0076; Q-6; issue #59, #50, T-19
+
