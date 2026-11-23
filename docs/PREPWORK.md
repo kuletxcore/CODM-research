@@ -73,3 +73,21 @@ CODM downloads most of its content after install. If the filter's shaders or LUT
 
 - `/root/.claude.json`: added the `rea` MCP server (backup at `/root/.claude.json.rea.backup`). The command points to a temporary npx cache path, so prefer the committed `.mcp.json`.
 - `/root/.claude/skills/reverse-engineer-anything/`: REA's skill.
+
+## 5. Agent sandboxes without file-host egress (Arena, verified 2026-11-23)
+
+An Arena-style agent sandbox is not the container described above: it has no root, no JDK, and an egress allowlist. What was measured (Evidence E-0005 to E-0007):
+
+| Need | Status in an agent sandbox | Workaround |
+| --- | --- | --- |
+| REA 6.10.1 | ✅ once Node ≥ 22.23.4 is on `PATH` (the image ships 22.22.3, which REA refuses) | `npm install node-linux-x64@22.23.4` into `workspace/tools/node` and prepend its `bin/`; `nodejs.org` need not be reachable (E-0005) |
+| Java | ❌ no `java` on the image | `pip download jdk4py` (a wheel with a JDK) if a JAR ever needs running |
+| JADX 0.7.1 / Ghidra ≥ 12.2 | ❌ Maven Central, Gradle, `dl.google.com`, and GitHub **release assets** (`objects.githubusercontent.com`) are all unreachable; npm JADX wrappers do not carry the pinned `-all.jar` | run runbook steps 2 and 5 on a desktop, or give REA a JAR you obtained elsewhere (E-0007) |
+| Python analysis stack | ✅ `pip install lief androguard UnityPy` (1.0.0, 4.1.4, 1.25.4) from PyPI | covers runbook steps 1, 3 and 6 at name/metadata level |
+| A-1's bytes | ❌ no route to APKMirror, APKPure, filebin, Drive or Google storage; the Drive connector base64s a download into the model's context with a 100 MB cap | upload only what the task needs (E-0008): `base.apk` (A-1.1, 89 MB) + `split_config.arm64_v8a.apk` (A-1.2, 120 MB) cover all code-level work; check each against its hash in Evidence.md. The asset packs are needed only for T-4's shader question (T-10) |
+
+Notes for the next agent:
+
+- `scripts/inventory_bundle.py` is the T-4 instrument. `--selftest` builds a synthetic bundle and checks its own output; `--extract-to workspace/apk/splits` writes the splits out. `--strings` (keyword scan of `global-metadata.dat`) and `--unitypy` (asset bundles) are first-pass analysis and refuse to run before 2026-11-26 06:00 Asia/Manila. `--unitypy` finds nothing in A-1's packs, which are custom `.pak` archives (E-0009). It writes names, sizes and hashes only, so its report can be quoted in Evidence.md.
+- `rea setup` (the skill install) is only needed for Claude Code; `rea doctor` reports `skill: missing` here and that is expected. Use the committed `.mcp.json` for MCP clients.
+- Cloud sandboxes are ephemeral, and a session's saved workspace has a size cap, so treat `workspace/apk/` as scratch and never put a multi-GB file there expecting it to survive.

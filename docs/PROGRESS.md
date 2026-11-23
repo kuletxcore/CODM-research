@@ -23,9 +23,10 @@ States: `open` · `claimed` · `blocked` · `done`.
 | T-1 | Lay groundwork: repo structure, evidence log, agent instructions, disclaimer, CI check | done | Claude Code, 2026-11-23 | E-0001 to E-0004 |
 | T-2 | Install REA and verify the MCP server | done | Claude Code, 2026-11-23 | E-0001 |
 | T-3 | Get the 1.0.60 APK into the analysis environment | done | owner + Claude Code, 2026-11-23 | A-1 (artifact register), source: APKMirror (docs/PREPWORK.md §3), verified with `scripts/fetch_apk.sh` |
-| T-4 | ~~Single APK or bundle?~~ It's an `.apkm` bundle with 5 asset packs (A-1). Still open: whether the filter shaders ship in it or arrive later in downloaded resource packs | open | | |
-| T-5 | Install the JADX provider (`REA_JADX_MCP_JAR`) and Ghidra ≥ 12.2 (`GHIDRA_INSTALL_DIR`). GitHub release downloads are blocked in the cloud container: docs/PREPWORK.md §2 | open | | |
+| T-4 | Where do the filter's code and assets live in A-1? Split layout: done (E-0008). Still open: whether the shaders/LUT are in the asset packs' custom `.pak` archives, and whether those are readable | open | | E-0008; `scripts/inventory_bundle.py` (Arena agent, self-tested) |
+| T-5 | Install the JADX provider (`REA_JADX_MCP_JAR`) and Ghidra ≥ 12.2 (`GHIDRA_INSTALL_DIR`). GitHub release downloads are blocked in the cloud container: docs/PREPWORK.md §2. Not possible in an Arena-style sandbox either (no JDK, no Maven/Gradle egress: E-0007); needs a desktop or a machine with GitHub release access | open | | |
 | T-6 | First pass, Q-0: engine and layout of the APK (runbook step 1–3). **Not before 2026-11-26 06:00 Asia/Manila.** | open | | |
 | T-7 | First pass, Q-1: find the share-code parser (runbook step 4) | open | | |
 | T-8 | First pass, Q-2/Q-4: find the colour-grading shader or LUT builder (runbook step 5–6) | open | | |
 | T-9 | Compare code-level findings with Filter Lab's calibrated model and open issues in the companion repo where they differ | open | | |
+| T-10 | **Arena-style sandboxes only:** the shell can't reach the file hosts and the Drive connector caps downloads at 100 MB (E-0006), so upload the files instead. Code-level work needs only `base.apk` + `split_config.arm64_v8a.apk` (~210 MB, E-0008); the asset packs only for T-4's shader question | open | | E-0006, E-0008 |
