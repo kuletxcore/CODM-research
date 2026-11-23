@@ -13,7 +13,7 @@ if [ -f "$NAME" ] && echo "$SHA256  $NAME" | sha256sum -c --quiet 2>/dev/null; t
   echo "Already present and verified: workspace/apk/$NAME"; exit 0
 fi
 [ -n "$URL" ] || { echo "No URL given. Ask the owner for the private download link, then run: scripts/fetch_apk.sh <URL>" >&2; exit 2; }
-echo "Downloading ~2.1 GB from $URL"
+echo "Downloading ~2.1 GB (link not shown: it is private)"
 curl -fL --retry 4 --retry-delay 5 -o "$NAME.part" "$URL"
 echo "$SHA256  $NAME.part" | sha256sum -c --quiet || { echo "SHA-256 mismatch: not the A-1 file" >&2; rm -f "$NAME.part"; exit 1; }
 mv "$NAME.part" "$NAME"
