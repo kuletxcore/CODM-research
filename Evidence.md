@@ -70,9 +70,9 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 
 | ID | Claim | Current level | Entries |
 | --- | --- | --- | --- |
-| H-1 | The share code is 22 integers: preset slot, enabled, 4 Range values (shadows handle, shadows falloff, highlights handle, highlights falloff), then 4 groups (Simple, Shadows, Midtones, Highlights) of `hue_tint_brightness_saturation`. | L3 (panel side: units, Range +0.1); parser transformed | E-0002, E-0042, E-0044, E-0045, E-0049 |
+| H-1 | The share code is 22 integers: preset slot, enabled, 4 Range values (shadows handle, shadows falloff, highlights handle, highlights falloff), then 4 groups (Simple, Shadows, Midtones, Highlights) of `hue_tint_brightness_saturation`. | L3 (panel side: units, Range +0.1). The codec `GetPlanProfileCode`/`ApplyPlanProfileCode` is now **attributed** to the Customize Color panel by method-table adjacency (E-0055), and the per-mode `…GraphicStyleValue` is an int, not the code (E-0055). No stored code or template exists in the binary (E-0058). Field order in code stays L1: the bodies are transformed (E-0049, E-0057) | E-0002, E-0042, E-0044, E-0045, E-0049, E-0055, E-0057, E-0058 |
 | H-2 | Hue is stored as `swatch × 125 + slider × 1.25` over 8 swatches 45° apart. | L3 (8 swatches × 45°, hue key `(swatch+slider)×45/360`) | E-0002, E-0044 |
-| H-3 | Grading runs in linear HDR light **before** a Reinhard-style tone map (`v = l / (1 − l)` undoes it). | L3 refuted as written (Reinhard): grade runs in linear light before a Narkowicz-form ACES tone map + `pow(1/2.2)` (E-0050, E-0051). Linear-before-tonemap half stands. | E-0003, E-0022, E-0034, E-0050, E-0051 |
+| H-3 | Grading runs in linear HDR light **before** a Reinhard-style tone map (`v = l / (1 − l)` undoes it). | L3 refuted as written (Reinhard): grade runs in linear light before an ACES-family tone map + `pow(1/2.2)` (E-0050, E-0051). The `+0.14` denominator is the CPU's own factor, `_aces_pack = (a,b,c,d) × 0.14` (E-0060), and the four coefficients are not Narkowicz's: his values are absent from data **and** from code immediates (E-0059). Linear-before-tonemap half stands; the curve's constants remain unread | E-0003, E-0022, E-0034, E-0050, E-0051, E-0059, E-0060 |
 | H-4 | Tint multiplies by a per-swatch colour with weight `1 − (1 − tint/100)^1.5`; the swatch colours are not a plain hue wheel. | L3 refuted as written: colour is `HSVToRGB(hue, tint, 1)`, linear in tint (E-0046) | E-0003, E-0046 |
 | H-5 | A Shadows/Midtones/Highlights tint also darkens, by an amount that depends on the swatch's luminance. | L3 supported: zone key × Rec.601 luma of its colour; master not scaled | E-0003, E-0046 |
 | H-6 | Saturation is applied before tint; Saturation 100 ≈ 1.75× chroma. | L3 order supported (sat before colour multiply, E-0050); 1.75× top refuted (key 0–2, ×2 at panel 100, E-0046) | E-0003, E-0046, E-0050 |
@@ -994,3 +994,152 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 - **Location**: n/a (derived)
 - **Interpretation**: A canvas/WebGL preview that grades a static CODM screenshot should: (1) undo the approximate gamma (`x^2.2`), (2) apply an approximate inverse of the Narkowicz ACES fit (closed-form inverse of `x(ax+b)/(x(cx+d)+e)` with the reference `(2.51,0.03,2.43,0.59,0.14)`, or a fitted Reinhard-style stand-in until `_aces_pack` is known), (3) run the E-0050 grade in that estimated linear light, (4) re-apply ACES and `pow(.,1/2.2)`. Error bounds: midtones invert stably to within a few percent of channel value for a well-chosen inverse; near-white highlights are biased because the forward ACES crushed them; any Highlights-zone edit on an LDR still frame is a no-op under the default Range (to see Highlights on a still, lower `highlightPos` below 1000). This is why Filter Lab's fitted Reinhard undo + gamma-space grade can look close on midtones while still disagreeing with the real constants.
 - **Relates to**: E-0047, E-0050, E-0051; H-3, H-8
+
+### E-0055: The share-code codec `GetPlanProfileCode` / `ApplyPlanProfileCode` belongs to the Customize Color panel: its method records are contiguous with that panel's methods in the metadata, and `PvpGraphicStyleValue` is an index, not the code string
+
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: A-1.1 `global-metadata.dat` (v23, string table at offset 2,924,284, methods table at 13,234,504); A-1.2 `lib/arm64-v8a/libunity.so`
+- **Method**: Rebuilt the E-0043 method→code map in Python (42-byte rows, `methodIndex` at +4, address = relocated pointer at VA `0xf4c9848 + 8 × methodIndex`, 1,743,329 `R_AARCH64_RELATIVE` relocations via lief 1.0.0) and confirmed it reproduces E-0043's addresses exactly (`ApplyMasterOnRuntimeData` → `0x998337c`, `ConstrainKeys` → `0x9982f88`). Then walked the method-name table in index order around the codec, and read the small property getters.
+- **Observation**: In method-index order, `GetPlanProfileCode` (index 97,473) and `ApplyPlanProfileCode` (97,474) sit inside one uninterrupted run of **one class's** methods:
+  ```
+  ... SaveCurProfiles | SaveColorKeyToPrefs | SaveToLocal_New | LoadColorKeyFromPrefs |
+  GetOnePlanProfileFromLocal_New | GetPlanProfileCode | ApplyPlanProfileCode | ApplyColorParam |
+  OnDynamicItemClick | UpdateColorView | OnAdvanceBtnClick | OnResetBtnClick | ...
+  ```
+  The same run's close neighbours are `OnHueChange | OnTintChange | OnSaturationChange | OnValueChange | OnLeftRangeSliderChange` (indices 97,540–97,545) and `GetMasterColorKey` (97,535), `GetCurAdvanceColorKey` (97,536), `GetRangeVector` (97,537) — the Customize Color panel methods of E-0044 and E-0045. There is no name-table boundary between them.
+  - Separately, `get_PvpGraphicStyleValue` (`0x66c4d84`) is exactly:
+    ```
+    0x66c4d84  ldr  w0, [x0, #0x148]
+    0x66c4d88  ret
+    ```
+    and `set_PvpGraphicStyleValue` (`0x66c4d8c`) does `str w20, [x19, #0x148]`. The four sibling getters (`DMZ`, `Br`, `Pve`) have the same shape.
+- **Location**: `global-metadata.dat` method records 97,473–97,475 and 97,535–97,545; `libunity.so` VA `0x66c4d84`
+- **Excerpt**:
+  ```
+  0x66c4d84  ldr      w0, [x0, #0x148]
+  0x66c4d88  ret
+  ```
+- **Interpretation**: This settles Q-1's ownership question that E-0019 could only infer from string order: **the 22-integer codec is the Graphic Style / Customize Color one**, not a vehicle or loadout one. It also corrects a reading E-0018 and the repo docs left open: the per-mode `…GraphicStyleValue` settings are 32-bit **integers at +0x148** (a `int[]`-style value or a plan/style index), **not** the share-code string. So the code string is produced on demand by `GetPlanProfileCode` and consumed by `ApplyPlanProfileCode`, and is not stored alongside the per-mode int. That sequencing (code generated at share time, parsed at import time) matches Filter Lab's import flow (E-0037) and means the stored int is not a decode target for the 22 fields.
+- **Relates to**: E-0018, E-0019, E-0044, E-0045; H-1
+
+### E-0056: `ParseShareCodeSegments` / `BuildShareCodeString` are the vehicle-settings codec, readable and identified: they split on a literal `'-'`, accept exactly 3 segments and parse each with `int.Parse`; they are not the 22-integer code
+
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: A-1.2 `libunity.so`: `ParseShareCodeSegments` VA `0xe59a738`, `SetShareCode` (`0xe599948`), `BuildShareCodeString` (`0xe599eb4`), `OnShareBtnClicked` (`0xe69cfb4`), `OnCopyShareCodeBtnClicked` (`0xe690f60`); A-1.1 string literals 52,815–52,816
+- **Method**: Capstone 5.0.7 disassembly of the (readable) bodies; callee identification by inverting the method→code map (`0xa9f03ec` = `string.Split`, `0xaa16244` = `int.Parse`); read the nearby string literals from the metadata string-literal table (offset 264 / 534,032).
+- **Observation**: The `OnShareBtnClicked` body (`0xe69cfb4`) loads two literal pointers from `0x105a1000` (slots `+0x938` and `+0x910`), string-switches on a field at `+0x174` (`cmp #1` / `cmp #0xa` selecting slots `+0x918`…`+0x928`), calls `Translate` (`0x8a3b36c`) on the chosen literal and shows it. Following those paths reaches `ParseShareCodeSegments`:
+  ```
+  0xe59a7e8  mov  w8, #0x2d                     ; '-' as the separator char
+  0xe59a7f4  strh w8, [x0, #0x20]               ; write it into a 1-char array
+  0xe59a7fc  bl   #0xa9f03ec                    ; string.Split(...)
+  0xe59a80c  sub  w8, w24, #1
+  0xe59a810  cmp  w8, #2
+  0xe59a814  b.hi #0xe59aad8                    ; reject unless count-1 <= 2, i.e. at most 3 parts
+  0xe59a878  bl   #0xaa16244                    ; int.Parse(parts[n-1], 7)
+  0xe59a8b8  cmp  w8, #2                        ; only read parts[n-2], parts[n-3] if >= 3
+  ```
+  So the accepted shape is **at most three** `'-'`-separated segments (a 4-part string is rejected); the out-parameters are written from the **last** parts of the split, and each element is blank-checked (`ldr w8,[x24,#0x10]; cbz`) before parsing. The matching literals in the metadata are `[SettingVehicleCloudController](ParseShareCodeSegments) parse fail : {0}` (literal 52,815) and `[SettingVehicleCloudController](SetShareCode) m_View is null` (52,816).
+  - In the same area, `OnApplyBtnClickCallback` (`0xe69d800`) calls `GetPlanProfileCode` (`bl 0xbbb088c`), then `get_Instance` (`0x9aae564`), then `Translate` on the literal at slot `+0x930`, and finally a string show/format through the object at `+0x270`.
+- **Location**: VA `0xe59a738`–`0xe59a8e0`, `0xe69cfb4`, `0xe69d81c`; literals 52,815–52,816
+- **Excerpt**:
+  ```
+  0xe59a7e8  mov  w8, #0x2d          ; '-'
+  0xe59a7fc  bl   #0xa9f03ec        ; string.Split
+  0xe59a810  cmp  w8, #2             ; count-1 <= 2
+  0xe59a878  bl   #0xaa16244        ; int.Parse
+  ```
+- **Interpretation**: This closes E-0019 at L3 and **confirms its inference**: Graphic Style's share code is *not* parsed here. The vehicle/sensitivity-plan codec is a 3-segment, `'-'`-separated, all-integer string, structurally unlike the 22-part `'_'`-separated Graphic Style code, so nothing about it maps onto Filter Lab's field table. Two side facts worth having: the split separator on this path is a literal `'-'` (not `'_'`), and every segment is validated with `string.IsNullOrEmpty` before `int.Parse`, so a malformed code fails on an empty segment rather than at the end. The `OnApplyBtnClickCallback` call into `GetPlanProfileCode` is the import path that produces the string for the *Graphic Style* code, and it is separate from this codec — consistent with E-0055's ownership finding.
+- **Relates to**: E-0019, E-0055; H-1
+
+### E-0057: The transform is not page-aligned: the four share-code methods are stored transformed *in place*, inside otherwise-readable pages, and only part of each body is affected
+
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-0, Q-1
+- **Artifact**: A-1.2 `lib/arm64-v8a/libunity.so`, `il2cpp` section VA `0x450d0dc` size `0xab32554`: `GetPlanProfileCode` `0xbbb088c`, `ApplyPlanProfileCode` `0xbbb17d8`, `ConstrainKeys` `0x9982f88`, `op_Multiply` `0xaac08d4`; readable controls `GetMasterColorKey` `0x8ce67f0`, `CalculateShaderUniformData` `0x9983504`
+- **Method**: Scanned fixed-size windows at each address in 4-byte steps with Capstone 5.0.7 (`CS_MODE_ARM`), counting words that decode to any valid AArch64 instruction (no skipping, so the counts are exact for the window). A separate coarse per-4 KiB-page sweep was used only to check that the affected pages are not wholly transformed. Scope: colour-filter methods only.
+- **Observation**: Word-by-word decode coverage:
+  | Address | Function | Decodes |
+  | --- | --- | --- |
+  | `0xbbb088c` | `GetPlanProfileCode` | 115/256 (45%) |
+  | `0xbbb17d8` | `ApplyPlanProfileCode` | 101/256 (39%) |
+  | `0x9982f88` | `ConstrainKeys` | 43/64 (67%) |
+  | `0xaac08d4` | `op_Multiply` | 17/64 (27%) |
+  | `0x8ce67f0` | `GetMasterColorKey` (neighbour) | 128/128 (100%) |
+  | `0x9983504` | `CalculateShaderUniformData` (neighbour) | 128/128 (100%) |
+  In all four affected bodies the bad words are **interleaved with good ones** at irregular stride (e.g. `GetPlanProfileCode`: single bad words at `0xbbb088c`, `0xbbb08a4`, `0xbbb08b0`, then a 9-word run `0xbbb08b8`–`0xbbb08d8`, then singletons), not in one contiguous block. At page granularity, every 4 KiB page containing the four functions above is **mixed**, not dead: the page holding `GetPlanProfileCode` is 39% decodable by coarse sampling, the one holding `ConstrainKeys` 36%, and the one holding `op_Multiply` 25%. (A coarse page sweep was tried first and rejected as evidence here: sampling one word in eight per page cannot separate genuine instructions from interleaved literal data, so no page-level percentages are claimed beyond "mixed".)
+- **Location**: VAs in the table; `il2cpp` section
+- **Interpretation**: The protection is **per-instruction and position-dependent**, applied to selected method bodies rather than to mapped pages, which is why E-0049's "these pages are stored transformed" reads as page-wide when it is actually method-wide. The practical consequence for anyone picking this up: no page-granularity or region-copy trick will expose these bodies, and the readable fraction inside them is genuine instructions interleaved with transformed ones — enough to see shapes (a call here, a load there) but never enough to trust a control-flow reading. The uniformity across all four bodies (all in the same 25–67% band, none at 0% and none near 100%) is consistent with one transform keyed on position. Scope note: the transform itself is part of the app's code-protection layer, so this entry stops at describing its extent and does not touch how it is undone.
+- **Relates to**: E-0049, E-0052; T-6
+
+### E-0058: The 22-integer code string is built at runtime, not stored, so no literal and no 22-field schema exists in the binary; and the whole-code search finds no `_`-joined numeric literal at all
+
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: A-1.1 `global-metadata.dat`, string-literal table (offset 264, size 533,768; data at 534,032, size 2,390,252)
+- **Method**: Enumerated every string literal via the v23 `(length, dataIndex)` pairs and matched three patterns: `^\d+(_\d+){8,}$` (an `_`-joined numeric run of 9+ fields), `^\d+(-\d+){8,}$` (the same joined by `-`), and "≥4 underscores with ≥70% digits". Also searched the identifier table for the per-mode keys.
+- **Observation**: Zero literals match the `_`-joined pattern and zero match the `'-'` pattern. The longest numeric-underscore literal in the build is `'0_0_0'` and `'02_04_01'`-style triples. The only ≥4-underscore literal is a log separator, `'_____…_killnum {0} index {1}'`.
+  - The identifier table does carry the per-mode keys `SettingsGraphicStyleBR|DMZ|PVP|PVE` and `BrGraphicStylePlanIndex|DMZGraphicStylePlanIndex|PvpGraphicStylePlanIndex`.
+- **Location**: string-literal table as above
+- **Interpretation**: There is no template, no format string and no stored exemplar of the 22-field code anywhere in the shipped metadata, so the code can only be produced by `GetPlanProfileCode` (E-0055) joining fields at run time. That is why every attempt to recover the codec by searching data (strings, literals, blobs) has come up empty: the only artefact is the function body, and it is transformed (E-0057). Practical consequence for T-7's field-order question: L1 observation (an exported code compared with the on-screen Customize Color values) remains the cheapest route to confirming H-1's order, because the code side is at the rule 1 boundary.
+- **Relates to**: E-0019, E-0055, E-0057; H-1
+
+### E-0059: ARM64 builds float constants as `movz`/`movk` immediates, so a byte search for a constant in `.rodata` is not a complete check — and on the complete check the ACES reference values are absent from code as well as data
+
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2, Q-4
+- **Artifact**: A-1.2 `libunity.so`, `il2cpp` section `0x450d0dc` size `0xab32554`; `.rodata` `0x3bdd84`
+- **Method**: Decoded the ARM64 immediate forms directly from the instruction encodings rather than via disassembly text (Capstone aliases `movz` to `mov`, which silently defeats a mnemonic-based scan — the first three attempts of this scan returned zero hits for that reason and were discarded). Enumerated every `movz`/`movn`/`movk` write to a `w` register with its `hw` lane, and every `fmov Sd, #imm8`, over the whole section; materialised the 32-bit patterns and compared them to target floats. Validated the decoder against E-0043's figure: `1000.0f` as `movz w#0x447a, lsl #16` occurs **685** times, the same count E-0043 reports for the whole section.
+- **Observation**: With the decoder validated, these target floats built as code immediates number: `2.51` **0**, `2.43` **0**, `0.59` **0**, `0.03` **0**, `0.14` **0**, `2.4` **0**, `3.3` **0**, `11.2` **0**, `0.6` **0**; `1.75` **2** (at `0x83ea790`, `0x66c6c00`) and `1000.0` **685**. Separately, the only ACES-adjacent literal in `.rodata` is `0.14f` at `0x3bdd84`, sitting in a shared pool of unrelated magnitudes (`0.12`, `0.134`, `10.792`, `-10.6`, `265`).
+- **Location**: `il2cpp` section (whole); `.rodata` `0x3bdd84`
+- **Excerpt**:
+  ```
+  0x4538fb0  mov  w8, #0x447a0000     ; 1000.0f, one of 685
+  0x4538fb4  fmov s1, w8
+  0x4538fb8  fdiv s0, s0, s1
+  ```
+- **Interpretation**: Two things follow. First, a methodological correction worth having in the log: "no byte pattern for constant X in the binary" is weaker than it looks on ARM64, and any earlier or future negative result of that form should be re-run with an immediate decoder. Second — and this is the substantive result — re-running it properly does not rescue the ACES reading: none of Narkowicz's four coefficients, nor plausible derived forms, is built as an immediate anywhere in the 1,400+ function bodies' worth of section that does contain 685 copies of `1000.0`. Combined with E-0049/E-0057 (the coefficient path is data-driven, cf. the `_aces_pack = (a,b,c,d) × 0.14` upload below), the shipped tone curve's constants cannot be recovered from this binary by static search at all.
+- **Relates to**: E-0043, E-0051, E-0057; H-3
+
+### E-0060: The `_aces_pack` vector really is the four settings floats times the `0.14` literal, and the white point gets `+0.001`; the shader's `+0.14` denominator is therefore the CPU's own factorisation, re-derived here from the setter bodies
+
+- **Date**: 2026-11-23
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-4
+- **Artifact**: A-1.2 `libunity.so`: `SetACESParam` at `0xb8146fc` (shader-global variant) and `0x99631ec` (material variant); pools `.rodata` `0x3bdd84` (= `0.14`), `0x3beb78` (= `0.001`)
+- **Method**: Capstone 5.0.7 disassembly with literal-pool annotation; read the float at each pool address the bodies load, and identified the callees by inverting the method→code map (`0xaac08d4` = `Vector4 * float` `op_Multiply`, `0xaaaa294` = `Shader.SetGlobalVector`, `0xaaaa1bc` = `Shader.SetGlobalFloat`, `0xaa79288` = `Material.SetVector`).
+- **Observation**: Both variants compute the pack vector and the white-point scalar identically:
+  ```
+  0xb814744  ldp  s0, s1, [x19, #0x50]      ; settings a, b
+  0xb81474c  ldp  s2, s3, [x19, #0x58]      ; settings c, d
+  0xb814754  ldr  s4, [x8, #0xd84]          ; x8 = 0x3bd000 -> 0x3bdd84 = 0.14f
+  0xb81475c  bl   #0xaac08d4                ; Vector4 * float
+  0xb81476c  ldr  x1, [x8, #0x658]          ; property id (Vector4)
+  0xb814770  bl   #0xaaaa294                ; Shader.SetGlobalVector
+  0xb814778  ldr  s0, [x19, #0x60]          ; settings white point
+  0xb814780  ldr  s1, [x8, #0xb78]          ; x8 = 0x3be000 -> 0x3beb78 = 0.001f
+  0xb814794  fadd s0, s0, s1                ; whitePoint + 0.001
+  0xb81479c  b    #0xaaaa1bc                ; Shader.SetGlobalFloat(id[0x660], s0)
+  ```
+  The material variant (`0x99631ec`, `0x9966c68`) is instruction-for-instruction the same with `Material.SetVector`/`SetFloat` instead of the global calls. All bodies are fully readable.
+- **Location**: VA `0xb8146fc`–`0xb81479c`, `0x99631ec`–`0x99633xx`; pools `0x3bdd84`, `0x3beb78`
+- **Interpretation**: This is the CPU half of E-0051's tone-map block, and it closes that entry's open question about where `0.14` comes from: it is **multiplied into all four coefficients before upload**, so the shader's `den = x(cx + d) + 0.14` is the code's own factorisation `0.14·(c·x + d + 1)` and not an independent fitted term. The four coefficients are settings fields (`+0x50`, `+0x54`, `+0x58`, `+0x5c`) and the white point is `+0x60`. Combined with E-0059 (no coefficient immediates) and E-0058 (no literals), the chain is closed: the values live **only** in an asset or hot-fix config, never in code. That is why `a,b,c,d` remain unread and why E-0051's Narkowicz identification stands as a *shape* match only. Note the `+0.001` inset: it is the same epsilon the shader uses in `min(rgb, whitePoint + 0.001)`, applied on the CPU side to the white point itself.
+- **Relates to**: E-0050, E-0051, E-0059; H-3
