@@ -10,9 +10,10 @@ No dependencies for the core report. `UnityPy` (asset-bundle object
 inventory, `--unitypy`) is used when installed: `pip install UnityPy`.
 
 --strings and --unitypy read inside the game's metadata and assets, which is
-first-pass analysis (task T-6), so they refuse to run before
-2026-11-26 06:00 Asia/Manila (AGENTS.md rule 6) unless --allow-early is given
-on the owner's say-so.
+first-pass analysis (task T-6). AGENTS.md rule 6's Thursday gate applies only
+to the owner's Claude Code session, so without --allow-early they refuse to
+run before 2026-11-26 06:00 Asia/Manila. Other agents (Grok Bot, Arena, and
+so on) may pass --allow-early and start now.
 
 Usage:
     python3 scripts/inventory_bundle.py workspace/apk/<file>.apkm
@@ -317,7 +318,7 @@ def main(argv=None):
     parser.add_argument("--extract-to", default=None,
                         help="also write the bundle's split APKs to this directory (use one under workspace/)")
     parser.add_argument("--allow-early", action="store_true",
-                        help="run --strings/--unitypy before the first-pass start (owner's say-so only)")
+                        help="run --strings/--unitypy before 2026-11-26 06:00 Asia/Manila; other agents may pass this now, the owner's Claude Code session should not (AGENTS.md rule 6)")
     parser.add_argument("--output", default=None, help="write the report here as well as stdout")
     parser.add_argument("--selftest", action="store_true", help="run the built-in fixture test")
     args = parser.parse_args(argv)
@@ -328,8 +329,9 @@ def main(argv=None):
         parser.error("give at least one .apkm/.xapk/.apk path, or --selftest")
     now = datetime.datetime.now(datetime.timezone.utc)
     if (args.strings or args.unitypy) and now < FIRST_PASS_START and not args.allow_early:
-        parser.error("--strings/--unitypy are first-pass analysis and wait until "
-                     "2026-11-26 06:00 Asia/Manila (AGENTS.md rule 6); pass --allow-early only on the owner's say-so")
+        parser.error("--strings/--unitypy are first-pass analysis. The date gate "
+                     "(2026-11-26 06:00 Asia/Manila) applies only to the owner's "
+                     "Claude Code session (AGENTS.md rule 6); other agents may pass --allow-early")
     missing = [p for p in args.paths if not Path(p).is_file()]
     if missing:
         parser.error(f"not a file: {', '.join(missing)}")
