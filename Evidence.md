@@ -305,3 +305,62 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 - **Location**: `assets/AssetBundle/base/AssetBundle_base_0.pak` (A-1.4), `assets/AssetBundle/AssetPackPatch1/AssetBundle_base_0.pak` (A-1.5)
 - **Interpretation**: In Python, `.` doesn't match `\n` (0x0A) without `re.DOTALL`. So any record whose 4-byte length field contains a 0x0A byte is skipped. PR #16's 136,916 is a subset, and E-0010's 147,927 / 108,442 stand. Every record carries a self-pointing offset, so the extra records are real, not chance matches. The off-by-one in Patch1 (105,627 here, 105,626 in PR #16) isn't explained; it may be a record at a scan-window edge. PR #16 also read `0x3000`/`0x1000` in the file header as 12 KiB/4 KiB block sizes. That doesn't affect E-0010's reading of the per-record `0x4000` as a 16 KiB block.
 - **Relates to**: confirms E-0010's counts; E-0015, E-0016
+
+### E-0018: A-1's metadata names the Graphic Style settings UI: five named styles, five custom plan slots, a code input, and one stored value per game mode
+- **Date**: 2026-11-23
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-1, Q-5, Q-6
+- **Artifact**: A-1 (split A-1.1: `assets/bin/Data/Managed/Metadata/global-metadata.dat`, 63,951,972 bytes; `globalgamemanagers.assets`)
+- **Method**: Python 3 over the identifier string table of `global-metadata.dat`. The header's third (offset, size) pair is offset 2,924,284 and size 9,775,616. Ran `re.finditer(b'\x00<name>\x00', table)` for `GraphicStyle`, `SettingMobileGraphicStyleController`, `GraphicStyleShareIndex`, `PvpGraphicStyleValue` and `SettingPopupGraphicStyleTemplate`, and printed ±700 bytes of the NUL-separated neighbours. Cross-checked with UnityPy 1.25.4 `MonoScript` objects in A-1.1's `globalgamemanagers.assets` (namespace + class name).
+- **Observation**: `MonoScript` objects exist for `GameSettings.SettingMobileGraphicStyleController`, `GameSettings.SettingMobileGraphicStyleView`, `GameSettings.SettingPopupGraphicStyleTemplate` and `GameSettings.SettingsSystemGraphicBrGraphicStyleArea`. In the identifier table these neighbours appear:
+  ```
+  GraphicStyleView|SettingMobileGraphicStyleController|SetShareRoot|SetApplyRoot|OnGraphicStyleToggleChange|
+  OnShareGraphicStyleToggleChange|OnApplyGraphicStyleToggleChange|...|SettingMobileGraphicStyleView|isInfo|
+  brGraphicStyleRealisticToggle|brGraphicStyleBlackOpsToggle|brGraphicStyleModernWarfareToggle|
+  brGraphicStyleSoftToggle|brGraphicStyleWarZoneToggle|PlanIndex1Toggle|...|PlanIndex5EditBtnObj|PlanBgList|ApplyCodeInput
+  GraphicStyleContainer|GraphicStyleShareIndex|GraphicStyleApplyIndex|...|MaxGraphicStyleCount|WestSoftIndex
+  EnableHDR|DMZGraphicStyleValue|BrGraphicStyleValue|PvpGraphicStyleValue|PveGraphicStyleValue|...
+  GraphicStyle|Realistic|BlackOps|ModernWarfare|WarZone
+  ```
+  `GetDefaultGraphicStyle`, `GetGraphicStyle`, `GetUsedGraphicStyles` and the fields `graphicStyles`, `graphicStyles_EN`, `postEffectProfile_Night` appear next to scene-info names (`ApplyTODSettings`, `SetSceneActive`). The table has no `Customize`, `Swatch` or `ColorKey`-for-UI names near the Graphic Style types.
+- **Location**: `global-metadata.dat` identifier table, at table-relative offsets 8,879,734 (`GraphicStyleView`) and 8,879,751 (`SettingMobileGraphicStyleController`)
+- **Interpretation**: In the string table, names usually sit with the type that declares them, but closeness alone doesn't prove ownership. Read that way, the Graphic Style screen has:
+  - toggles for five built-in styles (Realistic, Black Ops, Modern Warfare, Soft, Warzone);
+  - five custom plan slots;
+  - a share/apply flow with a code input;
+  - one stored value per mode (MP, BR, DMZ, PvE), which is a lead for Q-6 and for H-1's "preset slot" field.
+
+  Whether `…GraphicStyleValue` holds the 22-number code string or a plan index isn't visible at L2.
+- **Relates to**: H-1 (lead), H-2; Q-5, Q-6; T-7
+
+### E-0019: The obvious share-code parser names in A-1 (ParseShareCodeSegments, BuildShareCodeString) sit with a vehicle/cloud settings controller, not with Graphic Style
+- **Date**: 2026-11-23
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: A-1 (split A-1.1: `global-metadata.dat`)
+- **Method**: Same identifier-table scan as E-0018, for every name containing `ShareCode` (53 distinct), printing the neighbours of `ParseShareCodeSegments`.
+- **Observation**: `ParseShareCodeSegments` occurs once in the table:
+  ```
+  CurWeaponType|SettingVehicleCloudController|BuildShareCodeString|ParseShareCodeSegments|SettingCloudButtonOnClick|_LBP_SetShareCode|
+  ```
+  Other `ShareCode` names belong to loadout, sensitivity-plan and chat contexts, for example `LoadoutShareCode`, `ReqSensitivityPlanShareCode`, `OnGetSensitivityPlanShareCodeRes` and `kMessageType_ShareCode`. No name combines `GraphicStyle` with `Parse`, `Split`, `Decode` or `ShareCode`. Graphic Style's own names are `GraphicStyleShareIndex`, `GraphicStyleApplyIndex`, `ApplyCodeInput` and the `*GraphicStyleShare` names (E-0018).
+- **Location**: `global-metadata.dat` identifier table, table-relative offset 8,904,121
+- **Interpretation**: The names that look like the parser most likely belong to `SettingVehicleCloudController`, another settings screen with share codes. That makes them a weak lead for Graphic Style's 22-number parser. The Graphic Style parse may be a shared helper, or the code may be handled outside C# (for example, server-side, or in Lua/JS scripts like those E-0013 found in the Config pack). Settling this needs code (L3), which is blocked for now (E-0020).
+- **Relates to**: H-1; E-0018, E-0020; T-7
+
+### E-0020: A-1's IL2CPP metadata is version 23 (Unity 5.6.4p4), which REA 6.10.1 does not decode, and its table sizes don't fit the stock v23 record sizes; method-to-code mapping not attempted
+- **Date**: 2026-11-23
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-0, Q-1
+- **Artifact**: A-1 (split A-1.1: `global-metadata.dat`, `globalgamemanagers`); tooling `rea-agents@6.10.1` on Node 24.22.1
+- **Method**: `od -A d -t x1 -N 64` on `global-metadata.dat` and `globalgamemanagers`. REA MCP `inspect_il2cpp_metadata {"path": ".../global-metadata.dat", "detail": "summary"}`. Python `struct.unpack_from('<2I64i')` on the header, then a check of whether each (offset, size) pair's size is a multiple of the stock v23 record sizes (type definition 104 bytes, field and parameter 16, method 56).
+- **Observation**: The header starts `af 1b b1 fa 17 00 00 00` (sanity value, version 23), followed by 32 (offset, size) pairs whose first offset is 264. `globalgamemanagers` gives Unity `5.6.4p4`. REA returns `unsupported-version: metadata version 23 is not supported; versions 24, 27, 29, 31, 39 are decoded`. The 20th pair (stock position of the type-definition table) is 4,257,520 bytes, not a multiple of 104. The 11th and 12th pairs (parameters, fields) are 3,956,212 and 3,646,152 bytes, not multiples of 16. The identifier table (pair 3) and the string-literal tables (pairs 1–2) read as plain text.
+- **Location**: `global-metadata.dat` header, bytes 0–263
+- **Interpretation**: Version 23 matches Unity 5.6. Strings are readable, so L2 name searches (E-0018, E-0019, T-8) work. The type, method and field tables don't line up with a stock v23 layout, and REA can't decode v23 at all, so methods can't be tied to their code in `libunity.so` this way. The mismatch could be my assumed record sizes, or a modified layout. It was not investigated, because a modified layout would be a protection measure (AGENTS.md rule 1). L3 on the share-code parser therefore needs another route, for example Ghidra on `libunity.so` with string cross-references (T-5), or L1 observation.
+- **Relates to**: E-0008, E-0018, E-0019; T-5, T-7
