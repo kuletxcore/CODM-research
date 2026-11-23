@@ -72,7 +72,7 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 | --- | --- | --- | --- |
 | H-1 | The share code is 22 integers: preset slot, enabled, 4 Range values (shadows handle, shadows falloff, highlights handle, highlights falloff), then 4 groups (Simple, Shadows, Midtones, Highlights) of `hue_tint_brightness_saturation`. | L1 | E-0002 |
 | H-2 | Hue is stored as `swatch × 125 + slider × 1.25` over 8 swatches 45° apart. | L1 | E-0002 |
-| H-3 | Grading runs in linear HDR light **before** a Reinhard-style tone map (`v = l / (1 − l)` undoes it). | L1 | E-0003, E-0022 |
+| H-3 | Grading runs in linear HDR light **before** a Reinhard-style tone map (`v = l / (1 − l)` undoes it). | L1 | E-0003, E-0022, E-0034 |
 | H-4 | Tint multiplies by a per-swatch colour with weight `1 − (1 − tint/100)^1.5`; the swatch colours are not a plain hue wheel. | L1 | E-0003 |
 | H-5 | A Shadows/Midtones/Highlights tint also darkens, by an amount that depends on the swatch's luminance. | L1 | E-0003 |
 | H-6 | Saturation is applied before tint; Saturation 100 ≈ 1.75× chroma. | L1 | E-0003 |
@@ -356,13 +356,14 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 - **Date**: 2026-11-23
 - **Contributor**: Grok Bot (CODM research bot)
 - **Level**: L2
-- **Status**: open
+- **Status**: superseded by E-0032
 - **Question**: Q-0, Q-1
 - **Artifact**: A-1 (split A-1.1: `global-metadata.dat`, `globalgamemanagers`); tooling `rea-agents@6.10.1` on Node 24.22.1
 - **Method**: `od -A d -t x1 -N 64` on `global-metadata.dat` and `globalgamemanagers`. REA MCP `inspect_il2cpp_metadata {"path": ".../global-metadata.dat", "detail": "summary"}`. Python `struct.unpack_from('<2I64i')` on the header, then a check of whether each (offset, size) pair's size is a multiple of the stock v23 record sizes (type definition 104 bytes, field and parameter 16, method 56).
 - **Observation**: The header starts `af 1b b1 fa 17 00 00 00` (sanity value, version 23), followed by 32 (offset, size) pairs whose first offset is 264. `globalgamemanagers` gives Unity `5.6.4p4`. REA returns `unsupported-version: metadata version 23 is not supported; versions 24, 27, 29, 31, 39 are decoded`. The 20th pair (stock position of the type-definition table) is 4,257,520 bytes, not a multiple of 104. The 11th and 12th pairs (parameters, fields) are 3,956,212 and 3,646,152 bytes, not multiples of 16. The identifier table (pair 3) and the string-literal tables (pairs 1–2) read as plain text.
 - **Location**: `global-metadata.dat` header, bytes 0–263
 - **Interpretation**: Version 23 matches Unity 5.6. Strings are readable, so L2 name searches (E-0018, E-0019, T-8) work. The type, method and field tables don't line up with a stock v23 layout, and REA can't decode v23 at all, so methods can't be tied to their code in `libunity.so` this way. The mismatch could be my assumed record sizes, or a modified layout. It was not investigated, because a modified layout would be a protection measure (AGENTS.md rule 1). L3 on the share-code parser therefore needs another route, for example Ghidra on `libunity.so` with string cross-references (T-5), or L1 observation.
+- **Note**: Method-to-code mapping is now solved by E-0032 (stride 84 + methodPointers). The type-definition table mismatch described here is still open.
 - **Relates to**: E-0008, E-0018, E-0019; T-5, T-7
 
 ### E-0021: A-1's metadata names a custom four-group colour grade, BCGSColorGradingSetting, with a master key, dark/middle/bright keys and min/max effect-luma ranges
@@ -578,3 +579,91 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 - **Location**: same files as E-0010
 - **Interpretation**: E-0010's numbers come out exactly with a committed, re-runnable procedure, which answers the review note that its method was not reproducible. Its reading of the payload format is now refined by T-13's decoding work (E-0024, E-0025 in #31).
 - **Relates to**: supports E-0010, E-0017; T-4
+
+### E-0032: A-1's C# methods live in libunity.so's `il2cpp` section; the metadata method table is 84 bytes per row and maps through a methodPointers table to native code
+- **Date**: 2026-11-23
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-0, Q-1, Q-2
+- **Artifact**: A-1 (splits A-1.1 `global-metadata.dat`, A-1.2 `libunity.so`)
+- **Method**: `readelf -SW` / `--dyn-syms` on `libunity.so`. Parsed `global-metadata.dat` header (version 23). Tried method-record strides that divide the methods table size; for stride 84, nameIndex at offset 0 recovers readable method names (for example `ApplyMasterOnRuntimeData`). Built the AArch64 RELATIVE relocation map with `lief` 0.17.x; found a pointer table at VA `0xf503bb0` whose slots point into the `il2cpp` section. Indexed it by `(token & 0xFFFFFF)` from the method record's token field (offset 16). Confirmed with Ghidra 12.2 headless (JDK 25) and Capstone that the resolved addresses disassemble as ARM64 functions. Scope: colour-filter methods only.
+- **Observation**: `libunity.so` (275,610,392 bytes) has a dedicated executable section named `il2cpp` at VA `0x450d0dc`, size `0xab32554` (~171 MiB), bounded by symbols `__start_il2cpp` / `__stop_il2cpp`. There is still no separate `libil2cpp.so`. The methods table (offset 13,234,504, size 20,710,872) holds 246,558 records of 84 bytes. Example: method index 80812 is named `ApplyMasterOnRuntimeData`, token `0x601c0ac`. Slot `methodPointers[0x1c0ac]` relocates to VA `0xcda9efc` inside `il2cpp`, and Capstone shows a normal `stp` prologue there. The same mapping works for `GetBCGS` (`0x601c03e` → `0xcd9d2ec`) and `UseCustomColorGrading` (`0x601c044` → `0xcd9d4a4`). Type-definition table sizes still don't match stock v23 (E-0020); that part was not forced open.
+- **Location**: `libunity.so` section `il2cpp`; `global-metadata.dat` methods table; methodPointers at VA `0xf503bb0`
+- **Interpretation**: E-0008's guess is confirmed: the compiled C# for the colour filter is inside `libunity.so`, not a missing `libil2cpp.so`. E-0020's block on method-to-code mapping is lifted for methods: names → tokens → native addresses. Type and field tables remain non-stock, so ownership of a method by a named class still isn't proven from the type table. Ghidra 12.2 needs JDK 25 (this environment's OpenJDK 21 is too old); it is free under rule 7, so no AGENTS.md exception was added.
+- **Relates to**: supersedes E-0020's method-mapping block; confirms E-0008; T-5, T-7, T-8
+
+### E-0033: BCGS runtime methods are present in native code; UseCustomColorGrading is a single bool field at offset 0x2A
+- **Date**: 2026-11-23
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.2 `libunity.so` (method mapping as in E-0032)
+- **Method**: From the metadata method table (stride 84), collected methods whose names contain `BCGS`, `ColorGrad`, `ToneMap`/`Tonemap`, or the BCGS helpers named in E-0021. Resolved each token through the methodPointers table (E-0032). Disassembled with Capstone 5.x. Cross-checked `UseCustomColorGrading` in Ghidra 12.2 headless.
+- **Observation**: Named methods and native entry VAs include: `GetBCGS` `0xcd9d2ec`, `UseCustomColorGrading` `0xcd9d4a4`, `ForceUpdateBCGS` `0xd92d000`, `ApplyMasterOnRuntimeData` `0xcda9efc`, `CaculateRuntimeKeyLerpValue` `0xcda9538`, `ConstrainValue` `0xcdaa5d0`, `ConstrainParameter` `0xcda51d4`, `SetDefaultBCGSParam` `0x8f9cf88`, `ProcessOnePassToneMapping` `0xee1f3c8`, `CloseOnePassToneMapping` `0x8f9aee4`, `get_TonemappingRT` `0xcd970c4`. Capstone of `UseCustomColorGrading`:
+  ```
+  0xcd9d4a4:  ldrb  w0, [x0, #0x2a]
+  0xcd9d4a8:  ret
+  ```
+  `ConstrainParameter` compares `*(x1+0x1c)` with `*(x0+0x10)` and returns equality. `ApplyMasterOnRuntimeData` / `CaculateRuntimeKeyLerpValue` are longer wrappers full of IL2CPP init checks; they call helpers such as `0xcda6054` and `0x77048ec` rather than embedding obvious float immediates. A scan of the whole `il2cpp` section found no IEEE-754 encodings of Filter Lab's fitted constants 1.75, 2.4, 3.3, 1.5, 1000 or 1500. The string `CalculateShaderUniformData` sits in the metadata string heap next to `BCGSColorGradingSetting` (E-0021) but is not the nameIndex of any method record.
+- **Location**: VAs above inside `libunity.so` `il2cpp` section
+- **Interpretation**: The custom grade is switched by a bool at object offset 0x2A (`UseCustomColorGrading`). The named BCGS helpers exist in native code, so L3 on the maths is now a matter of reading those helpers and whatever they call. The lack of Filter Lab's float constants as immediates, and the missing method named `CalculateShaderUniformData`, fit the E-0021 / E-0027 picture: the grade is probably packed into shader uniforms (or driven from profile assets) rather than hard-coded in the CPU methods we sampled. That is still an inference.
+- **Relates to**: E-0021, E-0022, E-0027; H-3 to H-8 (leads, no formulas yet); T-5
+
+### E-0034: Metadata names Unity-style colour-grading helpers CIExyToLMS, ColorToLift, ColorToGain, LinearToLogC and LinearToGammaSpaceFloat next to the post-effect SetParam cluster
+- **Date**: 2026-11-23
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2, Q-3
+- **Artifact**: A-1.1 `global-metadata.dat`
+- **Method**: Method table stride 84 (E-0032). Listed nameIndex strings for method indices 81215–81229.
+- **Observation**: Contiguous names:
+  ```
+  81215 SetParam
+  81217 _LBP_TransferMatParameter
+  81218 CIExyToLMS
+  81219 ColorToLift
+  81220 ColorToGain
+  81221 LinearToLogC
+  81222 ToRGBA
+  81223 ToVector4
+  81224 LinearToGammaSpaceFloat
+  81229 get_isLinearColorSpace
+  ```
+  Tokens are `0x601c3d2` … `0x601c3ec`. Resolving those tokens through the methodPointers table (E-0032) lands on addresses whose first instructions do not look like normal function prologues (unlike `GetBCGS`); those bodies were not trusted this turn.
+- **Location**: `global-metadata.dat` methods table, indices 81215–81229
+- **Interpretation**: Names only (L2). `ColorToLift` / `ColorToGain` / `LinearToLogC` / `CIExyToLMS` are the stock vocabulary of Unity's log/LMS colour-grading path (lift/gamma/gain), and `get_isLinearColorSpace` says the pipeline knows about linear light. That supports H-3's "linear light" half and pulls toward a Unity-family grade for H-10, while E-0021's custom `BCGSColorGradingSetting` still says it is not stock Shadows/Midtones/Highlights. Whether BCGS *calls* these helpers is unproven until the native bodies are read cleanly.
+- **Relates to**: E-0021; H-3, H-10; T-5, T-8
+
+### E-0035: Decoded CODPostEffectProfile assets store a white-balance temperature of 6500 K and grouped float parameters; map profiles are the per-style grade containers named in E-0029
+- **Date**: 2026-11-23
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2, Q-6
+- **Artifact**: A-1.4 Main pack, decoded as in E-0025; bundle containing `CODPostEffectProfile` MonoScripts (survey index 18, node with scripts including `CODPostEffectProfile`)
+- **Method**: From E-0026's format-18 parser, found inline `MonoBehaviour` objects whose script PPtr resolves to a `MonoScript` named `CODPostEffectProfile`. Read `m_Name`, then the following field bytes as little-endian floats (no type tree; field order is inferred from values only).
+- **Observation**: Named profiles in that bundle include `WinnerCircle Profile`, `Nightvision-Effect Profile`, `GameFrontEnd Post-Effect Profile` and `GameFrontEnd_PostEffectProfile_Custom01`. After the name, `WinnerCircle Profile` begins:
+  ```
+  1.0 1.0 1.0 1.0  0.0 1.0 0.0  1.6 6500.0  1.0 1.0 1.0 1.0  0.0 1.0 0.0  0.05
+  1.0 1.0 1.0 1.0  0.0 1.0 0.3  1.0 1.0 1.0 1.0 1.0  0.0 1.0  1.5 1.6
+  ```
+  Then further floats such as 60, 100, 0.5, 2.0, −2, 5, 40 (likely other post-effects). `Nightvision-Effect Profile` also has `6500.0` in the same slot, with non-1.0 colour-like groups before it. E-0029's Nuketown `graphicStyles` entry points at a `CODPostEffectProfile` in another bundle.
+- **Location**: Main pack decoded stream; `CODPostEffectProfile` MonoBehaviours as above
+- **Interpretation**: The 6500 value matches a Kelvin white-balance default and lines up with E-0021's `maxKelvin` / `WhiteBalanceToColorTemperature`. The repeated 4-float groups before/after it are plausible colour keys, but without a type tree their mapping to `masterKey` / `darkKey` / `middleKey` / `brightKey` is not proven. These profile assets are the natural place the per-style base grade lives; the share-code custom grade (Custom_1–5) would override or layer on top via `UseCustomColorGrading` (E-0033). Field-level maths still needs the type tree or the BCGS native setters.
+- **Relates to**: E-0021, E-0029, E-0033; Q-6; T-5, T-13
+
+### E-0036: Graphic Style import into Custom_1–5 is the share-code path: plan-index and share-code UI methods exist in metadata, matching Filter Lab's documented import steps
+- **Date**: 2026-11-23
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-1, Q-5
+- **Artifact**: A-1.1 `global-metadata.dat`; external doc: Filter Lab README import steps (not game evidence)
+- **Method**: Method table stride 84 (E-0032). Listed methods whose names contain `GraphicStyle`, `ShareCode`, `PlanIndex` or `Import`. Compared with E-0028's prefab (`Custom_1`…`Custom_5`, `ImportRoot` / `Input`) and with Filter Lab's README ("Import → Go → choose a Custom slot (1–5), paste into Enter the Share code, then Apply").
+- **Observation**: Metadata methods include `SetGraphicStylePlanIndex`, `get_PvpGraphicStylePlanIndex` / `get_BrGraphicStylePlanIndex` / `get_DMZGraphicStylePlanIndex`, `IsGraphicPlanExist`, `SetBrGraphicStyleValue` / `get_*GraphicStyleValue`, `OnShareButtonClick`, `OnShareGraphicStyleToggleChange`, `RegisterShareCodeUIInput`, `OnShareCodeChange`, `SetShareCode`, `GetFirstShareCode`. `ParseShareCodeSegments` / `BuildShareCodeString` remain in the vehicle/cloud cluster (E-0019). No method is literally named `ParseGraphicStyleShareCode`. Filter Lab's README (companion repo, not a game file) describes the same Custom-slot import flow that E-0028's prefab layout shows.
+- **Location**: method indices around 219976–225451; prefab evidence E-0028
+- **Interpretation**: The intended research path is: Import UI → choose Custom_1…5 (`SetGraphicStylePlanIndex`) → paste share code (`RegisterShareCodeUIInput` / `OnShareCodeChange` / `SetShareCode`) → store per-mode style value (`Set*GraphicStyleValue`) → BCGS runtime (`UseCustomColorGrading`, E-0033) → profile/uniforms (E-0035). The exact parser that splits the 22 underscore-separated integers for Graphic Style is not yet identified; E-0019's vehicle `ParseShareCodeSegments` still looks like a different feature. Filter Lab's import doc is cited only as a research orientation, not as evidence about the game.
+- **Relates to**: E-0018, E-0019, E-0028, E-0033; H-1; T-5, T-7
