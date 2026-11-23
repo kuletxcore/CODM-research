@@ -1332,3 +1332,51 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 - **Location**: decoded Main stream; examples at the 6500 K slot of the E-0035 profiles in `scenes#other.pak` / `CAB-0cf421f670c1c36086b0400f75d98eee`
 - **Interpretation**: E-0057 is still right that the literals 2.51 / 2.43 / 0.59 do not occur in `libunity.so` or the metadata. The common *asset* values are those literals divided by 0.14, and `SetACESParam` multiplies 0.14 back on (E-0056), so a profile that stores this group uploads the Narkowicz pack at runtime. The field mapping (`aces_a..d`, then perhaps `whitePoint`) is inferred from that arithmetic, from the repeated 4-tuple, and from the metadata names — not from a type tree — so this stays L2. The trailing 50 / 5.16 / 4.65 may be white point (unconfirmed). Because some profiles store a different group, a Filter Lab preview should not assume one global curve: the uniforms come from the active post-effect profile, not from the share code. T-18 remains open for a type-tree confirmation.
 - **Relates to**: E-0035, E-0056, E-0057; H-3; issue #49, T-18
+
+### E-0073: Filter Lab's preview and the code-derived model are identical on a neutral code and differ by ~6 8-bit levels on an Apex-like grade, but by up to 236 on a high-tint grade; ablation puts most of that on how the four groups are composed, not on any one fitted constant
+
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-1, Q-2
+- **Artifact**: derived (no new game bytes): model A from E-0044, E-0045, E-0046, E-0047, E-0050, E-0051, E-0056, E-0072, written up in `docs/HOW_IT_WORKS.md` §2–4; model B from `docs/FILTERLAB_MODEL.md` §2 (Filter Lab at `076aa1b`/`e8291aa`, E-0003, E-0042)
+- **Method**: Implemented both models in Python from the two documents alone, as `scripts/compare_models.py` (no game bytes read). Two gates before any number is trusted: A reproduces the published default-Range `keyLerp` `(3.7037, −0.1111, 2.0000, −2.0000)`, and a neutral code is an exact identity in both models. Each display pixel is put through A's own inverse (`pow(., 1/0.4545)`, then a numeric bisection on the ACES curve) so both models start from the light A expects; outputs are compared per channel in 8-bit display units. Patches: 8-step grey ramp plus red, a skin tone and a sky blue. Then ran an ablation: swap one fitted mechanism in B for the shader's version at a time, and all subsets, `python3 scripts/compare_models.py ablate`.
+- **Observation**: Neutral code **0.0 Δ** on all 11 patches. Apex-like grade: mean **5.8**, worst **13.1**. Strong grade (tint 60–70, sat 70–75): mean **50.5**, worst **235.8**.
+  Ablation, mean / worst 8-bit Δ, from the fitted baseline (5.8/13.1 and 50.5/235.8):
+
+  | swap in B | Apex | strong |
+  | --- | --- | --- |
+  | (none, as fitted) | 5.8 / 13.1 | 50.5 / 235.8 |
+  | band weights → scene-linear luma | 5.2 / 13.4 | **28.5 / 106.1** |
+  | saturation → shader's 0–2 plane | 5.8 / 13.1 | 49.6 / 235.8 |
+  | brightness → shader's `1+bri` | 6.1 / 14.6 | 49.7 / 235.8 |
+  | zone darkening → shader's Rec.601 factor | **55.8 / 103.9** | 65.9 / 235.8 |
+
+  On the worst patch (`grey 0.95`, strong grade) the trace is: B has Simple sat 70, which is a ×1.45 luma-preserving chroma gain, and Simple tint 40 on a red swatch. B saturates **first** and multiplies by the swatch colour **second**, so blue, having been pulled up to roughly the luma, is then multiplied by the red swatch's blue channel (0.000) and lands on 0.000; A outputs 0.925. Setting Simple sat to 50 alone moves that patch from 235.8 to 65.8; moving Midtones tint from 70 to 40 moves it to 35.3.
+- **Location**: n/a (derived); harness in `scripts/compare_models.py`
+- **Interpretation**: The disagreement is **not** mainly a wrong constant. Two structural differences carry it. First, B treats the four panel groups as four sequential full-strength passes (`v = lerp(v, v·col, tw)·gain` per zone), so a later pass saturates a pixel that an earlier pass has already tinted, and a swatch channel of 0 can zero a channel outright; A instead builds **one key per pixel** by interpolating between the four groups (`k = k0 + k1Δw1 + k2Δw2`) and applies a single `lerp(L, rgb, k.w)` followed by a single multiply by `k.rgb`. Second, the band domain (E-0074). Conversely, the fitted constants are holding up better than the model's own §4 weak-spot list assumes: swapping in the shader's saturation, brightness *or* both changes almost nothing, and swapping the shader's zone darkening in makes the Apex case **ten times worse** (5.8 → 55.8), so the fitted `0.17 + 1.386(L−0.2126)` / `^0.85` curve is not the weak spot to attack first. Note the limits: this is arithmetic on two documents, it cannot say which model the game matches, and a redesigned composition is a candidate, not a measured improvement — a mechanical "saturate once before colour" edit scored 21.2 / 41.7 on the strong case — better than the fitted baseline but worse than fixing the band domain, and it broke the Apex case (32.9 / 59.6) — so a reworked composition needs its own fit, not a mechanical edit.
+- **Relates to**: E-0003, E-0042, E-0046, E-0050, E-0051, E-0072, E-0074; H-6, H-8
+
+### E-0074: On un-bloomed LDR frames the Highlights group cannot fire, so a wrong Highlights group are untestable there; but a display grey only needs to map to scene-linear luma ≥ 1.0 (display ≈ 0.91 and up) for A's default weight to reach 1.0
+
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-3
+- **Artifact**: derived from E-0047, E-0050, E-0051 (no new game bytes)
+- **Method**: Evaluated the mid→bright weight of model A against display pixels mapped through A's own inverse stage (numeric bisection on `x(ax+b)/(x(cx+d)+0.14)`, `a,b,c,d = 2.51, 0.03, 2.43, 0.59`), for a grey ramp; then did the same for model B's thresholds. Contrasts with E-0054, which reasoned on display luma directly.
+- **Observation**: Weights by display grey (spot values from the ramp):
+  | display grey | scene-linear luma | A Highlights weight (default Range) |
+  | --- | --- | --- |
+  | 0.75 | 0.389 | 0.00 |
+  | 0.85 | 0.656 | 0.00 |
+  | 0.90 | 0.952 | 0.00 |
+  | 0.91 | 1.043 | 0.02 |
+  | 0.95 | 1.684 | 1.00 |
+  | 1.00 | 7.242 | 1.00 |
+  First display grey whose scene-linear luma reaches 1.0: **0.91**. On the B side, the same pixel gives Highlights weight **0.000** because B's threshold `at(1000) = 1.000` equals the maximum possible display luma.
+- **Location**: n/a (derived)
+- **Interpretation**: E-0054's conclusion ("Highlights never fire on an LDR still") is **right for the game and wrong as a rendering-model statement**. In the game, a displayed pixel has been through the tone map, so recovering its pre-tone-map value is many-to-one (E-0054 stands as written about the *capture* side). But a preview that models the pipeline forward — display → scene-linear → grade → tone map — gets scene-linear values above 1.0 from ordinary display pixels near white, and at the default Range the Highlights group reaches full weight at display 0.95. So the Highlights group is **testable on an LDR screenshot after all**, provided the preview inverts the tone curve instead of grading display values. Practical consequence for T-9: the "wrong Highlights" class of error can be validated against ordinary screenshots by comparing near-white regions, and a preview that leaves Highlights at weight 0 everywhere (as B does by construction) will systematically under-render any look whose Highlights group is non-neutral.
+- **Relates to**: E-0047, E-0050, E-0051, E-0054, E-0073; H-8

@@ -67,7 +67,7 @@ A zone whose `k ≤ 0.001` is skipped; a zone with tint 0, saturation 50 and bri
 | Quantity | Filter Lab | Where it came from | Falsifier |
 | --- | --- | --- | --- |
 | Display gamma | 2.2, and `1/2.2` on the way back | fitted | sRGB piecewise transfer, or a 1.0 (no gamma) pipeline |
-| Tone map | Reinhard inverse `v = l/(1−l)`, undone as `v/(1+v)` | fitted, and the reason effects fade near white | ACES/filmic, or no tone map at all. *Found (L3 form, L2 constants):* Narkowicz-form curve with `e = 0.14` hard-coded and `_aces_pack = (a,b,c,d)×0.14` (E-0051, E-0056). Many profiles store Narkowicz `(2.51, 0.03, 2.43, 0.59)/0.14`; some named profiles differ (E-0072, T-18). |
+| Tone map | Reinhard inverse `v = l/(1−l)`, undone as `v/(1+v)` | fitted, and the reason effects fade near white | ACES/filmic, or no tone map at all. **§6: the tone curve is not a source of disagreement — round-tripping the same display pixel through the ACES inverse and back is exact to 0.0 on a neutral code (E-0073).** *Found (L3 form, L2 constants):* Narkowicz-form curve with `e = 0.14` hard-coded and `_aces_pack = (a,b,c,d)×0.14` (E-0051, E-0056). Many profiles store Narkowicz `(2.51, 0.03, 2.43, 0.59)/0.14`; some named profiles differ (E-0072, T-18). |
 | White clamp | `0.999` (≈500× light) | chosen for numerical safety | a real clamp like 1.0 with an epsilon, or none |
 | Luma | Rec.709 weights | assumed | Rec.601, or Unity's `Luminance` with different weights |
 | Band edges | `at(v) = clamp(v/1000, 0, 1.5)^(1/2.2)`; `s0 = at(shadowPos)`, `s1 = max(at(shadowEdge), s0+0.02)`, likewise `h0`, `h1` | fitted: handles are positions in linear light, so display thresholds are the inverse gamma | handles interpreted in display space; the 1.5 clamp; the 0.02 minimum width |
@@ -104,11 +104,11 @@ Each hypothesis gets what would confirm it, what would refute it, and where in A
 
 **H-5 · a band tint also darkens.** *Confirm:* a per-zone scalar derived from the swatch's own luminance, applied on top of the tint, and absent for the Simple group. *Refute:* identical darkening for every swatch, darkening on the Simple group too, or none. *Look:* runbook step 5, same method as the tint weight. *Found:* supported in form (L3, E-0046): zone key = `(1 + bri)·colour·L601(colour)` with `L601 = 0.299R + 0.587G + 0.114B`; the master (Simple) is multiplied in without a luma factor. Dimming at tint 100: red 0.299, orange 0.739, lime 0.736, green 0.615, cyan 0.701, blue 0.261, purple 0.264, magenta 0.385 (Filter Lab uses Rec.709-based measured values).
 
-**H-6 · saturation before tint, 1.75× at 100.** *Confirm:* luma-preserving chroma scaling applied before the tint multiply, with a top gain near 1.75 (or a curve/table that passes through it). *Refute:* tint first (which would make "Saturation 0 + tint" not produce a tinted grey); a plain ×2; HSV-space saturation. *Look:* runbook step 5; the observable is E-0003's Saturation 0 + Red 25 screenshot. *Found:* order confirmed, 1.75× refuted (L3, E-0046, E-0050). Shader does `rgb = lerp(L, rgb, key.w)` then `rgb = key.rgb * rgb` — sat before colour, luma-preserving, top gain 2 at panel 100. No 1.75 constant.
+**H-6 · saturation before tint, 1.75× at 100.** *Confirm:* luma-preserving chroma scaling applied before the tint multiply, with a top gain near 1.75 (or a curve/table that passes through it). *Refute:* tint first (which would make "Saturation 0 + tint" not produce a tinted grey); a plain ×2; HSV-space saturation. *Look:* runbook step 5; the observable is E-0003's Saturation 0 + Red 25 screenshot. *Found:* order confirmed, 1.75× refuted (L3, E-0046, E-0050). Shader does `rgb = lerp(L, rgb, key.w)` then `rgb = key.rgb * rgb` — sat before colour, luma-preserving, top gain 2 at panel 100. No 1.75 constant. **Preview impact (L2, E-0073):** swapping the preview's 1.75-top gain for the shader's 0–2 plane changes the comparison by under 1 8-bit level on every code tested, so the fit is compensating for the composition error in §6.2 rather than being independently wrong; fix the composition first.
 
 **H-7 · brightness is exposure, with a Shadows exception.** *Confirm:* a multiplicative gain, black at 0, straight above 50 to about 2.4×, and a different top (about 3.3) for the Shadows zone only. *Refute:* additive brightness, a saturating curve, one top for all four zones, or a different split point than 50. *Look:* runbook step 5. *Found:* partly refuted (L3, E-0046, E-0051): key gain `1 + bri` is 0–2× for every zone; the shader then runs the tone curve + `pow(1/2.2)`, which is what the 2.4/3.3 and `^1.56` fits were absorbing. No Shadows exception in the grade. The camera exposure is a separate multiplier again, computed on the CPU as `1 / (100 × 1.2 × s0 × s2² / s1)` (E-0059), so a preview that models only `1 + bri` cannot split the two.
 
-**H-8 · Range handles and the empty default Highlights.** *Confirm:* band weights whose edges sit in linear light (equivalently the inverse-gamma display thresholds), with highlights taking only what shadows leave, so the default 1000/1500 range leaves the Highlights zone at zero. *Refute:* handles read in display space; independent band weights that can overlap; a non-zero Highlights weight on the default range. *Look:* runbook step 5, then step 6 for a mask or curve texture. *Found:* L3 confirmed in form (E-0045, E-0047, E-0050, E-0054). Shader weights are `saturate(L·x+y)` on Rec.709 of the linear pixel (not smoothstep, not display-space). Default mid→bright is `saturate(2L−2)`, so Highlights is zero for every un-bloomed LDR pixel (`L≤1`). In the Uber composite, bloom is added before the grade without clamping the sum to 1, so default-Range Highlights can fire when scene+bloom luma exceeds 1 (E-0071). Independent overlapping ramps (not "highlights take what shadows leave").
+**H-8 · Range handles and the empty default Highlights.** *Confirm:* band weights whose edges sit in linear light (equivalently the inverse-gamma display thresholds), with highlights taking only what shadows leave, so the default 1000/1500 range leaves the Highlights zone at zero. *Refute:* handles read in display space; independent band weights that can overlap; a non-zero Highlights weight on the default range. *Look:* runbook step 5, then step 6 for a mask or curve texture. *Found:* L3 confirmed in form (E-0045, E-0047, E-0050, E-0054). Shader weights are `saturate(L·x+y)` on Rec.709 of the linear pixel (not smoothstep, not display-space). Default mid→bright is `saturate(2L−2)`, so Highlights is zero for every un-bloomed LDR pixel (`L≤1`). In the Uber composite, bloom is added before the grade without clamping the sum to 1, so default-Range Highlights can fire when scene+bloom luma exceeds 1 (E-0071). Independent overlapping ramps (not "highlights take what shadows leave"). **Refinement (L2, E-0074):** "zero for every un-bloomed LDR pixel" is true of the *scene-linear* input but not of the pixel a screenshot shows — a display grey of 0.91 already maps back to scene-linear luma 1.0, and 0.95 gives weight 1.00. So Highlights is testable on an ordinary LDR screenshot by running the pipeline forward; see §6.2.
 
 **H-10 · Unity SMH + LUT bake.** *Confirm:* Unity's stock Shadows/Midtones/Highlights adjustment and/or a Texture3D LUT bake. *Refute:* a custom grade with no LUT on the displayed path. *Found:* L3 refuted for the displayed path (E-0050): custom BCGS uniforms into Uber, no LUT sampler. Stock Unity SMH helpers exist but are not called from BCGS (E-0048). The grade and the tone map are written by one post-effect class (E-0055), so there is no hidden LUT stage between them that a preview would have to replicate.
 
@@ -116,7 +116,7 @@ Each hypothesis gets what would confirm it, what would refute it, and where in A
 
 Ordered by how likely the code will disagree, from AFTER-MERGE §7's "Known gaps" and the fits above.
 
-1. **The Highlights band with a moved handle.** With the highlights handle at about 490 the game tinted a narrow band of bright, not-quite-white pixels and left white alone; Filter Lab tints everything above the handle. This cannot be seen on the default range, so it is the cheapest place for the model to be wrong. A band that also *fades out* near white (a second smoothstep, or a weight driven by the tone-mapped value) would explain it.
+1. **The Highlights band with a moved handle.** With the highlights handle at about 490 the game tinted a narrow band of bright, not-quite-white pixels and left white alone; Filter Lab tints everything above the handle. This cannot be seen on the default range, so it is the cheapest place for the model to be wrong. A band that also *fades out* near white (a second smoothstep, or a weight driven by the tone-mapped value) would explain it. *Partly resolved (L3, E-0074):* the band is read on **scene-linear** luma, so the Highlights weight does reach 1.0 on ordinary display greys — a preview that grades display values leaves it at 0 everywhere. But that does **not** by itself explain white being left untouched: at the default range model A's weight is already 1.0 at display 0.95 and stays 1.0 at 1.0, so the fade-out near white is still unexplained by the documented model and is the remaining gap here (T-17/T-19 or a new task).
 2. **Zone darkening.** Fitted from red and cyan only. Any per-swatch table, or a different luminance term, supersedes `0.17 + 1.386(luma − 0.2126)` and the `^0.85`.
 3. **The brightness curve below 50** (`^1.56`). Above 50 the straight line was forced by a real code; below it, the exponent is a fit to one point (Brightness 25 ≈ 0.34). Check whether the Shadows zone uses the same curve shape with only a different top.
 4. **Tint weight and saturation top.** Both are two-point fits. A curve or LUT in the app beats either.
@@ -140,3 +140,51 @@ These are owner-run, one-setting screenshots like E-0003's, and they can only ra
 2. Update the entry's hypothesis row: level, plus the new entry ID.
 3. If code and Filter Lab disagree, open the issue in the companion repo with both IDs (T-9) rather than quietly changing the worksheet.
 4. If the finding changes a constant, add the expected pixel value for one of the calibration screenshots to the issue, so the disagreement is testable in both directions.
+
+## 6. T-9 delta: where the preview disagrees with the code, and what to change
+
+Written by Arena Agent Mode, 2026-11-24, for the generator-side work that T-9 / issue #57 gates. **Nothing here changes the facts about the game** — those are §3's `Found` lines. This section says where Filter Lab's *preview* disagrees with them, how big each disagreement is, and which change is actually worth making.
+
+Reproduce with `python3 scripts/compare_models.py` (`all` for the numbers, `probe` for the band-domain effect, `ablate` for the table below). Both models are re-implemented from §2 above and `docs/HOW_IT_WORKS.md` §2–4; no game bytes are read. Gates that must pass first: model A reproduces the published `keyLerp = (3.704, −0.111, 2.0, −2.0)`, and the neutral code is an exact identity in both models (E-0073).
+
+### 6.1 Measured disagreement, 8-bit display levels
+
+| Code | mean Δ | worst Δ | where the worst is |
+| --- | --- | --- | --- |
+| neutral (default) | **0.0** | 0.0 | — both are an exact identity |
+| Apex-like | **5.8** | 13.1 | saturated reds, sky |
+| strong (tint 60–70, sat 70–75, hue 90°/180°) | **50.5** | 235.8 | near-white greys |
+
+Apex-like looks are already close. The exposure is in **high-tint** looks, and there it fails catastrophically rather than gracefully.
+
+### 6.2 The two structural causes
+
+**1. Four sequential full-strength passes vs one interpolated key.** This is the big one. §2.2 applies each group as `v = lerp(v, v·swatch, tw)·gain` with the next group building on the result; the shader instead builds **one key per pixel** (`k = k0 + k1Δ·w1 + k2Δ·w2`, E-0045) and applies `v = lerp(L, v, k.w)` once, then `v = k.rgb · v` once (E-0050). The difference is not cosmetic. On `grey 0.95` with the strong code, the preview's Simple group (sat 70, tint 40, red swatch) saturates first — lifting blue to about the luma — and only then multiplies by a swatch whose blue channel is 0, landing blue on **0.000**; the code model outputs **0.925**. A tinted-later pass can zero a channel that a proper single-key multiply would never touch. Measured: dropping Simple sat 70→50 moves that patch from 235.8 to 65.8, and Midtones tint 70→40 moves it to 35.3.
+
+**2. Band weights read on display luma.** §2.2's `at(v) = (v/1000)^(1/2.2)` plus `smoothstep` on display luma is not the shader's form; the shader reads `saturate(L·x + y)` on **scene-linear** Rec.709 luma with the handles in linear light (E-0047). Two consequences. The thresholds are far too high: `at(30) = 0.203` and `at(300) = 0.578`, so the preview's Shadows band is fully closed above display 0.58 and *never opens on ordinary midtones*, where the shader gives display 0.50 a Shadows weight of 0.55. And the Highlights band is **structurally unreachable** — `at(1000) = 1.000` is the maximum possible display luma — so the preview leaves Highlights at weight 0 for every LDR pixel by construction, while the shader reaches weight 1.0 at display 0.95 (E-0074). Fixing this alone takes the strong case from 50.5/235.8 to **28.5/106.1**.
+
+### 6.3 The fitted constants are not the weak spot — do not "fix" them
+
+Ablated one at a time (mean/worst Δ, E-0073):
+
+| swap in the preview | Apex | strong |
+| --- | --- | --- |
+| (none — as fitted) | 5.8 / 13.1 | 50.5 / 235.8 |
+| band domain → scene-linear | 5.2 / 13.4 | **28.5 / 106.1** |
+| saturation → shader's 0–2 plane | 5.8 / 13.1 | 49.6 / 235.8 |
+| brightness → shader's `1+bri` | 6.1 / 14.6 | 49.7 / 235.8 |
+| zone darkening → shader's Rec.601 factor | **55.8 / 103.9** | 65.9 / 235.8 |
+
+So: the sat `1.75` top and the `^1.56` / 2.4 / 3.3 brightness fits are compensating for the composition error and swapping them in changes almost nothing; and replacing the fitted zone-darkening curve with the shader's `L601(col)` factor makes things **worse** (5.8 → 55.8 on Apex). Leave §2.2's constants alone until the composition is fixed — re-tuning them against the current structure is fitting to a wrong skeleton.
+
+### 6.4 Order to change things in
+
+1. **Compose one key, not four passes.** Interpolate the four groups into `k` per pixel, then `lerp(L, v, k.w)` once and `k.rgb · v` once, per E-0045/E-0050. This is the change that matters and it is the expensive one; it also makes §2.2's per-pass darkening weighting moot.
+2. **Move the band weights to scene-linear luma** with linear handles (E-0047). Cheap, independent, and it is what makes Highlights (and ordinary midtone Shadows) behave at all.
+3. **Then re-fit** the sat/brightness/zone-dim curves against the new skeleton, if any residual remains. Not before.
+
+### 6.5 What remains unvalidated
+
+All of §6.1–6.3 is **L2 arithmetic on two documented models**: it says the two models disagree and where, not which one the game matches. The tone curve is **not** part of the disagreement — once the same display pixel is mapped in through the ACES inverse and out again, the neutral case is exact to 0.0, so replacing the Reinhard stretch with another fitted curve buys nothing (T-16 already moved the preview to ACES, which is sufficient). The remaining work for T-9's own acceptance criteria is the L4 step: same share code, documented quality tier and bloom state, screenshot comparison, with residual error reported separately for bright bloomed pixels and for non-Narkowicz profiles (E-0072).
+
+Cheapest falsifier for §6.2 point 2: a look with a non-neutral Highlights group and a lowered highlight handle. If the preview is right once the band domain is fixed, bright-but-not-white regions shift; if the shipped game leaves them alone on bloom-free content, the band domain is wrong and this section needs revising.
