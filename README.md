@@ -24,7 +24,7 @@ This is the companion to [CODM Filter Lab](https://github.com/kuletxcore/CODM-sh
 
 ## Status (2026-11-23)
 
-Groundwork is in place: REA 6.10.1 is installed, the global 1.0.60 build (artifact A-1) is assembled from the private `apk/A-1/` chunks with `scripts/assemble_apk.sh`, and analysis has started. All findings so far are **L2** — file layout and names in the metadata, not executed colour maths. The detailed entries live in [Evidence.md](Evidence.md); the task board is in [docs/PROGRESS.md](docs/PROGRESS.md).
+Groundwork is in place: REA 6.10.1 is installed, the global 1.0.60 build (artifact A-1) is assembled from the private `apk/A-1/` chunks with `scripts/assemble_apk.sh`, and analysis has started. Findings now span **L0** (external/site claims), **L1** (owner recordings and exported codes), **L2** (file layout and names) and **L3** (colour-key maths on the BCGS CPU path, E-0044 to E-0048). The grading shader has not been read, so on-screen colour is not at L4, and H-10 (Unity SMH / a baked LUT) stays tentative until that pass. The detailed entries live in [Evidence.md](Evidence.md); the task board is in [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ### What Grok Bot found today
 
