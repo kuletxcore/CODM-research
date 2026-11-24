@@ -112,6 +112,8 @@ Each hypothesis gets what would confirm it, what would refute it, and where in A
 
 **H-10 · Unity SMH + LUT bake.** *Confirm:* Unity's stock Shadows/Midtones/Highlights adjustment and/or a Texture3D LUT bake. *Refute:* a custom grade with no LUT on the displayed path. *Found:* L3 refuted for the displayed path (E-0050): custom BCGS uniforms into Uber, no LUT sampler. Stock Unity SMH helpers exist but are not called from BCGS (E-0048). The grade and the tone map are written by one post-effect class (E-0055), so there is no hidden LUT stage between them that a preview would have to replicate.
 
+**H-12 · Master-temperature white balance.** *Confirm:* the CCT-to-RGB output, after Rec.601-luma normalization, is neutral at the effective 6500 K reference and has measured values for shipped profile temperatures. *Refute:* a different reference point or a non-neutral 6500 K output. *Found:* partial L3 (E-0132, E-0133): `WhiteBalanceToColorTemperature` remaps the stored temperatures (e.g. 5800→7415.385 K, 6500→6500 K, 7000→6117.647 K) and passes them to `CorrelatedColorTemperatureToRGB`; the managed method is only an indirect internal-call wrapper. The resulting RGB vectors and whether 6500 K is exactly neutral remain unverified.
+
 ## 4. Check these first — the model's own weak spots
 
 Ordered by how likely the code will disagree, from AFTER-MERGE §7's "Known gaps" and the fits above.

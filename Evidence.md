@@ -2033,3 +2033,50 @@ metadata type rows (pair 19):  19539 BaseSetting fields 131555–131556
   ```
 - **Interpretation**: Directly answers the game-mode half of **Q-6** (`MP`, `BR`, `DMZ: Recon`, and special modes): standard MP, BR, and DMZ modes do **not** alter `mDeviceLevel` (though each scene/mode still supplies its own `CODPostEffectProfile` exposure/white-balance/ACES defaults, `E-0029`, `E-0072`, and BR's distant `VistaStandard` terrain skips BCGS when one-pass is on, `E-0100`). However, in the three night modes (`PVP_NIGHT_TDM`, `PVP_NIGHT_INF`, `PVP_BR_CAT`), even `VeryHigh` (`5`) and `Extreme/Max` (`6`) players have `mDeviceLevel` clamped to `4` (`High`), which causes `CheckShouldUseHDR` (`E-0096`, `InLobby == false`) and `CheckSupport` (`E-0102`) to disable HDR `Uber` + bloom and switch into `LOD 500/700` one-pass forward tone mapping (`ACES + exact sRGB`, `E-0099`). Note that `SystemSetting`'s `Shader.globalMaximumLOD` (`E-0097`) is still `500`/`700`, which shares the identical `LOD 700`/`500` one-pass fragment formula.
 - **Relates to**: E-0029, E-0072, E-0096, E-0097, E-0099, E-0100, E-0102; Q-6; issue #59, #50, T-19
+
+### E-0132: BCGS master temperatures are remapped piecewise before the color-temperature conversion call
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-6; issue #79 (T-24)
+- **Artifact**: A-1.1 `global-metadata.dat`; A-1.2 `lib/arm64-v8a/libunity.so` (SHA-256 `7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`)
+- **Method**: Rebuilt A-1 code splits with `scripts/assemble_apk.sh`; checked `global-metadata.dat` against its registered SHA-256. Mapped method rows using E-0043's 42-byte row / `methodIndex` pointer-table rule and inspected the relevant AArch64 bodies with Capstone 5.0.7. Cross-checked the callee name and pointer address against the metadata method row and the relocation at `0xf4c9848 + 8 × methodIndex`. Work stayed on the BCGS colour-temperature path; no client was run or modified.
+- **Observation**: `WhiteBalanceToColorTemperature` (VA `0x99832d8`, method row 161623) receives constants 6500 and 15000 and remaps input `t`: if `t < 6500`, output is `6500 + (6500−t)×8500/6500`; otherwise output is `6500×(1−(t−6500)/8500)`. It then calls `CorrelatedColorTemperatureToRGB` (VA `0xaa7a5a0`, metadata row 14085). Using the binary32 operation order, shipped profile inputs map to: 5800→7415.384766 K; 6200→6892.307617 K; 6500→6500 K; 6800→6270.588379 K; 7000→6117.646973 K.
+- **Location**: `libunity.so` VAs `0x99832d8`–`0x9983378` and `0xaa7a5a0`–`0xaa7a600`; metadata method rows 14085–14086 and 161623.
+- **Excerpt**:
+  ```
+  0x99832ec: fcmp s0, s1
+  0x99832f4: fsub s0, s0, s1
+  0x9983300: fdiv s0, s0, s2
+  0x9983304: fmadd s0, s0, s1, s1
+  0x998330c: fsub s0, s1, s0
+  0x9983314: fdiv s0, s0, s1
+  0x9983318: fmadd s0, s0, s2, s1
+  0x99833f8: bl #0xaa7a5a0
+  ```
+- **Interpretation**: This confirms the temperature-remap stage of E-0046 and gives its effective CCT inputs for the shipped profile values. It does **not** establish the resulting RGB vector or prove that 6500 K becomes a neutral multiplier; that requires the callee's conversion implementation (E-0133).
+- **Relates to**: E-0035, E-0046, E-0089, E-0106; Q-2, Q-6; issue #79, T-24
+
+### E-0133: The managed `CorrelatedColorTemperatureToRGB` method is an indirect internal-call wrapper, not the RGB conversion body
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-6; issue #79 (T-24)
+- **Artifact**: A-1.1 `global-metadata.dat`; A-1.2 `lib/arm64-v8a/libunity.so` (SHA-256 `7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`)
+- **Method**: Resolved the `CorrelatedColorTemperatureToRGB` and `INTERNAL_CALL_CorrelatedColorTemperatureToRGB` metadata method rows through E-0043's method-pointer relocation table, then disassembled only those colour-conversion wrappers. No protection, packer, integrity, network or account methods were followed.
+- **Observation**: The two method rows resolve to VAs `0xaa7a5a0` and `0xaa7a628`. The first preserves the input float, obtains a runtime method pointer, invokes it indirectly with `blr x8`, and returns four floats; the adjacent `INTERNAL_CALL_…` wrapper dispatches through the same runtime method-info resolver. The managed wrapper contains no CCT-to-RGB arithmetic. The native target address was not recovered in this environment.
+- **Location**: `global-metadata.dat` method rows 14085–14086; `libunity.so` VAs `0xaa7a5a0`–`0xaa7a650`; relocation slots `0xf4e5ff0` and `0xf4e5ff8`.
+- **Excerpt**:
+  ```
+  0xaa7a5d8: bl   #0x3bbf2a0
+  0xaa7a5e0: mov  x8, x0
+  0xaa7a5e4: mov  x0, sp
+  0xaa7a5e8: blr  x8
+  0xaa7a5ec: ldp  s0, s1, [sp]
+  0xaa7a5f4: ldp  s2, s3, [sp, #8]
+  0xaa7a600: ret
+  ```
+- **Interpretation**: The CCT-to-RGB values are not recoverable from this managed body, so no numeric white-balance vector is recorded and H-12 remains unconfirmed. This is a tooling blocker, not evidence that the native implementation is absent from `libunity.so` or outside the colour-filter scope; resume only with a suitable static native-analysis engine, and do not execute the client.
+- **Relates to**: E-0046, E-0132; Q-2, Q-6; issue #79, T-24
