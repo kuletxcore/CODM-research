@@ -2119,3 +2119,135 @@ videos/dynamic/dynamic_rolelobby_ygx_jkr_lv0.mp4
 ```
 - **Interpretation**: This pack is the extracted first-download / frontend tree for Garena 1.6.59.3, not a match-map bundle and not a share-code store. It does include startup splash video and stills, plus lobby/frontend scene and video names, and a post-effect profile name (`CODPostEffectProfile`). The baked `StartVideo` would not run the engine auto-exposure pass seen as a hypothesis in E-0147. Whether that pass runs on a live `GameFrontEnd_Root_Team_City4K` render is not shown here, because the paks were not unpacked. The owner's 2026-11-24 statement that colour filters apply only in MP, BR and DMZ matches, not in the lobby or menus, is consistent with the absence of codec fields and share codes in this pack, and it argues against treating the frontend scene as the Graphic Style filter path. `CODPostEffectProfile` remains a named lead only. H-3 already notes that GameFrontEnd colour-pack values can differ from other profiles.
 - **Relates to**: Q-0; A-2; issue #55; E-0145; E-0147; H-3
+
+### E-0149: `CODPostEffectProfile` (`ScriptableObject`, size `0x98`) holds one non-serialized `changed` bool and 15 sub-setting references (`BCGS` `+0x20` through `VulkanVRSConfig` `+0x90`), with `ACES` (`+0x30`) typed as `SimpleACESSetting` wrapping `RuntimeData`
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-4
+- **Artifact**: A-1 (split A-1.1: `assets/bin/Data/Managed/Metadata/global-metadata.dat`; split A-1.2: `lib/arm64-v8a/libunity.so`)
+- **Method**: Resolved `s_Il2CppMetadataRegistration` (`0x0fcc19e0`) -> `fieldOffsets` (`0x101373b0`) and `s_Il2CppCodeRegistration.methodPointers` (`0x0f4c9848`), enumerated `CODPostEffectProfile` (`TD[19569]`, 48 fields, 38 methods) and all 15 nested `CODPostEffectChain+*` setting classes (`TD[19532..19558]`) from `global-metadata.dat` (`A-1.1`), and cross-checked every instance field offset and constructor against plain-page AArch64 disassembly of `CODPostEffectProfile..ctor` (`0x0998b634`), `CopyFrom` (`0x0998bea0`), and `GameEngine.SceneSetting.OpenOnePassToneMapping` (`0x0996517c`) with Capstone 5.0.9.
+- **Observation**: `CODPostEffectProfile` (`UnityEngine.ScriptableObject`, instance size `0x98`) has 16 instance fields, 2 static scratch-profile fields (`+0x00 mDefault`, `+0x08 lerpProfile`), and 30 compiler-generated `<>f__am$cache0..1D` delegate slots (`+0x10..+0xf8`). Every sub-setting inherits `CODPostEffectChain+BaseSetting` (`TD[19539]`: `+0x10 bool enabled`, `+0x11 bool m_IsPrivateCopy` non-serialized). Instance fields in exact offset and declaration order:
+  - `+0x18 <changed>k__BackingField` (`bool`, non-serialized; `get_changed` `0x0998bc2c` and `set_changed` `0x0998bc34` have `0` callers across `il2cpp`).
+  - `+0x20 BCGS` (`BCGSColorGradingSetting`, `TD[19557]`): `masterKey` (`+0x18`), `masterTemperature` (`+0x20`), `darkKey` (`+0x28`), `middleKey` (`+0x30`), `brightKey` (`+0x38`); each `ColorKey` (`TD[19558]`) has `tintColor`, `brightnessOffset`, `saturation`, `minEffectiveLumaRange`, `maxEffectiveLumaRange`, plus non-serialized `runtimeColor` (`+0x30`).
+  - `+0x28 Exposure` (`ExposureSetting`, `TD[19541]`): `exposureEV`, `noTargetCamEV`, `useRealCameraParameter`, `m_ShutterSpeed`, `m_ISO`, `m_Aperture`, `m_UseAutoExposure`, `neutralGrey`, `maxDynamicEv`, `minDynamicEv`, `lit2darkSpeed`, `dark2litSpeed`, `probeForwardDistance`, `probeHitBackwardOffset`, `forwardDist`, `checkInterval`, `previewWithLightprobeInEditor`, `isUseCurve`, `AnimationCurve curve` (`+0x58`), static `autoEvProcessor`.
+  - `+0x30 ACES` (`SimpleACESSetting`, `TD[19543]`): `+0x14 Vector2 toe`, `+0x1c..+0x30 float shoulderAngle, shoulderShoot, toeStrength, toeLift, shoulderStrength, shoulderLift`, `+0x34 Vector2 whitePoint`, `+0x3c float gamma` (`1.0f` in `.ctor`), and `+0x40 RuntimeData runtimeData` (`TD[19540]`: `+0x40..+0x4c float aces_a..d`, `+0x50 Vector4 aces_pack`, `+0x60 float whitePoint`).
+  - `+0x38 Bloom` (`BloomSetting`, `TD[19533]`): `intensity`, `threshold`, `iterations`, `iterations_foe`, `antiFlicker`, `sampleScale`, `intensity_nuclearBomb`, `threshold_nuclearBomb`, `useDirtMask`, `dirtTexture`, `dirtIntensity`, `DirtTilling`.
+  - `+0x40 GaussianBloom` (`GaussianBloomSetting`, `TD[19546]`): `downScale`, `intensity`, `threshold`, `iterations`, `maxGaussianSamples`, `bloomSizeScale`, `bloom1Size..bloom4Size`, `bloom1Tint..bloom4Tint`, `useDirtMask`, `dirtTexture`, `dirtIntensity`, `dirtTilling`, `enableDebugLog`.
+  - `+0x48 SimpleBlurSetting` (`TD[19552]`): `blurOffset`. `+0x50 RadBlur` (`radBlurSetting`, `TD[19545]`): `m_radBlurStrength`, `m_radBlurFactor`, `m_radBlurOffset`, `m_radBlurCenterOffset`. `+0x58 Distort` (`distortSetting`, `TD[19537]`): `m_distortStrength`, `m_distortTiling`, `m_distortOffset`.
+  - `+0x60 Godray` (`GodRaySetting`, `TD[19547]`): `mGodrayColorTint`, `mGodrayThreshold`, `mGodrayThresholdSmoothness`, `mGodrayIntensity`, `mGodrayDistance`. `+0x68 CharacterMotionBlur` (`CharacterMotionBlurSetting`, `TD[19535]`): `m_MotionBlurRange`, `m_MotionBlurIntensity`, `mDownsample`. `+0x70 WaterWave` (`WaterWaveSetting`, `TD[19555]`): `WaveTime`, `UVOffset`, `DistortIntensity`.
+  - `+0x78 CSAEConfig` (`ComputeShaderAutoExposureConfig`, `TD[19532]`): `targetMidGrey`, `lowPercent`, `highPercent`, `minEV`, `maxEV`, `compensation`, `speedDown`, `speedUp`, `fixedEyeAdaptation`, `isDebugEV`, `DebugValue`, `CalcInGamma`, `isUseCurMapping`, `lumCurveMap`, `isLumCurveLimitMin`, `limitMinLumCurve`, `isLumCurveLimitMax`, `limitMaxLumCurve`, `isDebugForHistogram`, `exposureDebugMode`, `displayFinalImageHistogramAsRGB`, `showTonemapCurveAlongHistogramView`, `centerHistogramAroundMiddleGrey`.
+  - `+0x80 SSAOConfig` (`TD[19550]`): `kernealSampleCount`, `_Intensity`, `_Radius`, `_FirstPersonIntensity`, `_FirstPersonRadius`, `_DirectLightingStrength`, `SSAODownSample`, `SSAOBlurResult`, `NormalQuality`. `+0x88 LobbyDofConfig` (`TD[19556]`): `bokehRadius`, `focusDistance`, `focusRange`, `frontBlur`, `backBlur`, `useG1pDof`, `g1PfocusDistance`, `g1PfocusRange`, `dofEffectClarifyIntensity`. `+0x90 VulkanVRSConfig` (`TD[19554]`): `BrightnessSensitivity`, `BrightnessThreshold`, `motionSensitivity`, `errorSensitivity`.
+- **Location**: `global-metadata.dat` `TD[19569]` (offset `0x31317a4`) and `TD[19532..19558]`; `libunity.so` VAs `0x0998b634`–`0x0998bc18` (`CODPostEffectProfile..ctor`), `0x0998bea0` (`CopyFrom`), `0x0996524c`–`0x099652cc` (`SceneSetting.OpenOnePassToneMapping`)
+- **Excerpt**:
+  ```
+  0x0996525c: bl   #0x998bc3c            ; profile = CODPostEffectProfile.get_Default()
+  0x0996526c: ldr  x21, [x20, #0x30]     ; x21 = profile.ACES (SimpleACESSetting)
+  0x09965288: bl   #0x99631ec            ; SceneSetting.SetACESParam(profile.ACES)
+  0x0996528c: cbnz x19, #0x9965294       ; if (overrideBCGS == null)
+  0x09965290: ldr  x19, [x20, #0x20]     ;   overrideBCGS = profile.BCGS
+  0x099652b4: bl   #0x9965324            ; SceneSetting.SetBCGSParam(overrideBCGS)
+  0x099652b8: ldr  x1, [x20, #0x28]      ; x1 = profile.Exposure (ExposureSetting)
+  0x099652cc: b    #0x99657c8            ; SceneSetting.SetExposureParam(profile.Exposure, true)
+  ```
+- **Interpretation**: Completes T-29's field census and refines E-0087 and E-0088 at L3: `CODPostEffectProfile.ACES` (`+0x30`) is `SimpleACESSetting` rather than a bare `RuntimeData`. In E-0088's 232-word serialized `CODPostEffectProfile` layout, `BCGS` occupies words `0..33` (`34` words), `Exposure` occupies `34..64` (`31` words with a 2-keyframe `AnimationCurve`; a 3rd keyframe adds `4` floats to yield E-0088's 236-word profile at `81`), `SimpleACESSetting`'s authoring fields (`enabled` through `gamma = 1.0f`) occupy `65..76` (`12` words), `SimpleACESSetting.runtimeData` occupies `77..85` (`9` words: `aces_a..d`, `aces_pack`, `whitePoint`), and `Bloom..VulkanVRSConfig` occupy `86..231` (`146` words). At runtime, `SimpleACESSetting`'s embedded `RuntimeData` sits at `+0x40..+0x60`, matching `SetACESParam`'s `[x19, #0x10/#0x40..#0x4c/#0x60]` loads in E-0056. None of the 12 post-ACES sub-settings contains a colour-grading LUT (`dirtTexture` on `Bloom`/`GaussianBloom` is a lens-dirt mask).
+- **Relates to**: E-0035, E-0056, E-0087, E-0088, E-0093, E-0150; H-3, H-10; Q-2, Q-4; issue #102, T-29
+
+### E-0150: `CODPostEffectChain+RuntimeData.Default()` loads `(17.9285f, 0.214285f, 17.3571f, 4.21428f)` from plain `.rodata` `0x0031be30` and `50.0f` into `whitePoint`, matching the 12 common `CODPostEffectProfile` assets bit for bit
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-4
+- **Artifact**: A-1 (split A-1.1: `assets/bin/Data/Managed/Metadata/global-metadata.dat`; split A-1.2: `lib/arm64-v8a/libunity.so`)
+- **Method**: Disassembled plain-page methods `CODPostEffectChain+RuntimeData.Default` (`0x0998ae40`), `SimpleACESSetting..ctor` (`0x0998aaf8`), `CODPostEffectProfile..ctor` (`0x0998b714`–`0x0998b778`), and `CODPostEffectProfile.get_Default` (`0x0998bc3c`) in `libunity.so` (`A-1.2`) with Capstone 5.0.9, and unpacked the 16-byte `.rodata` vector at `0x0031be30`.
+- **Observation**: `RuntimeData.Default()` (`0x0998ae40`, called by `SimpleACESSetting..ctor` at `0x0998ab54` and inlined into `CODPostEffectProfile..ctor` via `0x0998b758`) loads `q0` from plain `.rodata` `0x0031be30`, stores `q0` twice (`stp q0, q0, [x8]`) into both `aces_a..d` (`+0x00..+0x0c`) and `aces_pack` (`+0x10..+0x1c`), and writes `0x42480000` (`50.0f`) into `whitePoint` (`+0x20`). At `.rodata` `0x0031be30`, the 16 bytes are `91 6d 8f 41 87 6d 5b 3e 57 db 8a 41 62 db 86 40` (`0x418f6d91, 0x3e5b6d87, 0x418adb57, 0x4086db62` = `17.92849922f, 0.21428500f, 17.35709953f, 4.21428013f`), identical byte-for-byte to the 12 common `CODPostEffectProfile` records in E-0089 and E-0093.
+- **Location**: `libunity.so` VAs `0x0998ae40`–`0x0998ae68` (`RuntimeData.Default`), `0x0998ab54` (`SimpleACESSetting..ctor`), `0x0998b758` (`CODPostEffectProfile..ctor`), and `.rodata` VA `0x0031be30`
+- **Excerpt**:
+  ```
+  0x0998ae54: adrp x9, #0x31b000
+  0x0998ae58: ldr  q0, [x9, #0xe30]      ; [0x0031be30] = (17.9285, 0.214285, 17.3571, 4.21428)
+  0x0998ae5c: mov  w9, #0x42480000       ; 50.0f
+  0x0998ae60: str  w9, [x8, #0x20]       ; whitePoint = 50.0f
+  0x0998ae64: stp  q0, q0, [x8]          ; aces_a..d = q0; aces_pack = q0
+  0x0998ae68: ret
+  ; .rodata 0x0031be30: 91 6d 8f 41 87 6d 5b 3e 57 db 8a 41 62 db 86 40
+  ```
+- **Interpretation**: Qualifies E-0056 and E-0057: the default Narkowicz-divided-by-`0.14` ACES coefficients **do** ship as compiled constants in `libunity.so` `.rodata`, and the 12 common `CODPostEffectProfile` assets simply retain `SimpleACESSetting`'s C# constructor default (`RuntimeData.Default()`). E-0056 and E-0057 missed `0x0031be30` because they searched for raw `(2.51f, 0.03f, 2.43f, 0.59f)` and IEEE-exact quotients `2.51f/0.14f`..`0.59f/0.14f` (`0x418f6db7, 0x3e5b6db7, 0x418adb6e, 0x4086db6e`), whereas the C# source wrote 6-significant-digit decimal literals `(17.9285f, 0.214285f, 17.3571f, 4.21428f)` (differing by `38, 48, 23, 12` ULPs; after `× 0.14f`, `(2.509990f, 0.030000f, 2.429994f, 0.589999f)`). Whenever `profile == null` (`OpenOnePassToneMapping` `0x0996525c`), `CODPostEffectProfile.Default` (`get_Default` `0x0998bc3c`) instantiates a fresh profile with these exact `.rodata` defaults.
+- **Relates to**: E-0056, E-0057, E-0072, E-0088, E-0089, E-0093, E-0149; H-3; Q-2, Q-4; issue #102, T-29
+
+### E-0151: Built-in Graphic Styles swap `CODPostEffectChain.m_Profile` (`+0xd0`) from `SceneInfo.GetUsedGraphicStyles()` via `SystemSetting.ApplyGraphicsStyle`, switching all 15 sub-settings by pointer without mutating any profile asset
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-4, Q-6
+- **Artifact**: A-1 (split A-1.1: `assets/bin/Data/Managed/Metadata/global-metadata.dat`; split A-1.2: `lib/arm64-v8a/libunity.so`)
+- **Method**: Disassembled plain-page methods `GameBase.SceneInfo.{GetUsedGraphicStyles,ApplySettingInternal}` (`0x0b68af60`, `0x0b68a740`), `GameEngine.SystemSetting.{ChangeGraphicsStyles,ApplyGraphicsStyle,set_BrGraphicStyleValue}` (`0x066c6594`, `0x066c494c`, `0x066c4cf0`), and `CODPostEffectChain.ApplyPostEffectProfile` (`0x09a16a9c`), plus `GameEngine.PlayerCamera.ApplyPostEffectProfile` (`0x0707f014`, `0x9E` page `0x707f000` under the E-0061 rule), with Capstone 5.0.9.
+- **Observation**: `SceneInfo.ApplySettingInternal` (`0x0b68a98c`–`0x0b68a9b8`) calls `this.GetUsedGraphicStyles()` (`0x0b68af60`, returning `CODPostEffectProfile[]` from `+0x88 graphicStyles_EN` when localized and non-empty, else `+0x80 graphicStyles`) and passes the array to `SystemSetting.ChangeGraphicsStyles` (`0x066c6594`), which stores it at `SystemSetting.mCurrentProfilers` (`+0x278`) and tail-calls `SystemSetting.ApplyGraphicsStyle()` (`0x066c494c`). Mode setters (`set_DMZ/Br/Pvp/PveGraphicStyleValue`, updating `+0x140..+0x14c` and `PlayerPrefsManager`) likewise call `ApplyGraphicsStyle()`, which selects the active mode's style index `idx`, sets `TriggerManager.instance.PostEffectStyle = idx`, indexes `mCurrentProfilers[idx]` (falling back to `mCurrentProfilers[0]` if out of bounds or null, `0x066c4ae4`–`0x066c4b38`), and tail-calls `PlayerCamera.ApplyPostEffectProfile(profile)` (`0x0707f014`) -> `CODPostEffectChain.ApplyPostEffectProfile(profile)` (`0x09a16a9c`). The latter stores the asset reference into `this.m_Profile` (`str x20, [x23]` at `0x09a16b60`, where `x23 = this + 0xd0`) and runs `CheckSupport()`, `CheckSupportBloom()`, and `ResetAllSettings()` without writing any field of `profile`.
+- **Location**: `libunity.so` VAs `0x0b68af60`, `0x0b68a98c`–`0x0b68a9b8`, `0x066c6594`–`0x066c6670`, `0x066c494c`–`0x066c4b74`, `0x0707f014`, `0x09a16a9c`–`0x09a16bf0`
+- **Excerpt**:
+  ```
+  0x066c4ad8: bl   #0x98fe890            ; TriggerManager.instance.set_PostEffectStyle(idx)
+  0x066c4adc: ldr  x8, [x19, #0x278]     ; SystemSetting.mCurrentProfilers
+  0x066c4af4: add  x8, x8, w20, sxtw #3
+  0x066c4afc: ldr  x20, [x8, #0x20]      ; profile = mCurrentProfilers[idx]
+  0x066c4b38: ldr  x20, [x8, #0x20]      ; fallback mCurrentProfilers[0] if null
+  0x066c4b74: b    #0x707f014            ; PlayerCamera.ApplyPostEffectProfile(profile)
+  ; inside CODPostEffectChain.ApplyPostEffectProfile (x23 = &this.m_Profile at +0xd0):
+  0x09a16b60: str  x20, [x23]            ; this.m_Profile = profile
+  0x09a16be0: bl   #0x9a1150c            ; CheckSupport()
+  0x09a16be8: bl   #0x9a11aa4            ; CheckSupportBloom()
+  ```
+- **Interpretation**: Selecting one of the five named built-in Graphic Styles is a pure pointer swap of `CODPostEffectChain.m_Profile` (`+0xd0`) across the scene's `CODPostEffectProfile[]` table (and a style-index update on `TriggerManager` for volume triggers). All 15 sub-settings (`BCGS`, `Exposure`, `ACES`, `Bloom`, …) switch together to that style's asset, and the underlying `CODPostEffectProfile` assets remain untouched.
+- **Relates to**: E-0018, E-0028, E-0029, E-0102, E-0149, E-0152, E-0153; Q-4, Q-6; issue #102, T-29
+
+### E-0152: Share-code import and Customize Color never mutate `CODPostEffectProfile` assets: `ApplyPlanProfileCode` writes only 22 `PlayerPrefs` ints, `BRColorLabController` deep-copies `BCGSColorGradingSetting`, and `CODPostEffectProfile.CopyFrom` targets only `LerpProfile`
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1, Q-4
+- **Artifact**: A-1 (split A-1.1: `assets/bin/Data/Managed/Metadata/global-metadata.dat`; split A-1.2: `lib/arm64-v8a/libunity.so`)
+- **Method**: Scanned all `b`/`bl` branches across `il2cpp` (`0x0450d0dc`–`0x0f03f630`) and all 493,116 method signatures in `global-metadata.dat` (`A-1.1`) for `CODPostEffectProfile` consumers, and disassembled plain-page methods `GameUI.BRColorLabController.{CheckGetInitProfile,CopyProfiles,InitializeDefaultProfiles,OnResetBtnClick,ApplyCustomColor,ApplyPlanProfile,ApplyColorParam,GetOnePlanProfileFromLocal_New}` (`0x0bbab268`, `0x0bbab5a8`, `0x0bbae0b4`, `0x0bbb3020`, `0x0bbae4f0`, `0x0bbae624`, `0x0bbae834`, `0x0bbaba30`) and `CODPostEffectProfile.{get_LerpProfile,CopyFrom}` (`0x0998bd18`, `0x0998bea0`), plus `SettingMobileGraphicStyleController.OnApplyBtnClickCallback` (`0x0e7b2f58`), `BRColorLabController.ApplyPlanProfileCode` (`0x0bbb17d8`), and `MatchGameUIScene.OnChangeColorStyle` (`0x07e16ed4`) (`0x9E` pages under the owner-approved last-resort scope), with Capstone 5.0.9.
+- **Observation**: (1) Share-code import (`OnApplyBtnClickCallback` `0x0e7b3040` -> `ApplyPlanProfileCode` `0x0bbb17d8`–`0x0bbb2b08`) calls `String.Split` and 22 `Int32.Parse` -> `PlayerPrefsManager.SetCurrentPlayerInt` pairs, touching zero `CODPostEffectProfile` or `BCGSColorGradingSetting` objects before firing `CommonSettingFunction.NotifyRefreshSettingData()` (`0xed1c24c`). (2) `BRColorLabController.CheckGetInitProfile` (`0x0bbab37c`–`0x0bbab494`) populates `InitColorProfiles` (`+0x98`, `List<BCGSColorGradingSetting>`) with `SceneInfo.GetUsedGraphicStyles()[i].BCGS` (`+0x20`, padded to 5 with `styles[0].BCGS`), and `InitColorProfiles` is only ever passed as the read-only `source` (`x1`) of `CopyProfiles` (`0x0bbab5a8` in `InitializeDefaultProfiles`, `ApplyPlanProfile`, and `OnResetBtnClick`). Inside `CopyProfiles` (`0x0bbab670`–`0x0bbab69c`), every element is cloned into a freshly allocated `new BCGSColorGradingSetting()` via `BCGSColorGradingSetting.CopyFrom` (`0x09984028`). (3) When a custom plan (`planIndex >= 1`) is applied (`OnChangeColorStyle` `0x07e16ed4` -> `ApplyCustomColor` `0x0bbae4f0`), `GetOnePlanProfileFromLocal_New` allocates a fresh `new BCGSColorGradingSetting()` (`0x0bbabb90`–`0x0bbabb9c`) from `PlayerPrefs`, `ApplyPlanProfile` deep-copies into `CurProfiles` (`+0xc8`), and `ApplyColorParam` (`0x0bbae834`–`0x0bbae8cc`) tail-calls `PlayerCamera.SetOverrideBCGS(CurProfiles[CurProfileIndex])` (`0x0707f1b8`), setting `CODPostEffectChain.m_OverrideBCGS` (`+0x920`) (`OnChangeColorStyle` passes `null` when `planIndex < 1`). (4) Whole-binary caller scan confirms `CODPostEffectProfile.CopyFrom` (`0x0998bea0`) has only `2` callers (`EnvSwitch_PostEffect.Lerp` `0x073b1dcc` and `CODPostEffectChain.ApplyPostEffectProfile` `0x09a16c64`), both copying into the runtime scratch `CODPostEffectProfile.LerpProfile` (`ScriptableObject.CreateInstance<CODPostEffectProfile>()` at `0x0998bdc4`).
+- **Location**: `libunity.so` VAs `0x0bbab37c`–`0x0bbab494`, `0x0bbab670`–`0x0bbab69c`, `0x0bbabb90`–`0x0bbabb9c`, `0x0bbae4f0`–`0x0bbae8cc`, `0x0bbb17d8`–`0x0bbb2b08`, `0x0e7b2f58`–`0x0e7b3090`, `0x07e16ed4`–`0x07e16fd8`, `0x0998bd18`–`0x0998c000`
+- **Excerpt**:
+  ```
+  ; BRColorLabController.CopyProfiles(source, destination) loop:
+  0x0bbab670: bl   #0xc4b93ac            ; x20 = il2cpp_object_new(BCGSColorGradingSetting)
+  0x0bbab67c: bl   #0x9982cf0            ; BCGSColorGradingSetting..ctor(x20)
+  0x0bbab68c: bl   #0x9984028            ; x20.CopyFrom(sourceItem)
+  0x0bbab69c: bl   #0x8381f8c            ; destination.Add(x20)
+  ; BRColorLabController.ApplyColorParam() tail:
+  0x0bbae890: bl   #0x83878f4            ; x19 = this.CurProfiles.get_Item(this.CurProfileIndex)
+  0x0bbae8cc: b    #0x707f1b8            ; PlayerCamera.SetOverrideBCGS(x19)
+  ```
+- **Interpretation**: Settles T-29's mutation question at L3: shipped `CODPostEffectProfile` assets and their `BCGS` sub-objects are strictly read-only at runtime. Share-code import writes only `PlayerPrefs` integers, Customize Color edits freshly allocated `BCGSColorGradingSetting` clones and binds the active one to `CODPostEffectChain.m_OverrideBCGS`, and trigger transitions interpolate only inside the runtime-instantiated `CODPostEffectProfile.LerpProfile`.
+- **Relates to**: E-0036, E-0063, E-0064, E-0095, E-0149, E-0151, E-0153; H-1; Q-1, Q-4; issue #102, T-29
+
+### E-0153: Selecting base preset `0..4` (`ProfileIdx` / `f[0]`) inside a Custom Color plan updates only `m_OverrideBCGS = CurProfiles[f[0]]` and leaves `CODPostEffectChain.m_Profile`'s `Exposure`, `ACES`, and `Bloom` unchanged
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1, Q-4, Q-6
+- **Artifact**: A-1 (split A-1.1: `assets/bin/Data/Managed/Metadata/global-metadata.dat`; split A-1.2: `lib/arm64-v8a/libunity.so`)
+- **Method**: Traced how share-code field 0 (`ProfileIdx` / `CurProfileIndex` `+0xd4`) is consumed in `BRColorLabController.OnDynamicItemClick` (`0x0bbb2de0`, `0x9E` page `0xbbb2000`), `ApplyCustomColor` (`0x0bbae4f0`, plain), and `ApplyColorParam` (`0x0bbae834`, plain), and compared the downstream consumers `CODPostEffectChain.GetBCGS` (`0x09a16714`, E-0095) and `SceneSetting.OpenOnePassToneMapping` (`0x0996517c`, plain) against `SystemSetting.ApplyGraphicsStyle` (`0x066c494c`, plain).
+- **Observation**: Each Custom Color plan (`Plan1..Plan5`, `+0xa0..+0xc0`) stores a 5-element `List<BCGSColorGradingSetting>` seeded from `SceneInfo.GetUsedGraphicStyles()[0..4].BCGS` (`CheckGetInitProfile` `0x0bbab394`–`0x0bbab494`), and `CurProfileIndex` (`+0xd4`, `0..4`, serialized as share-code field 0 `ProfileIdx`, E-0063) selects which slot of `CurProfiles` (`+0xc8`) is active. Selecting a base preset tile in Customize Color (`OnDynamicItemClick` `0x0bbb2e34`–`0x0bbb2eac`) or activating a saved/imported custom plan (`ApplyCustomColor` `0x0bbae57c`–`0x0bbae5bc`) updates `this.CurProfileIndex` and calls `ApplyColorParam()` -> `PlayerCamera.SetOverrideBCGS(CurProfiles[CurProfileIndex])`, without calling `SystemSetting.set_*GraphicStyleValue` or `PlayerCamera.ApplyPostEffectProfile`. Downstream, both the multi-pass `Uber` path (`CODPostEffectChain.GetBCGS` returning `m_OverrideBCGS ?? realProfile.BCGS`, E-0095) and the one-pass path (`SceneSetting.OpenOnePassToneMapping` `0x0996526c`–`0x099652cc`, E-0149) substitute `overrideBCGS` exclusively for `SetBCGSParam` while reading `ACES` (`+0x30`), `Exposure` (`+0x28`), and `Bloom` (`+0x38`) from `CODPostEffectChain.m_Profile` (`realProfile`).
+- **Location**: `libunity.so` VAs `0x0bbab3e8`–`0x0bbab404` (`CheckGetInitProfile`), `0x0bbae57c`–`0x0bbae5bc` (`ApplyCustomColor`), `0x0bbb2e34`–`0x0bbb2eac` (`OnDynamicItemClick`), `0x0996526c`–`0x099652cc` (`OpenOnePassToneMapping`)
+- **Excerpt**:
+  ```
+  ; CheckGetInitProfile: extracts only .BCGS (+0x20) from each Graphic Style profile
+  0x0bbab3e8: ldr  x8, [x25, x24, lsl #3] ; styles[i] (CODPostEffectProfile)
+  0x0bbab3f0: ldr  x0, [x19, #0x98]       ; this.InitColorProfiles
+  0x0bbab3f8: ldr  x1, [x8, #0x20]        ; styles[i].BCGS
+  0x0bbab400: bl   #0x8381f8c             ; InitColorProfiles.Add(styles[i].BCGS)
+  ; OnDynamicItemClick(int idx): updates CurProfileIndex (+0xd4) -> ApplyColorParam()
+  0x0bbb2e34: str  w20, [x19, #0xd4]      ; this.CurProfileIndex = idx
+  0x0bbb2eac: b    #0xbbae834             ; BRColorLabController.ApplyColorParam()
+  ```
+- **Interpretation**: Distinguishes built-in Graphic Styles from Custom Color plans (`Custom 1..5`): choosing built-in Graphic Style `m` swaps `CODPostEffectChain.m_Profile = styles[m]` and clears `m_OverrideBCGS = null` (`OnChangeColorStyle`), switching all 15 sub-settings; by contrast, choosing `Custom 1..5` with base preset `f[0] = m` applies `CurProfiles[m]` (`BCGS` only) via `m_OverrideBCGS` while keeping `Exposure`, `ACES`, and `Bloom` from whichever built-in `SystemSetting.*GraphicStyleValue` profile was already bound to `m_Profile`.
+- **Relates to**: E-0063, E-0095, E-0149, E-0151, E-0152; H-1, H-3; Q-1, Q-4, Q-6; issue #102, T-29
+
