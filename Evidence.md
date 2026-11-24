@@ -2119,3 +2119,128 @@ videos/dynamic/dynamic_rolelobby_ygx_jkr_lv0.mp4
 ```
 - **Interpretation**: This pack is the extracted first-download / frontend tree for Garena 1.6.59.3, not a match-map bundle and not a share-code store. It does include startup splash video and stills, plus lobby/frontend scene and video names, and a post-effect profile name (`CODPostEffectProfile`). The baked `StartVideo` would not run the engine auto-exposure pass seen as a hypothesis in E-0147. Whether that pass runs on a live `GameFrontEnd_Root_Team_City4K` render is not shown here, because the paks were not unpacked. The owner's 2026-11-24 statement that colour filters apply only in MP, BR and DMZ matches, not in the lobby or menus, is consistent with the absence of codec fields and share codes in this pack, and it argues against treating the frontend scene as the Graphic Style filter path. `CODPostEffectProfile` remains a named lead only. H-3 already notes that GameFrontEnd colour-pack values can differ from other profiles.
 - **Relates to**: Q-0; A-2; issue #55; E-0145; E-0147; H-3
+
+### E-0149: `CalculateShaderUniformData` emits `key0 = master-into(dark)`, `key1Delta = master-into(middle) − key0`, `key2Delta = master-into(bright) − key0`, and never reads `masterKey` — the base key is the **dark** band, not the master group
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-3
+- **Artifact**: A-1.2 `lib/arm64-v8a/libunity.so` (`il2cpp` section VA `0x450d0dc`): `BCGSColorGradingSetting.CalculateShaderUniformData` (`0x9983504`), `GetRuntimeKeyValue` (`0x9983720`), `ApplyMasterOnRuntimeData` (`0x998337c`), `CaculateRuntimeKeyLerpValue` (`0x998320c`), `BCGSColorGradingSetting.SetParams` (`0x9983d38`); A-1.1 `global-metadata.dat` (v23, sanity `0xfab11baf`) for the method names
+- **Method**: `scripts/bcgs_uniforms.py` (Capstone 5.0.7, LIEF 1.0.0, pyelftools): rebuild the E-0043 method map (42-byte rows, `+4` methodIndex, pointer table at `0xf4c9848`) after fixing two known traps — the pointer table is read through `PT_LOAD` (its VA is `0xf044d10`-relative, 0x4000 off its file offset) and E-0061's page rule is applied per real 4 KiB page with the leading partial page handled separately. Then annotate the body linearly, decode `op_Subtraction` at `0xaac088c` by watching which registers it reads (s0–s3) and writes (s0–s3), and read `SetParams`' `str` offsets to learn which object slot is which band. The script asserts each claim, so a mapping drift fails loudly.
+- **Observation**: `SetParams` writes the four groups by name-level slot: master hue/tint/brightness/saturation into `BCGS+0x18` via `SetParam` (`0x9983df0`), then the same four for `+0x28` (`0x9983dfc`), `+0x30` (`0x9983e0c`), `+0x38` (`0x9983e2c`), and the four luma-range floats into `dark+0x2c`, `mid+0x28`, `mid+0x2c`, `bright+0x28`. In `CalculateShaderUniformData` the three `GetRuntimeKeyValue` calls load `[this+0x28]` (`0x9983554`, result kept in `s8–s11`), `[this+0x30]` (`0x9983560`, kept in `s0–s3` then spilled to `sp+0x10`), and `[this+0x38]` (`0x998357c`, spilled to `sp+0`); master (`+0x18`) is never loaded. Each is passed through `ApplyMasterOnRuntimeData`. The first `op_Subtraction` at `0x9983628` reads `s4–s7` (the `+0x28` result) and `s0–s3` (the `+0x30` result), subtracts, and `stp`s the result to `[x22]` (out-slot 2); the second at `0x9983654` reads `sp+0x18`/`sp+0x10` (the `+0x30` result) and `sp+8`/`sp` (the `+0x38` result) and writes `[x20]` (out-slot 3). The `+0x28` result itself is `stp`ed to `[x23]` (out-slot 1) at `0x9983620`/`0x9983624`, before either subtraction. `CaculateRuntimeKeyLerpValue` returns `(1/(mid+0x28 − dark+0x2c), −dark+0x2c/(same), 1/(bright+0x28 − mid+0x2c), −mid+0x2c/(same))`.
+- **Location**: `0x998354c`–`0x998366c` (`CalculateShaderUniformData`), `0x9983d94`–`0x9983e54` (`SetParams`), `0x998323c`–`0x9983270` (`CaculateRuntimeKeyLerpValue`)
+- **Excerpt**:
+  ```
+  0x9983550: bl   #0x9982f88            ; ConstrainKeys
+  0x9983554: ldr  x0, [x21, #0x28]      ; darkKey  -> GetRuntimeKeyValue
+  0x9983560: ldr  x0, [x21, #0x30]      ; middleKey
+  0x998357c: ldr  x0, [x21, #0x38]      ; brightKey
+  0x9983620: stp  s12, s13, [x23]       ; out1 = dark-into-master
+  0x9983628: bl   #0xaac088c            ; op_Subtraction(s4..s7, s0..s3)
+  0x9983634: stp  s0, s1, [x22]         ; out2 = mid - dark
+  0x9983654: bl   #0xaac088c            ; op_Subtraction(mid, bright)
+  0x998365c: stp  s0, s1, [x20]         ; out3 = bright - mid
+  0x9983d94: ldr  x8, [x19, #0x28]      ; SetParams: darkKey first
+  ```
+- **Interpretation**: Two independent views agree on the slot order: `SetParams` writes the bands in the share code's own group order `Master, Dark, Middle, Bright` (the same order E-0062's template list uses, `{0}_Master0` … `{0}_Bright3`) onto `+0x18`, `+0x28`, `+0x30`, `+0x38`, and `CaculateRuntimeKeyLerpValue` builds a dark→middle ramp from `mid+0x28` and `dark+0x2c` and a middle→bright ramp from `bright+0x28` and `mid+0x2c`. Therefore the shader's `key0` is the **Shadows** band with master folded in, the first delta spans Shadows→Midtones and the second Midtones→Highlights, and the Simple/Master group is *only* ever present as a factor inside each band (E-0151), never as the constant term. This refines E-0047's shorthand `key0 = master(dark)` in one direction and corrects the reading recorded on the unmerged `arena/17599008-codm-research` branch (E-0131 there called `key0` "master", `key1Δ` "dark − master", `key2Δ` "middle − master"), which does not match these reads; the constant-term claim that the shader reconstructs `k = key0 + key1Δ·w1 + key2Δ·w2` stands. Two consequences: (a) the first ramp is exactly 0 at the Shadows handle and exactly 1 at its edge, and the second exactly 0/1 at the Highlights handle/edge, so the chain is continuous at each edge; (b) nothing in this path reads `masterKey` directly, so the Simple group can only act through the per-band fold and through `ConstrainKeys`/`ApplyMasterOnRuntimeData` (E-0151/E-0152). `ConstrainKeys`' own body could not be entered from its method row (see E-0152), so what it clamps is left open.
+- **Relates to**: E-0043, E-0045, E-0046, E-0047, E-0050, E-0052, E-0061, E-0062, E-0131 (unmerged branch), E-0150, E-0151; H-6, H-8, H-10; Q-2, Q-3
+
+### E-0150: The four uniforms the shader reads are bound, in order, to the string literals `key0`, `key1Delta`, `key2Delta`, `keyLerpData` by both `SetBCGSParam` copies and by nothing else
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-4
+- **Artifact**: A-1.2 `libunity.so` (`il2cpp`): `CODPostEffectChain.SetBCGSParam` (`0x9965324`) and a second `SetBCGSParam` copy (`0xb8147ec`); A-1.1 `global-metadata.dat` literal tables (`0x33ce204` list headers, `0x3565e88` entries, string table `0x82610`) and the slot pointer table at `0xf87e880`
+- **Method**: `scripts/bcgs_uniforms.py`. Each `SetBCGSParam` has exactly one guarded one-time `bl 0x446695c` whose `mov w0,#imm` names its literal list (E-0062); decode that list (`type 5` values resolve in the string-literal table) and the slot pointers it fills, then match the slot addresses against the `ldr x1, [x8, #imm]` that precedes each `SetVector` call on the material. Both copies were decoded independently.
+- **Observation**: Both copies pass the same four stack slots to `CalculateShaderUniformData` (in the first: `sp+0x50`, `sp+0x40`, `sp+0x30`, `sp+0x20`) and then upload them in that same order with `SetVector` (`0xaa79288`), loading the property ID from `0x1059d668`, `0x1059d670`, `0x1059d678`, `0x1059d680` (`0x99654c8`–`0x99655cc`, and `0xb8148b0`–`0xb814900`). Decoding the two literal lists — `0x332c5`, six entries, for `0x9965324` and `0x2476c`, five entries, for `0xb8147ec` — gives exactly those four slots and nothing else, in order: `key0` (`0x1059d668`), `key1Delta` (`0x1059d670`), `key2Delta` (`0x1059d678`), `keyLerpData` (`0x1059d680`); the other entries are `''` and the `[Singleton]AnalyzerMonoCallback` guard string. There is no fifth material property on this path.
+- **Location**: `0x99654c4`–`0x99655d0` (first copy), `0xb8148a4`–`0xb814908` (second copy); literal lists `0x332c5` and `0x2476c`
+- **Excerpt**:
+  ```
+  0x996549c  ldr  x8, [x24, #0xbb8]     ; material property table
+  0x99654c8  ldr  x20, [x8, #0x668]     ; -> 0x1059d668 'key0'
+  0x996550c  ldr  x20, [x8, #0x670]     ; -> 0x1059d670 'key1Delta'
+  0x996554c  ldr  x20, [x8, #0x678]     ; -> 0x1059d678 'key2Delta'
+  0x9965590  ldr  x20, [x8, #0x680]     ; -> 0x1059d680 'keyLerpData'
+  list 0x332c5: 0x1059d668 'key0', 0x1059d670 'key1Delta',
+                0x1059d678 'key2Delta', 0x1059d680 'keyLerpData'
+  list 0x2476c: same four, same order
+  ```
+- **Interpretation**: The names E-0047 read from metadata are the actual material properties, and their upload order is the out-slot order of E-0149. So `key0` receives the Shadows-into-master key, `key1Delta` the Shadows→Midtones difference and `key2Delta` the Midtones→Highlights difference. It also means the earlier branch's warning that the names might be assigned differently across copies does not apply: both copies agree, and a census of the whole `il2cpp` section finds these four slot addresses referenced only in the two `SetBCGSParam` bodies plus the shader-global variant's path. No LUT or texture property is uploaded with them (consistent with E-0050's arithmetic-only grade).
+- **Relates to**: E-0047, E-0050, E-0062, E-0149; Q-2, Q-4; H-10
+
+### E-0151: `ApplyMasterOnRuntimeData` multiplies the Simple group in as a per-pixel scalar that depends only on `masterKey` and the white point, identical for all three bands — so Simple is a global multiplier, not a band term
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-3
+- **Artifact**: A-1.2 `libunity.so`: `BCGSColorGradingSetting.ApplyMasterOnRuntimeData` (`0x998337c`), `WhiteBalanceToColorTemperature` (`0x99832d8`), `CorrelatedColorTemperatureToRGB` (`0xaa7a5a0`), `ColorKey.GetRuntimeKeyValue` (`0x9983720`), constants at `.rodata` `0x3be010` and `0x3be170`
+- **Method**: `scripts/bcgs_uniforms.py` (annotated linear disassembly with the E-0061 rule; `movz`/`movk`/`adrp`+`ldr` constants decoded from `.rodata` through `PT_LOAD`).
+- **Observation**: The body is a function of `this` (the `BCGSColorGradingSetting`) and the incoming key vector only: it loads `s0 = [this+0x20]` (master temperature), `balancePoint = 6500.0` at `0x3be010` and `maxKelvin = 15000.0` at `0x3be170`, calls `WhiteBalanceToColorTemperature` (which returns `6500 + 8500·(6500−t)/6500` below 6500 K and `6500·(1−(t−6500)/8500)` above it) and then `CorrelatedColorTemperatureToRGB`, normalises that RGB by its Rec.601 luma, and multiplies the incoming RGB by `masterKey`'s colour (`[master+0x10]`), by `1 + masterKey.brightness` (`[master+0x20]`) and by the normalised white point. The incoming `.w` is transformed as `in.w + masterKey.saturation − 1` (`fadd s3, s4, 1.0` at `0x9983444` then `fadd s3, s8, s3` with `s4 = master[+0x24]`, `−1.0` at `0x9983450`). Nothing in the body reads the band key's identity: the same scalar is applied to whichever key is passed in.
+- **Location**: `0x998337c`–`0x9983488`; constants `.rodata` `0x3be010` (6500.0) and `0x3be170` (`[15000.0, 50.9, 958.0, 18.246]`)
+- **Excerpt**:
+  ```
+  0x99833c8  ldr  s0, [x19, #0x20]      ; masterTemperature
+  0x99833d4  bl   #0x99832d8            ; WhiteBalanceToColorTemperature
+  0x99833f8  bl   #0xaa7a5a0            ; CorrelatedColorTemperatureToRGB
+  0x99833fc  ldr  x8, [x19, #0x18]      ; masterKey
+  0x9983408  ldp  s5, s6, [x8, #0x10]   ; master colour r,g
+  0x9983444  fmov s3, #1.00000000
+  0x9983448  fadd s3, s4, s3            ; 1 + master brightness
+  0x9983450  fmov s4, #-1.00000000
+  0x9983454  fadd s4, s5, s4            ; master saturation - 1
+  0x9983470  fadd s3, s8, s4            ; out.w = in.w + master.sat - 1
+  ```
+- **Interpretation**: Combined with E-0149 this pins the algebra the shader sees: `key0 = WB · master · d`, `key1Δ = WB · master · (m − d)`, `key2Δ = WB · master · (b − m)`, where `d`/`m`/`b` are the raw band keys from `GetRuntimeKeyValue` and the master factor is shared by all three. So the Simple group behaves as a **global** multiplier and saturation offset on the whole frame, and cannot vary with luma except through the bands themselves. Consequence for the model: a preview that applies Simple at a band-dependent weight (Filter Lab's per-zone `tw`), or treats Simple as one of the four per-pixel passes, is structurally wrong wherever the three bands differ — Simple must be a single frame-wide factor. A second consequence needs the shader: because the deltas are differences of *already master-folded* keys (E-0149), the master saturation offsets cancel to first order in the blend, so `key.w` reduces to the band saturation whichever weights are active; whether that is exact depends on rounding, which this pass did not check. The one point this entry does not settle is `ConstrainKeys`: it does read `masterKey` (`0x9982fc4`) and it precedes every read in `CalculateShaderUniformData`, but its body could not be entered from its method row (E-0152's caveat), so any master clamping it performs is unread here.
+- **Relates to**: E-0044, E-0045, E-0046, E-0047, E-0050, E-0149; H-5, H-6, H-7, H-8; Q-2, Q-3
+
+### E-0152: The DMZ collectibles `−0.301f` override lands on `ColorKey.brightness` of the **dark** band, and `ConstrainValue` clamps a `ColorKey`'s four adjacent floats as one `vec4` against `(1, 2, 5, 5)`
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-6
+- **Artifact**: A-1.2 `libunity.so`: `FrontEnd.DMZ.DMZCollectiblesMainNavController.OnNavigationShowed` (`0x591a5a8`), `...WillClose` (`0x591acc4`), `CODPostEffectChain.GetBCGS` (`0x9a16714`), `ColorKey.ConstrainValue` (`0x9983110`), `.rodata` `0x314af0`
+- **Method**: `scripts/bcgs_uniforms.py`: decode the `mov w9,#0x1cac` / `movk w9,#0xbe9a,lsl #16` pair at the store site, match the immediately following `str w9, [x8, #0x20]`, and resolve `x8` back through `ldr x8, [x0, #0x28]` after `GetBCGS` (E-0149's slot map gives `+0x28` = `darkKey`). Decode the `str` at the close site as a 32-bit `STR (immediate)` (`0xb900211f`: size 2, V 0, opc 0, Rn x8, Rt w31 = `wzr`). For `ConstrainValue`, read the `ldur d1, [x0, #0x24]` / `ld1 {v0.s}[3], [x8]` pair that builds the vector and the two 16-byte constants it compares against.
+- **Observation**: `OnNavigationShowed` does `GetBCGS()`, `ldr x8, [x0, #0x28]`, `w9 = 0xbe9a1cac`, `str w9, [x8, #0x20]` (`0x591a7fc`–`0x591a80c`); the same site in `OnNavigationWillClose` stores `wzr` (`0x591ae1c`–`0x591ae24`). `0xbe9a1cac` is `−0.301f`. `ConstrainValue` loads `s0 = [x0+0x20]`, merges `[x0+0x24]` (a 64-bit load) and `[x0+0x2c]` into one `q0` so that the four floats `+0x20, +0x24, +0x28, +0x2c` are one `vec4`, compares it against `.rodata` `0x314af0` = `(1.0, 2.0, 5.0, 5.0)` (`fcmgt`) and a second vector, and writes the clamped `q0` back to `[x0+0x20]`. `GetBCGS` has nine `bl` callers: two DMZ navigation callbacks, `SetBCGSParam` (`0x9965324`), `CheckSupport` (`0x9a1150c`), `ForceUpdateBCGS` (`0x9a35bc4`), `UpdateParam` (`0x9a31c60`), `UpdatePostProcessParams` (`0xc0ac480`) and two `Lerp` bodies (`0x73b1488`, `0x99053f4`).
+- **Location**: `0x591a7fc`–`0x591a80c`, `0x591ae1c`–`0x591ae24`, `0x998313c`–`0x998318c`, `.rodata` `0x314af0`
+- **Excerpt**:
+  ```
+  0x591a804  mov  w9, #0x1cac
+  0x591a808  movk w9, #0xbe9a, lsl #16 ; w9 = 0xbe9a1cac = -0.301f
+  0x591a80c  str  w9, [x8, #0x20]      ; x8 = [GetBCGS()+0x28] = darkKey
+  0x591ae24  str  wzr, [x8, #0x20]     ; 0.0f on close
+  0x998313c  ldr  s0, [x0, #0x20]
+  0x9983158  ldur d1, [x0, #0x24]
+  0x9983168  ld1  {v0.s}[3], [x8]
+  0x998317c  fcmgt v2.4s, v0.4s, v1.4s ; vs (1, 2, 5, 5) at 0x314af0
+  0x998318c  str  q0, [x0, #0x20]      ; clamp written back
+  ```
+- **Interpretation**: `ColorKey`'s `+0x20` is the brightness/gain field (E-0046's layout), so a `−0.301f` there is a dark write on the Shadows band's gain — `1 + b = 0.699` before master folding — and the close handler restores `0.0f` (`1×`). That is why those screens are not valid L4 calibration references: the grade is being changed by the screen, not by the profile or the share code. It also makes the pack ambiguous in a way worth flagging: the override is on the same object that `ConstrainValue` clamps as a `vec4`, and `−0.301f` is inside the `fcmgt`-tested range (`≤ 5.0`), so it survives a clamp pass; whether a clamp actually runs between the write and the next upload is not shown here. One caveat on scope: the `ConstrainValue` range pattern is also the body of a state-machine `MoveNext` (the `0x9982e80`–`0x9982f88` code ahead of the `ConstrainKeys` row is `switch`/`Dispose`-shaped, and `0x9982f88` opens on `b.pl`, not a prologue), so the clamp's *caller* and the exact extent of `ConstrainKeys` could not be established. The clamp's *content* above is read from the named `ConstrainValue` row itself and stands.
+- **Relates to**: E-0046, E-0052, E-0149, E-0151; Q-2, Q-6; issue #54 (L4 references)
+
+### E-0153: The 22-field order is confirmed from the codec's own literal lists (`{0}_ProfileIdx`, `{0}_Range0..3`, `{0}_Master0..3`, `{0}_Dark0..3`, `{0}_Middle0..3`, `{0}_Bright0..3`), which also settles the per-group field order as hue, tint, brightness, saturation
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-1, Q-5
+- **Artifact**: A-1.1 `global-metadata.dat` (v23) literal list `0x76f5` (list headers `0x33ce204`, entries `0x3565e88`, string table `0x82610`)
+- **Method**: `scripts/bcgs_uniforms.py`'s `literal_list()` applied to list `0x76f5`, which E-0062 identifies as `GetPlanProfileCode`'s list (its `mov w0,#0x76f5` guard precedes the method's one-time `bl 0x446695c` at `0xbbb08b8`). Entries are printed with their `type` and decoded literal.
+- **Observation**: List `0x76f5` has 28 entries: four `type 1` strings (`'Azur_Letter_Icon_Close'`, `'Z'`, `''`, `''`), then 23 `type 5` strings in this exact order — `{0}_ProfileIdx`, `{0}{1}_Profile{2}`, `_`, `{0}_Range0`, `{0}_Range1`, `{0}_Range2`, `{0}_Range3`, `{0}_Master0`, `{0}_Master1`, `{0}_Master2`, `{0}_Master3`, `{0}_Dark0`…`{0}_Dark3`, `{0}_Middle0`…`{0}_Middle3`, `{0}_Bright0`…`{0}_Bright3` — then the method's own format string `'GetPlanProfileCode {0} {1}'`.
+- **Location**: `global-metadata.dat` list index `0x76f5`; entries 4–26 of the decoded list
+- **Excerpt**:
+  ```
+  {0}_ProfileIdx
+  {0}{1}_Profile{2}
+  _
+  {0}_Range0  {0}_Range1  {0}_Range2  {0}_Range3
+  {0}_Master0 {0}_Master1 {0}_Master2 {0}_Master3
+  {0}_Dark0   {0}_Dark1   {0}_Dark2   {0}_Dark3
+  {0}_Middle0 {0}_Middle1 {0}_Middle2 {0}_Middle3
+  {0}_Bright0 {0}_Bright1 {0}_Bright2 {0}_Bright3
+  ```
+- **Interpretation**: The list order is the encoder's emission order, and it matches E-0063/E-0064's decoded field order exactly (index 0 `ProfileIdx`, index 1 the `{plan}_Profile{field0}` marker, 2–5 Range, 6–9 Master, 10–13 Dark, 14–17 Middle, 18–21 Bright), so the two independent reads agree. It also supports E-0044's within-group order — hue, tint, brightness, saturation — from a second, independent source: `GetMasterColorKey` returns its four floats in that order and `SetParam(h, s, b, sat)` writes them into the same slot sequence, and the codec's own `Master0..3` templates are emitted in that order. Consequence for reading codes: in the MP default `0_1_50_300_1000_1500_0_24_0_1000_…` the second master value (`24`) is the **tint** field, not brightness, so a note that described it as "master brightness 24" was reading the wrong column. What raw 0 means for a brightness or saturation field (offset from neutral vs. a direct 0–1 slider value) is E-0044/E-0046's question and is not decided here.
+- **Relates to**: E-0044, E-0062, E-0063, E-0064, E-0151; H-1, H-2; Q-1, Q-5
