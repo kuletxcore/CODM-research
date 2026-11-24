@@ -27,14 +27,20 @@ Every key is `keyPrefix + planIndex + '_' + name`. Field 1 is stored under a key
 Per-field raw ↔ panel (E-0044, E-0045; slider domain confirmed 0–1 by the panel `.ctor`'s `0.125 = 1/8` swatch width, E-0052):
 
 - **Hue:** 8 swatches 45° apart. `hue_key = (swatch + slider) × 45/360`. Raw ≈ `swatch×125 + slider×1.25`.
-- **Tint:** slider 0–1 → raw ×10 (0–1000).
+- **Tint:** slider 0–1 → raw = slider × 1000 (0–100 panel × 10).
 - **Brightness:** `bri_key = lerp(−1, 1, slider)` → raw `(panel−50)×20` (−1000…1000). Neutral 50 → 0.
 - **Saturation:** `sat_key = 2 × slider` → raw ×20 (0–2000). Neutral 50 → 1000 → key 1.
 - **Range:** panel returns `(shadowEnd, shadowEnd+0.1, highlightStart, highlightStart+0.1)`. That is the "falloff = handle + 100" rule.
 
 **Defaults.** `0_1_30_300_1000_1500` then four neutral groups `0_0_0_1000`.
 
-The page transform that had hidden these methods is a fixed XOR `0x9E` on four pages per 64 KiB (E-0061, superseding E-0049 and E-0052). For the four share-code methods themselves the transform is applied in place and is not strictly page-aligned (E-0075). The accepted colour-filter-scoped conclusion is that those named methods, and `op_Multiply` (E-0091), decode under that same fixed XOR; the broader `il2cpp` page census is not extended. `GetPlanProfileCode` / `ApplyPlanProfileCode` belong to the Customize Color panel; `PvpGraphicStyleValue` is a slot index, not the code string (E-0073). A different, readable codec (`ParseShareCodeSegments`, 3 segments on `-`) is the vehicle-settings path, not the 22-integer filter code (E-0074). In game (L1): a malformed code such as `NaN`, or the wrong number of parts, shows the toast **Invalid Share code** (E-0065); the import box is free text and the check runs on Apply (E-0068). The owner recalls that out-of-range values fall back to defaults rather than clamping (E-0066, tentative). `ConstrainKeys` and the numeric range rules were not read from code (T-20 / issue #52).
+The page transform that had hidden these methods is a fixed XOR `0x9E` on four pages per 64 KiB (E-0061, superseding E-0049 and E-0052; verified across all 43,826 `il2cpp` pages in E-0185, refuting E-0075 via E-0154). `GetPlanProfileCode` / `ApplyPlanProfileCode` belong to the Customize Color panel; `PvpGraphicStyleValue` is a slot index, not the code string (E-0073). A different, readable codec (`ParseShareCodeSegments`, 3 segments on `-`) is the vehicle-settings path, not the 22-integer filter code (E-0074). A-1.1 ships no literal 22-int neutral code or `"Invalid Share code"` toast text — both are built/localized at runtime (E-0164, E-0165). In game (L1): a malformed code such as `NaN`, or the wrong number of parts, shows the toast **Invalid Share code** (E-0065); the import box is free text and the check runs on Apply (E-0068).
+
+**Parser, runtime gates and UI rounding (L3, E-0149 to E-0163):**
+
+- **Parse & side effects (`ApplyPlanProfileCode`, E-0149 to E-0153):** splits on `_`, rejects anything other than 22 parts before writing, then chains `ok = ok && TryParse(split[i], 1, out v)` (`[ws][+|-]digits[ws]` inside `Int32`) with a `SetCurrentPlayerInt` write on every field. A failed field rejects the whole import (`…_APPLY_TIP1`) **and still writes `0` from that field onward**; there are **no** range checks in the import path. Prefixes are mode-scoped (`MP_PlanProfiles`, `DMZ_PlanProfiles`, or bare `PlanProfiles`).
+- **Slot & index gates (E-0155, E-0156, E-0191, E-0192):** Share copies the 22 stored ints verbatim (`E-0155`). `ProfileIdx` (`f[0]`) must be `0..4` or `CheckSinglePlanProfile` / `ApplyCustomColor` fall back to unmodified scene defaults; `ProfileIdx` switches `m_OverrideBCGS = CurProfiles[f[0]]` only (leaving `Exposure`, `ACES`, and `Bloom` on `m_Profile`, E-0192), and field 1 is only checked with `HasCurrentPlayerKey` (its integer value is ignored on read, E-0156).
+- **Hue/Tint/Range clamps & quantization (E-0157 to E-0163):** `LoadColorKeyFromPrefs` wraps `Hue` on `[-166..1166]` (collapsing outside to black) and leaves `Tint` unclamped; `BRColorLabView` clamps Range sliders to `[0, 1]` and `TintBar` to `[0.01, 1.0]`, maps Red@100 and Orange@0 both to `125`, wraps `Hue = 1000` / `Tint = 0` to Red@0, and truncates saved values via `fcvtzs(float32 * 1000f)` toward zero. `×1000` and `÷360` are compiled immediates and `45°` is a serialized field (`+0x24c`, E-0163).
 
 **Worked example — Apex (Cranked)** (owner-confirmed, E-0040):
 
@@ -42,7 +48,7 @@ The page transform that had hidden these methods is a fixed XOR `0x9E` on four p
 0_1_30_300_1000_1500_176_130_240_1000_190_130_-40_980_131_310_220_1020_0_0_0_1000
 ```
 
-That is: Custom 1, per-profile value 1; default Range; Simple ≈ Lime 0 / tint 13 / bri 62 / sat 50; Shadows ≈ Red 15 / tint 13 / bri 48 / sat 49; Midtones ≈ Orange 10 / tint 31 / bri 61 / sat 51; Highlights neutral.
+That is: Custom 1, per-profile value 1; default Range; Simple ≈ Orange 41 (`hue 176 ≈ 63.4°`) / tint 13 / bri 62 / sat 50; Shadows ≈ Orange 52 (`hue 190 ≈ 68.4°`) / tint 13 / bri 48 / sat 49; Midtones ≈ Orange 5 (`hue 131 ≈ 47.2°`) / tint 31 / bri 61 / sat 51; Highlights neutral.
 
 ## 2. Panel → BCGS colour keys (CPU)
 
@@ -58,18 +64,18 @@ Then Simple is folded into each zone (E-0046):
 - RGB × Simple's colour × `(1 + Simple.bri)` × (white-balance RGB / its Rec.601 luma). Default white balance is 6500 K → neutral.
 - `.w = zone.sat + Simple.sat − 1` (saturations add around the neutral 1).
 
-A per-key clamp caps `(bri, sat, minLuma, maxLuma)` at most `(1, 2, 5, 5)` (E-0052). The full `ConstrainKeys` pass over all keys was not read.
+A per-key clamp (`ConstrainValue`) caps `(bri, sat, minLuma, maxLuma)` as one `vec4` at `(1, 2, 5, 5)` (E-0052, E-0158, E-0179), and `ConstrainKeys` repairs non-monotonic Range splits by `+0.01f` (`+10` raw, E-0158; note `0x9982f88` is an in-function label, E-0185).
 
 ## 3. BCGS keys → shader uniforms
 
-`CalculateShaderUniformData` (E-0047) uploads four `vec4`s and **no texture**:
+`CalculateShaderUniformData` (E-0047, verified across all 16 components in E-0176/E-0184) uploads four `vec4`s via `SetBCGSParam` (`key0`, `key1Delta`, `key2Delta`, `keyLerpData`, E-0177) and **no texture**:
 
-- `key0      = master(dark)`
-- `key1Delta = master(mid) − master(dark)`
-- `key2Delta = master(bright) − master(mid)`
+- `key0      = W(dark)`
+- `key1Delta = W(mid) − W(dark)`
+- `key2Delta = W(bright) − W(mid)`
 - `keyLerp   = (1/(midMin−darkMax), −darkMax/(midMin−darkMax), 1/(brightMin−midMax), −midMax/(brightMin−midMax))`
 
-With the default Range that is `keyLerp ≈ (3.704, −0.111, 2.0, −2.0)`: dark→mid over luma 0.03–0.30, mid→bright over 1.0–1.5.
+where `W(x) = ApplyMasterOnRuntimeData(x)` is the frame-wide Simple + white-balance fold (`WhiteBalanceToColorTemperature` piecewise Kelvin remap around 6500 K / 15000 K max, E-0172, E-0178). Because `W` is applied identically to each band before subtracting, `Simple.sat − 1` cancels in `key1Delta.w` / `key2Delta.w` and stays a constant offset in `key0.w`. With the default Range (`30/300/1000/1500`), `keyLerp ≈ (3.704, −0.111, 2.0, −2.0)`: `.xy` ramps over `0.03–0.30` (`midMin − darkMax`, Shadows falloff to Midtones handle) and `.zw` over `1.0–1.5` (`brightMin − midMax`, Midtones falloff to Highlights handle, E-0186). On DMZ collectibles screens, `OnNavigationShowed` temporarily writes `−0.301f` into `darkKey.brightness` (`+0x20`, restored to `0.0f` on close, E-0179).
 
 Apex (Cranked), default white balance (E-0047):
 
@@ -117,13 +123,13 @@ The fitted 2.4/3.3/`^1.56`/`^1.5`/1.75 numbers are what the ACES+gamma stage loo
 
 Filter Lab (and any web preview) grades **already-tonemapped LDR screenshots**. That changes two things (E-0054):
 
-1. **Highlights on the default Range is a no-op for a still LDR frame that has already been tonemapped**, because mid→bright is `saturate(2L−2)` and an LDR screenshot has `L ≤ 1`. In the live game, bloom is added *before* the grade (E-0071), and the scene+bloom sum is not clamped to 1, so Highlights can fire on default-Range pixels whose luma goes above 1.
+1. **Highlights on the default Range is a no-op when grading an already-tonemapped, un-inverted LDR frame**, because mid→bright is `saturate(2L−2)` and display LDR pixels have `L ≤ 1` (whereas inverting the tone curve first can yield scene-linear `L > 1`, E-0079). In the live game, bloom is added *before* the grade (E-0071), and the scene+bloom sum is not clamped to 1, so Highlights can fire on default-Range pixels whose luma goes above 1.
 2. **Pre-tonemap HDR values are not recoverable exactly.** ACES is many-to-one above its white point, so the brightest pixels have no unique inverse.
 
 **Best practical approximation**, with error bounds:
 
 1. Undo display gamma: `lin = srgb ^ 2.2` (or the piecewise sRGB transfer — difference is small here).
-2. Approximate inverse tone map. The shader's curve is `x(ax+b)/(x(cx+d)+0.14)`, and the CPU side uploads `_aces_pack = (a,b,c,d) × 0.14` (E-0056). The literals 2.51 / 2.43 / 0.59 are not in the binary (E-0057), but many `CODPostEffectProfile` records store exactly those values divided by 0.14, so after the CPU multiply the uploaded pack *is* the Narkowicz reference (E-0072, L2). Some named profiles (WinnerCircle, GameFrontEnd) store a different group, so a preview should use the active profile's coefficients, not one global curve. The field mapping is now confirmed at L2 (E-0088, E-0093). The common profile has an exact closed-form inverse (minus quadratic root, E-0083); it saturates at scene-linear `x = 7.242` in reference form (E-0080, corrected by E-0083). Use `scripts/aces_inverse.py` (display values are gamma-decoded first). A single global inverse is not safe on WinnerCircle (up to 45% midtone error) or GameFrontEnd (up to 15%) (E-0081). The white-point clamp does not bind on the three known profile groups (E-0082); the field is `whitePoint` (E-0088, E-0093).
+2. Approximate inverse tone map. The shader's curve is `x(ax+b)/(x(cx+d)+0.14)`, and the CPU side uploads `_aces_pack = (a,b,c,d) × 0.14` (E-0056). The literals 2.51 / 2.43 / 0.59 are not in the binary (E-0057), yet `CODPostEffectProfile.ACES` (`SimpleACESSetting` + `RuntimeData.Default()`) loads the 6-digit Narkowicz/0.14 quadruple `(17.9285f, 0.214285f, 17.3571f, 4.21428f)` from `.rodata` `0x0031be30` with `whitePoint = 50.0f` (E-0188, E-0189) and `SetACESParam` loads `0.14` / `0.001` from `.rodata` (E-0166), which 12/14 inline profiles retain (E-0072, E-0089). Some named profiles (WinnerCircle, GameFrontEnd) store a different group, so a preview should use the active profile's coefficients, not one global curve. The field mapping is now confirmed at L2 (E-0088, E-0093). The common profile has an exact closed-form inverse (minus quadratic root, E-0083); it saturates at scene-linear `x = 7.242` in reference form (E-0080, corrected by E-0083). Use `scripts/aces_inverse.py` (display values are gamma-decoded first). A single global inverse is not safe on WinnerCircle (up to 45% midtone error) or GameFrontEnd (up to 15%) (E-0081). The white-point clamp does not bind on the three known profile groups (E-0082); the field is `whitePoint` (E-0088, E-0093).
 3. Run the §4 grade in that estimated linear light (Rec.709 luma, linear ramps, sat then colour).
 4. Re-apply ACES and `pow(., 1/2.2)`.
 
@@ -135,13 +141,13 @@ Filter Lab (and any web preview) grades **already-tonemapped LDR screenshots**. 
 | --- | --- | --- |
 | 22-int layout & defaults | L3 (codec) + L3 (panel units) | E-0063, E-0064, E-0040, E-0044, E-0045 |
 | Panel → key (hue/tint/bri/sat) | L3 | E-0044, E-0052 |
-| Zone key maths + master fold-in | L3 | E-0046 |
-| Uniform packing + linear ramps | L3 | E-0047 |
+| Zone key maths + master fold-in | L3 | E-0046, E-0172, E-0178 |
+| Uniform packing + linear ramps | L3 (all 16 lanes verified) | E-0047, E-0176, E-0177, E-0184, E-0186 |
 | Per-pixel grade + sat order + Rec.709 | L3 | E-0050 |
 | ACES tonemapper + gamma encode | L3 (form); common profile pack is Narkowicz after ×0.14 (L2) | E-0051, E-0056, E-0072 |
 | No LUT on this path | L3 | E-0050 (updates H-10) |
-| Share-code parse/build in code | L3 (supersedes E-0049, E-0052) | E-0061 to E-0064 |
-| Exact `_aces_pack` / white point | L2 field identity confirmed (`aces_a..d`, `aces_pack`, `whitePoint`); type-name tree absent (format 18) | E-0051, E-0056, E-0057, E-0072, E-0088, E-0093 |
+| Share-code parse/build & gates | L3 (supersedes E-0049, E-0052, refutes E-0075) | E-0061 to E-0064, E-0149 to E-0165, E-0180, E-0191, E-0192 |
+| Exact `_aces_pack` / white point | L3 defaults (`RuntimeData.Default()`); L2 field identity & 12/14 profiles | E-0051, E-0056, E-0057, E-0072, E-0088, E-0093, E-0166, E-0188, E-0189 |
 | Bloom vs grade order | L3: bloom added before grade | E-0071 |
 | HUD coverage | L1: scene only, not HUD | E-0067 |
 | Quality / API variants | L3: GLES=Vulkan variant set; grade always with ACES; `ONEPASS_TONEMAPPING` strips both | E-0069, E-0070 |
@@ -150,7 +156,7 @@ Filter Lab (and any web preview) grades **already-tonemapped LDR screenshots**. 
 
 ## 7. What's still unknown
 
-1. The parser's numeric rejection rules beyond the exact 22-part count (out-of-range values, a single bad field, falloff upper bound), and what field 1 actually does at runtime. `ConstrainKeys` was not read. No further protection work beyond E-0061–E-0064.
+1. Code-side parser rules and `ProfileIdx`/field-1 runtime gates are now read at L3 (E-0149 to E-0163); **in-game confirmation** stays open under issue #72 (`T-20b`), alongside prefab `numberOfSteps` / `DigitValueStep` values (#53) and the native `CorrelatedColorTemperatureToRGB` body (#79).
 2. The profile 4-float group is `aces_a..d`, the second copy is `aces_pack`, and the trailing float is `whitePoint` (E-0088, E-0093, L2). Format 18 has no field-name type tree (E-0093). Fourteen *inline* profiles ship in Main; twelve are Narkowicz/0.14 with `whitePoint` 50.0 (E-0089, census is inline-only). Whether a downloaded hot-fix replaces those values is still open: Patch1's successfully decoded records re-ship no profile asset (E-0094), and Config's names show a dynamic-download route that is one possible path, not the only one (E-0092).
 3. Whether a downloaded hot fix can replace any of the above (the per-method guard in E-0049 allows it); findings describe what 1.0.60 ships.
 4. Pixel-exact L4 confirmation against in-game screenshots.
@@ -158,6 +164,6 @@ Filter Lab (and any web preview) grades **already-tonemapped LDR screenshots**. 
 
 ## See also
 
-- [Evidence.md](../Evidence.md) — E-0042 to E-0103
+- [Evidence.md](../Evidence.md) — E-0042 to E-0103, E-0145 to E-0193
 - [FILTERLAB_MODEL.md](FILTERLAB_MODEL.md) — confirm/refute worksheet
 - [IMPORT_FLOW.md](IMPORT_FLOW.md) — pasting a code into Custom 1–5
