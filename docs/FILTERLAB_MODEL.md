@@ -49,6 +49,14 @@ Validation (`decode`) — all of it is a guess the parser should settle:
 - group fields in `[0,1000]`, `[0,1000]`, `[-1000,1000]`, `[0,2000]`, in that order;
 - anything else → reject the whole code.
 
+**Found (L3, E-0118 to E-0120) — the parser is both looser and harsher than this list.** It splits on `_`, requires exactly 22 parts, and then runs 22 unrolled `ok = ok && TryParse(split[i], out v)` blocks, each followed by `SetCurrentPlayerInt(key_i, v, true)`.
+
+- **Harsher:** a single field that does not parse rejects the whole code (the toast), *and* the write still happens — the fields before the bad one with their values, the bad one and every field after it as `0`. Filter Lab's "anything else → reject the whole code" is right about the verdict and wrong about the side effect: a rejected import can zero the later fields of the saved plan.
+- **Looser:** there are **no** range checks in the import path — not the `0–1000` caps, not the falloff upper bound, not the `0/1` on slot 1. The only compares in the parser are the 22 `split[i]` bounds checks, and the value is stored as parsed (E-0119). So `[0,4]`, `[0,1]`, `[0,1000]` and `[-1000,1000]` are *panel* domains (E-0053's `ConstrainValue`), not parser domains.
+- **Different grammar:** each part is `[whitespace][+|-]digits[whitespace]` inside Int32 — so `007` imports as `7`, `" 5 "` imports, a leading `-`/`+` is accepted on any field, and a decimal point, exponent, thousands separator, `NaN`, an empty part or a trailing `_` (23 parts) fails. `^-?\d{1,5}$` is close but not the rule: there is no five-digit cap (Int32 is the cap) and whitespace is allowed.
+
+Nothing here changes §1's raw → panel mappings; it changes what a generator may assume about rejection.
+
 **What the code should tell us that Filter Lab cannot:** the real field names and types (int vs float, and whether a `…/1000f` appears); whether the game *clamps* out-of-range values instead of rejecting them; what a rejected import says on screen; whether the preset slot is an index into a shared preset array; and whether the four group records are one struct type instantiated four times (that would confirm the order is fixed by an array, not by a UI convention).
 
 ## 2. The grade maths (Q-2 to Q-4, tested by T-8)

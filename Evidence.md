@@ -70,7 +70,7 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 
 | ID | Claim | Current level | Entries |
 | --- | --- | --- | --- |
-| H-1 | The share code is 22 integers: preset slot, enabled, 4 Range values (shadows handle, shadows falloff, highlights handle, highlights falloff), then 4 groups (Simple, Shadows, Midtones, Highlights) of `hue_tint_brightness_saturation`. | L3 in shape, count and order: 22 decimal ints joined by `_` (E-0063, E-0064). Field 1 is stored per profile slot (`{0}{1}_Profile{2}`), not a global "enabled" bit, and the groups are Master/Dark/Middle/Bright. | E-0002, E-0042, E-0044, E-0045, E-0049, E-0061 to E-0064 |
+| H-1 | The share code is 22 integers: preset slot, enabled, 4 Range values (shadows handle, shadows falloff, highlights handle, highlights falloff), then 4 groups (Simple, Shadows, Midtones, Highlights) of `hue_tint_brightness_saturation`. | L3 in shape, count and order: 22 decimal ints joined by `_` (E-0063, E-0064). Field 1 is stored per profile slot (`{0}{1}_Profile{2}`), not a global "enabled" bit, and the groups are Master/Dark/Middle/Bright. The import rejects the whole code when any field fails to parse and stores `0` from that field onward (E-0118), has no range checks (E-0119), and accepts `[ws][+|-]digits[ws]` per field (E-0120). | E-0002, E-0042, E-0044, E-0045, E-0049, E-0061 to E-0064, E-0118 to E-0122 |
 | H-2 | Hue is stored as `swatch × 125 + slider × 1.25` over 8 swatches 45° apart. | L3 (8 swatches × 45°, hue key `(swatch+slider)×45/360`) | E-0002, E-0044 |
 | H-3 | Grading runs in linear HDR light **before** a Reinhard-style tone map (`v = l / (1 − l)` undoes it). | L3 refuted as written (Reinhard): grade runs in linear light before an ACES-family tone map + `pow(1/2.2)` (E-0050, E-0051). The `+0.14` denominator is multiplied into the four settings fields on upload (`_aces_pack = (a,b,c,d)×0.14`, E-0056). The Narkowicz literals `2.51/0.03/2.43/0.59` are absent from the binary (E-0057, E-0077), but many profiles *store* those values divided by 0.14, so the uploaded pack for those profiles *is* the Narkowicz reference (E-0072, E-0089); WinnerCircle and GameFrontEnd differ. Linear-before-tonemap half stands. | E-0003, E-0022, E-0034, E-0050, E-0051, E-0056, E-0057, E-0072, E-0077, E-0089 |
 | H-4 | Tint multiplies by a per-swatch colour with weight `1 − (1 − tint/100)^1.5`; the swatch colours are not a plain hue wheel. | L3 refuted as written: colour is `HSVToRGB(hue, tint, 1)`, linear in tint (E-0046) | E-0003, E-0046 |
@@ -1402,7 +1402,7 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 - **Date**: 2026-11-23
 - **Contributor**: Arena Agent Mode (Arena coding agent)
 - **Level**: L2
-- **Status**: open
+- **Status**: refuted by E-0123
 - **Question**: Q-0, Q-1
 - **Artifact**: A-1.2 `lib/arm64-v8a/libunity.so`, `il2cpp` section VA `0x450d0dc` size `0xab32554`: `GetPlanProfileCode` `0xbbb088c`, `ApplyPlanProfileCode` `0xbbb17d8`, `ConstrainKeys` `0x9982f88`, `op_Multiply` `0xaac08d4`; readable controls `GetMasterColorKey` `0x8ce67f0`, `CalculateShaderUniformData` `0x9983504`
 - **Method**: Scanned fixed-size windows at each address in 4-byte steps with Capstone 5.0.7 (`CS_MODE_ARM`), counting words that decode to any valid AArch64 instruction (no skipping, so the counts are exact for the window). A separate coarse per-4 KiB-page sweep was used only to check that the affected pages are not wholly transformed. Scope: colour-filter methods only.
@@ -2033,3 +2033,133 @@ metadata type rows (pair 19):  19539 BaseSetting fields 131555–131556
   ```
 - **Interpretation**: Directly answers the game-mode half of **Q-6** (`MP`, `BR`, `DMZ: Recon`, and special modes): standard MP, BR, and DMZ modes do **not** alter `mDeviceLevel` (though each scene/mode still supplies its own `CODPostEffectProfile` exposure/white-balance/ACES defaults, `E-0029`, `E-0072`, and BR's distant `VistaStandard` terrain skips BCGS when one-pass is on, `E-0100`). However, in the three night modes (`PVP_NIGHT_TDM`, `PVP_NIGHT_INF`, `PVP_BR_CAT`), even `VeryHigh` (`5`) and `Extreme/Max` (`6`) players have `mDeviceLevel` clamped to `4` (`High`), which causes `CheckShouldUseHDR` (`E-0096`, `InLobby == false`) and `CheckSupport` (`E-0102`) to disable HDR `Uber` + bloom and switch into `LOD 500/700` one-pass forward tone mapping (`ACES + exact sRGB`, `E-0099`). Note that `SystemSetting`'s `Shader.globalMaximumLOD` (`E-0097`) is still `500`/`700`, which shares the identical `LOD 700`/`500` one-pass fragment formula.
 - **Relates to**: E-0029, E-0072, E-0096, E-0097, E-0099, E-0100, E-0102; Q-6; issue #59, #50, T-19
+
+### E-0118: `ApplyPlanProfileCode` returns `false` as soon as one of the 22 fields fails to parse, and still writes every key, storing the parsed value up to that field and `0` from it onward
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: A-1.2 `lib/arm64-v8a/libunity.so`, `il2cpp` section; `ApplyPlanProfileCode` at VA `0xbbb17d8` (5,640 bytes, 1,410 instructions)
+- **Method**: Capstone 5.0.7 disassembly of the page-XOR-decoded section (E-0061), with a from-scratch re-implementation of the E-0043 method→address mapping (42-byte metadata rows, `+4` `methodIndex`, pointer table at VA `0xf4c9848`, read from the APS2-packed `R_AARCH64_RELATIVE` addends that LIEF 1.0.0 decodes) and of E-0062's per-method literal lists (list `0x76eb`). Registers tracked by hand through all 22 unrolled blocks; every `cmp`/`cmn`/`subs`/`tst` with an immediate enumerated over the body.
+- **Observation**: Each block is `key = String.Format(template, prefix, planIndex, previousValue)`, `ok = Number.Parse(split[i], 1, out v, out exc)`, `SetCurrentPlayerInt(key, v, 1)`. One block's `ok` gates the next block's parse: 20 transitions are `if (ok_i != 0) parse(split[i+1]); else ok_{i+1} = 0` (`0xbbb1a24 tbz w24,#0,#0xbbb1a58`, `0xbbb2894 cbnz w24,#0,#0xbbb28a0`), and the last is the same test with an inverted flag (`0xbbb2998 eor w24,w0,#1`, then `0xbbb2a38 tbz w24,#0,#0xbbb2a44`). A failed parse has its own 8-byte stub that stores `wzr` into the value slot and jumps back to that block's `SetCurrentPlayerInt` (`0xbbb2b10`–`0xbbb2bb8`, exactly 22 stubs, one per field). The method returns `ok_21 & 1` at `0xbbb1930`; a wrong part count returns `0` at `0xbbb192c` before any store. The block order, read off the literal slots, is `ProfileIdx`, `Profile{2}`, `Range0..3`, `Master0..3`, `Dark0..3`, `Middle0..3`, `Bright0..3` (22 `Parse`, 22 `SetCurrentPlayerInt`).
+- **Location**: `0xbbb17d8`; failure stubs `0xbbb2b10`–`0xbbb2bb8`; return `0xbbb1930`
+- **Excerpt**:
+  ```
+  0xbbb19d4: bl   Parse                  ; field 0
+  0xbbb19d8: mov  w24, w0                ; ok0
+  0xbbb19dc: tbz  w0, #0, #0xbbb2b10     ; fail -> stub
+  0xbbb1a20: bl   SetCurrentPlayerInt    ; stores v
+  0xbbb1a24: tbz  w24, #0, #0xbbb1a58    ; if (!ok0) skip field 1
+  0xbbb2b10: str  wzr, [sp, #0xc]        ; v = 0
+  0xbbb2b14: b    #0xbbb19e0             ; back to field 0's store
+  ```
+- **Interpretation**: The parser is `ok = ok && int.TryParse(...)` over 22 unrolled iterations, with the failing field's value forced to `0`. Two consequences. (1) A code with the right part count but one bad field is rejected exactly like a wrong part count — `false`, so the toast. (2) Unlike a wrong part count it is **not** a no-op: fields before the bad one are already stored with their parsed values, and the bad one and every field after it are stored as `0`. An invalid import can therefore zero the later fields of a saved plan while reporting failure. This refines E-0065 (L1 toast) and E-0063 (L3 part-count check and the 22 call pairs, which did not record the chaining).
+- **Relates to**: E-0053, E-0063, E-0064, E-0065, E-0066, E-0119, E-0120; H-1
+
+### E-0119: There is no range validation in the import path: the only immediate compares in `ApplyPlanProfileCode` are the 22 array-bounds checks, and `SetCurrentPlayerInt` stores the parsed value unchanged
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: A-1.2 `lib/arm64-v8a/libunity.so`; `ApplyPlanProfileCode` `0xbbb17d8`, `SetCurrentPlayerInt` `0x9ac74d8` (176 bytes), `GetCurrentPlayerKey` `0x9ac7268`, `SetInt` `0x9ac545c`
+- **Method**: Enumerated every `cmp`/`cmn`/`subs`/`tst` with an immediate over the 1,410-instruction body (`grep` over the annotated listing), and disassembled the setter and its two callees.
+- **Observation**: The only immediate compares in the body are `cmp w8,#1` … `cmp w8,#0x15` (21 values, the `split[i]` bounds checks that branch to the IL2CPP array-range throw at `0xbbb2d2c`) plus the length check `cmp w9,w8` against the static 22. No compare against 1000, 2000, 5, 4 or any other field bound appears. `SetCurrentPlayerInt(key, value, save)` builds the storage key with `GetCurrentPlayerKey(key)` and calls `SetInt(key, value)`; the third argument only selects a save/flush path (`0x9ac6320`), it does not clamp.
+- **Location**: `0xbbb17d8` (compares), `0x9ac74d8`–`0x9ac7584`
+- **Excerpt**:
+  ```
+  0x9ac74d8: str  x30, [sp, #-0x30]!
+  0x9ac74e8: mov  w19, w3          ; save flag
+  0x9ac74ec: mov  w20, w2          ; value
+  0x9ac7500: bl   GetCurrentPlayerKey
+  0x9ac7524: mov  w2, w20
+  0x9ac7528: bl   SetInt
+  ```
+- **Interpretation**: The import path neither clamps nor validates ranges; whatever `Number.Parse` produced is written to the player settings. So E-0066's tentative L1 recollection ("an out-of-range field falls back to the default values rather than being clamped") cannot be produced by the parser. If the effect is real it must come from a later stage — the panel reading these keys through `ConstrainValue` (E-0053) — which is a different stage from the import and would have to be re-tested as such.
+- **Relates to**: E-0053, E-0063, E-0066, E-0118; H-1
+
+### E-0120: A share-code field parses only as `[whitespace][+|-]digits[whitespace]` inside Int32: the helper takes the constant `1` as its style and uses that bit only to permit trailing whitespace
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: A-1.2 `lib/arm64-v8a/libunity.so`; `Number.Parse` helper at `0xa93cf68` (1,272 bytes, 318 instructions), `ProcessTrailingWhitespace` `0xa93c344` (512 bytes), `TryParse` wrapper `0xa93ee10`
+- **Method**: Disassembled both callees; histogrammed the `w2` immediate over all 716 call sites of `0xa93cf68` found by a vectorised `bl` scan of the decoded section (all 696 that load `w2` with a single `movz` pass `#1`); read the metadata row of `0xa93cf68` (name `Parse`, `parameterCount` 4) to fix the signature.
+- **Observation**: The helper (`Parse(string s, int style, out int result, out Exception exc)`) starts with `str wzr,[x21]` (`result = 0`) and `str xzr,[x19]` (`exc = null`), skips leading whitespace in an `IsWhiteSpace` loop, accepts `-` (`0x2d`) and `+` (`0x2b`) unconditionally, requires at least one digit (`sub w10,w9,#0x3a; cmn w10,#0xa`, with the no-digit path at `0xa93d2ec` returning `0`), checks Int32 overflow against `0x7ffffff8` / `0x0ccccccc`, and on a non-digit tail calls `ProcessTrailingWhitespace(s, i, style & 1, out exc)`, which returns false for any trailing character that is not whitespace. With `style = 1` bit 0 is set, so trailing whitespace is allowed.
+- **Location**: `0xa93cf68`–`0xa93d45c`; `0xa93c344`–`0xa93c540`; caller `0xbbb19d4` (and 21 more)
+- **Excerpt**:
+  ```
+  0xa93cfa0: str  wzr, [x21]        ; result = 0
+  0xa93cfac: str  xzr, [x19]        ; exc = null
+  0xa93d040: bl   IsWhiteSpace      ; skip leading whitespace
+  0xa93d07c: cmp  w8, #0x2d         ; '-'
+  0xa93d084: cmp  w8, #0x2b         ; '+'
+  0xa93d158: and  w1, w8, #1        ; allowTrailingWhitespace = style & 1
+  ```
+- **Interpretation**: For the share code each of the 22 parts is a signed 32-bit decimal integer: whitespace at either end is tolerated, a sign is accepted (so a negative field is representable), and a decimal point, exponent, thousands separator, hex prefix, `NaN` or an empty part all fail — which by E-0118 rejects the whole code and zeros that field and the rest. The metadata names the function `Parse` with four parameters, but its body is the success/failure form (bool return, exception through `out Exception`), i.e. the helper that `Int32.Parse` and `Int32.TryParse` share; the four-parameter `TryParse` wrapper at `0xa93ee10` calls the six-parameter `Parse` at `0xa93e10c` and returns `w0 & 1`. This is what "numeric rejection beyond the part count" is at code level, and it is stricter than Filter Lab's `^-?\d{1,5}$` in one way (no length cap, but an Int32 cap) and looser in another (sign and surrounding whitespace).
+- **Relates to**: E-0063, E-0118, E-0065; H-1
+
+### E-0121: The Apply button shows `LOC_SSV_SYSTEM_GRAPHIC_STYLE_APPLY_TIP1` when `ApplyPlanProfileCode` returns false and `..._TIP2` when it returns true; the success path then calls `NotifyRefreshSettingData`
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: A-1.2 `lib/arm64-v8a/libunity.so`; `OnApplyBtnClickCallback` at `0xe69d800` (488 bytes) and `0xe7b2f58` (480 bytes)
+- **Method**: Vectorised `bl` scan of the decoded `il2cpp` section for callers of `0xbbb17d8` (2 hits), annotated disassembly of both, and E-0062's literal-list decode on lists `0x33f3f` and `0x33e2b`, with the slot→address map built from the relocated pointer table at VA `0xf87e880`.
+- **Observation**: Both copies call `ApplyPlanProfileCode(planIndex, code, prefix)` and `tbnz w0,#0` into the success branch. The false branch loads the literal at `0x105a1950` (slot 195448, `LOC_SSV_SYSTEM_GRAPHIC_STYLE_APPLY_TIP1`), passes it through `Translate` (`0x8a3b36c`) and calls a virtual toast method; the true branch loads `0x105a1948` (slot 195447, `LOC_SSV_SYSTEM_GRAPHIC_STYLE_APPLY_TIP2`) and then tail-calls `NotifyRefreshSettingData` (`0xed1c24c`). The code text is read from the panel field at `+0xb8`.
+- **Location**: `0xe69d8e0`–`0xe69d990` and `0xe7b3040`–`0xe7b30e0`; literal slots 195447/195448
+- **Excerpt**:
+  ```
+  0xe69d8e0: bl   ApplyPlanProfileCode
+  0xe69d8e4: tbnz w0, #0, #0xe69d938     ; true -> TIP2 + refresh
+  0xe69d8f4: ldr  x1, [x8, #0x950]       ; ..._APPLY_TIP1
+  0xe69d8f8: bl   Translate
+  0xe69d944: ldr  x1, [x8, #0x948]       ; ..._APPLY_TIP2
+  0xe69d978: blr  x9                     ; toast
+  0xe69d990: b    NotifyRefreshSettingData
+  ```
+- **Interpretation**: E-0065's L1 toast ("Invalid Share code") is the localized text of `APPLY_TIP1`, so the L1 observation and the L3 control flow line up: the toast means the parser returned `false`, which by E-0118 means a wrong part count or a field that did not parse. The two copies are the same duplicated UI class E-0055 saw for the post-effect code.
+- **Relates to**: E-0055, E-0065, E-0068, E-0118; H-1
+
+### E-0122: The share-code key prefix is chosen by game mode inside the Apply handler: `MP_PlanProfiles` for mode 1, `DMZ_PlanProfiles` for mode 10, otherwise `PlanProfiles`
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: A-1.2 `lib/arm64-v8a/libunity.so`; `OnApplyBtnClickCallback` `0xe69d800` / `0xe7b2f58`
+- **Method**: As E-0121; the three prefix literals at `0x105a1918`, `0x105a1920`, `0x105a1928` were resolved to slots 195441–195443 through the same slot table.
+- **Observation**: `w8 = this->[+0x174]`; `cmp w8,#1` then `csel x9, 'MP_PlanProfiles', 'PlanProfiles', eq`; `cmp w8,#0xa` then `csel x8, 'DMZ_PlanProfiles', x9, eq`; the selected string is passed as the third argument to `ApplyPlanProfileCode`, whose key templates are `keyPrefix + planIndex + '_' + name` (E-0063).
+- **Location**: `0xe69d860`–`0xe69d898` (and `0xe7b2fb8`–`0xe7b2ff8`); slots 195441–195443
+- **Excerpt**:
+  ```
+  0xe69d860: ldr  w8, [x19, #0x174]
+  0xe69d878: cmp  w8, #1
+  0xe69d87c: csel x9, x9, x10, eq    ; MP_PlanProfiles / PlanProfiles
+  0xe69d880: cmp  w8, #0xa
+  0xe69d88c: csel x8, x8, x9, eq     ; DMZ_PlanProfiles / previous
+  0xe69d898: ldr  x20, [x8]          ; prefix
+  ```
+- **Interpretation**: The stored keys are mode-scoped as well as slot-scoped, so the same 22 integers imported in MP and in BR/DMZ land under different key sets. This is the code-side counterpart of E-0076's identifier-table find (`SettingsGraphicStyleBR|DMZ|PVP|PVE`, `*GraphicStylePlanIndex`), and it means the 22-field order itself is mode-independent while the storage namespace is not.
+- **Relates to**: E-0063, E-0064, E-0076; H-1
+
+### E-0123: The page XOR is keyed on the low four bits of the page *address* — `(VA & 0xF000) ∈ {0x0000, 0x1000, 0x2000, 0xF000}` — and under it the four E-0075 methods decode in full (0% before, 100% after)
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-0
+- **Artifact**: A-1.2 `lib/arm64-v8a/libunity.so`, `il2cpp` section VA `0x450d0dc` size `0xab32554`: `GetPlanProfileCode` `0xbbb088c`, `ApplyPlanProfileCode` `0xbbb17d8`, `ConstrainKeys` `0x9982f88`, `op_Multiply` `0xaac08d4`
+- **Method**: Applied the XOR to the whole section with NumPy in 4 MiB chunks (`workspace/tools/so.py`), then disassembled each of the four method ranges with Capstone 5.0.7 and counted the words that decode, with and without the XOR.
+- **Observation**: Decode coverage, with the XOR applied / on the raw bytes: `GetPlanProfileCode` 979/979 (100%) / 0 (0%); `ApplyPlanProfileCode` 1410/1410 (100%) / 0 (0%); `ConstrainKeys` 98/98 (100%) / 2 (2%); `op_Multiply` 5/5 (100%) / 0 (0%). The XOR has to be applied where `(VA & 0xF000)` is `0x0000`, `0x1000`, `0x2000` or `0xF000`: testing the page *number* instead (as "page & 0xFFFF" reads) leaves `0xbbb17d8` (page `0xbbb1000`) un-XORed and reproduces the 0%-decodable result.
+- **Location**: `il2cpp` section; page predicate on `(VA & 0xF000)`
+- **Excerpt**:
+  ```
+  VA 0xbbb17d8 raw:      61 5d 9f 4f 60 95 9e 67   (decodes to nothing)
+  VA 0xbbb17d8 XOR 0x9E: ff c3 01 d1 fe 0b 00 f9   (sub sp, sp, #0x70 ...)
+  ```
+- **Interpretation**: E-0075's "the four methods are stored transformed in place and only part of each body is affected" is refuted: its 39%/45%/67%/27% figures were measured on the un-XORed bytes, which is what a page-number reading of E-0061's predicate produces. E-0061's rule and addresses stand, with its wording tightened: four 4 KiB pages in every 64 KiB are XOR `0x9E`, selected by the low four bits of the page address. With that, all four bodies are fully readable, and the interleaved-bad-words picture in E-0075 does not exist. Scope unchanged: this was used only on these colour-filter methods.
+- **Relates to**: E-0061, E-0075, E-0091, E-0049, E-0052; H-9

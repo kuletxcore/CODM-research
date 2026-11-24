@@ -10,7 +10,7 @@ A share code is twenty-two integers. The Customize Color panel turns those into 
 
 ## 1. Share code → panel values
 
-**Format (L3 codec, E-0063, E-0064).** Twenty-two decimal integers joined by a single `_` (21 separators, no prefix or suffix). `ApplyPlanProfileCode` splits on `_`, requires exactly 22 parts, and writes each with `int.Parse`; `GetPlanProfileCode` is the inverse. Field order and storage keys, read from both methods:
+**Format (L3 codec, E-0063, E-0064).** Twenty-two decimal integers joined by a single `_` (21 separators, no prefix or suffix). `ApplyPlanProfileCode` splits on `_`, requires exactly 22 parts, parses each part with the shared `TryParse` helper and stores it with `SetCurrentPlayerInt`; `GetPlanProfileCode` is the inverse. Field order and storage keys, read from both methods:
 
 | Index | Key template | Group (Filter Lab name) |
 | --- | --- | --- |
@@ -22,7 +22,16 @@ A share code is twenty-two integers. The Customize Color panel turns those into 
 | 14–17 | `{0}_Middle0` … `Middle3` | Midtones |
 | 18–21 | `{0}_Bright0` … `Bright3` | Highlights |
 
-Every key is `keyPrefix + planIndex + '_' + name`. Field 1 is stored under a key that includes field 0's *value*, so a codec that writes a global on/off flag in slot 1 stores that flag under a different key than the game uses. Typical exported codes still write `0` or `1` there (the default is `0_1_…`).
+Every key is `keyPrefix + planIndex + '_' + name`, and `keyPrefix` is chosen by mode inside the Apply handler: `MP_PlanProfiles` for mode `1`, `DMZ_PlanProfiles` for mode `10`, otherwise `PlanProfiles` (E-0122). Field 1 is stored under a key that includes field 0's *value*, so a codec that writes a global on/off flag in slot 1 stores that flag under a different key than the game uses. Typical exported codes still write `0` or `1` there (the default is `0_1_…`).
+
+**What the parser accepts and rejects (L3, E-0118 to E-0120).** The 22 blocks are unrolled and chained: each block is `ok = ok && TryParse(split[i], out v)` followed by `SetCurrentPlayerInt(key_i, v, true)`, and a failed parse has its own stub that sets `v = 0` before the store. So:
+
+- **Wrong part count** (not exactly 22): returns `false` before any store. Nothing is imported.
+- **A field that does not parse**: the method still writes **all 22 keys** — the fields before the bad one with their parsed values, the bad one and every field after it as `0` — and then returns `false`. A rejected 22-part import is therefore *not* a no-op.
+- **Field grammar**: `[whitespace][+|-]digits[whitespace]`, at least one digit, inside Int32. A decimal point, exponent, thousands separator, `NaN`, an empty part or a trailing `_` (23 parts) fails. Leading zeros are fine (`007` → `7`).
+- **No range checks at all**: the only immediate compares in the parser are the 22 `split[i]` bounds checks, and `SetCurrentPlayerInt` → `SetInt` stores the value unchanged. A saturation of `2001` or a falloff of `99999` imports as-is (E-0119).
+
+The toast is `LOC_SSV_SYSTEM_GRAPHIC_STYLE_APPLY_TIP1` on the false branch and `..._TIP2` on the true one, and the success branch also calls `NotifyRefreshSettingData` (E-0121).
 
 Per-field raw ↔ panel (E-0044, E-0045; slider domain confirmed 0–1 by the panel `.ctor`'s `0.125 = 1/8` swatch width, E-0052):
 
@@ -34,7 +43,7 @@ Per-field raw ↔ panel (E-0044, E-0045; slider domain confirmed 0–1 by the pa
 
 **Defaults.** `0_1_30_300_1000_1500` then four neutral groups `0_0_0_1000`.
 
-The page transform that had hidden these methods is a fixed XOR `0x9E` on four pages per 64 KiB (E-0061, superseding E-0049 and E-0052). For the four share-code methods themselves the transform is applied in place and is not strictly page-aligned (E-0075). The accepted colour-filter-scoped conclusion is that those named methods, and `op_Multiply` (E-0091), decode under that same fixed XOR; the broader `il2cpp` page census is not extended. `GetPlanProfileCode` / `ApplyPlanProfileCode` belong to the Customize Color panel; `PvpGraphicStyleValue` is a slot index, not the code string (E-0073). A different, readable codec (`ParseShareCodeSegments`, 3 segments on `-`) is the vehicle-settings path, not the 22-integer filter code (E-0074). In game (L1): a malformed code such as `NaN`, or the wrong number of parts, shows the toast **Invalid Share code** (E-0065); the import box is free text and the check runs on Apply (E-0068). The owner recalls that out-of-range values fall back to defaults rather than clamping (E-0066, tentative). `ConstrainKeys` and the numeric range rules were not read from code (T-20 / issue #52).
+The page transform that had hidden these methods is a fixed XOR `0x9E` on four pages per 64 KiB, selected by `(VA & 0xF000) ∈ {0x0000, 0x1000, 0x2000, 0xF000}` (E-0061, superseding E-0049 and E-0052; predicate sharpened in E-0123). Under it the four share-code methods decode in full — 0% of their words decode without it, 100% with it — so E-0075's "only part of each body is affected" reading (measured on the un-XORed bytes) is refuted. The accepted colour-filter-scoped conclusion is that those named methods, and `op_Multiply` (E-0091), decode under that same fixed XOR; the broader `il2cpp` page census is not extended. `GetPlanProfileCode` / `ApplyPlanProfileCode` belong to the Customize Color panel; `PvpGraphicStyleValue` is a slot index, not the code string (E-0073). A different, readable codec (`ParseShareCodeSegments`, 3 segments on `-`) is the vehicle-settings path, not the 22-integer filter code (E-0074). In game (L1): a malformed code such as `NaN`, or the wrong number of parts, shows the toast **Invalid Share code** (E-0065); the import box is free text and the check runs on Apply (E-0068). The owner recalls that out-of-range values fall back to defaults rather than clamping (E-0066, tentative); the parser cannot produce that (E-0119), so if it is real it happens when the panel reads the key through `ConstrainValue` (E-0053), and it is one of the predictions to check in game (issue #72).
 
 **Worked example — Apex (Cranked)** (owner-confirmed, E-0040):
 
@@ -141,6 +150,7 @@ Filter Lab (and any web preview) grades **already-tonemapped LDR screenshots**. 
 | ACES tonemapper + gamma encode | L3 (form); common profile pack is Narkowicz after ×0.14 (L2) | E-0051, E-0056, E-0072 |
 | No LUT on this path | L3 | E-0050 (updates H-10) |
 | Share-code parse/build in code | L3 (supersedes E-0049, E-0052) | E-0061 to E-0064 |
+| Import rejection rules | L3: one bad field rejects the code and zeros that field onward; no range checks; `[ws][+|-]digits[ws]` per field | E-0118 to E-0120 |
 | Exact `_aces_pack` / white point | L2 field identity confirmed (`aces_a..d`, `aces_pack`, `whitePoint`); type-name tree absent (format 18) | E-0051, E-0056, E-0057, E-0072, E-0088, E-0093 |
 | Bloom vs grade order | L3: bloom added before grade | E-0071 |
 | HUD coverage | L1: scene only, not HUD | E-0067 |
@@ -150,7 +160,7 @@ Filter Lab (and any web preview) grades **already-tonemapped LDR screenshots**. 
 
 ## 7. What's still unknown
 
-1. The parser's numeric rejection rules beyond the exact 22-part count (out-of-range values, a single bad field, falloff upper bound), and what field 1 actually does at runtime. `ConstrainKeys` was not read. No further protection work beyond E-0061–E-0064.
+1. The parser's rules are now read (E-0118 to E-0120); what remains is their **in-game confirmation** (issue #72): that a 22-part code with one bad field toasts *and* leaves the earlier fields stored, and whether an out-of-range value really resets to defaults (E-0066) or is stored as the code says. Field 1's runtime meaning is settled at L3: it is stored under `{prefix}{plan}_Profile{field0}`, i.e. per profile slot (E-0064, E-0063). `ConstrainKeys` (the panel-side reader) is still unread.
 2. The profile 4-float group is `aces_a..d`, the second copy is `aces_pack`, and the trailing float is `whitePoint` (E-0088, E-0093, L2). Format 18 has no field-name type tree (E-0093). Fourteen *inline* profiles ship in Main; twelve are Narkowicz/0.14 with `whitePoint` 50.0 (E-0089, census is inline-only). Whether a downloaded hot-fix replaces those values is still open: Patch1's successfully decoded records re-ship no profile asset (E-0094), and Config's names show a dynamic-download route that is one possible path, not the only one (E-0092).
 3. Whether a downloaded hot fix can replace any of the above (the per-method guard in E-0049 allows it); findings describe what 1.0.60 ships.
 4. Pixel-exact L4 confirmation against in-game screenshots.
@@ -158,6 +168,6 @@ Filter Lab (and any web preview) grades **already-tonemapped LDR screenshots**. 
 
 ## See also
 
-- [Evidence.md](../Evidence.md) — E-0042 to E-0103
+- [Evidence.md](../Evidence.md) — E-0042 to E-0123
 - [FILTERLAB_MODEL.md](FILTERLAB_MODEL.md) — confirm/refute worksheet
 - [IMPORT_FLOW.md](IMPORT_FLOW.md) — pasting a code into Custom 1–5
