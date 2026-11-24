@@ -77,7 +77,7 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 | H-5 | A Shadows/Midtones/Highlights tint also darkens, by an amount that depends on the swatch's luminance. | L3 supported: zone key × Rec.601 luma of its colour; master not scaled | E-0003, E-0046 |
 | H-6 | Saturation is applied before tint; Saturation 100 ≈ 1.75× chroma. | L3 order supported (sat before colour multiply, E-0050); 1.75× top refuted (key 0–2, ×2 at panel 100, E-0046) | E-0003, E-0046, E-0050 |
 | H-7 | Brightness is an exposure gain: 0 is black, linear rise above 50 to ≈2.4× at 100 (≈3.3× for Shadows). | L3 partly refuted: key gain `1 + bri`, 0–2×, same for every zone; 2.4/3.3 are ACES+gamma artefacts (E-0051). The camera exposure is a separate stage with its own gain (`1/(100·1.2·s0·s2²/s1)`, E-0059), so "brightness" and "exposure" are two different multipliers | E-0003, E-0046, E-0051, E-0059 |
-| H-8 | Range handles are positions in linear light; with the default highlights range (1000, 1500) the Highlights group has no effect. | L3 supported for the ramps, qualified for default Highlights: linear `saturate` ramps on Rec.709 luma; default Highlights weight 0 for every *un-bloomed* LDR pixel (E-0050, E-0054), but bloom is added before the grade and the sum is not clamped, so luma can exceed 1 (E-0071) | E-0003, E-0021, E-0045, E-0047, E-0050, E-0054, E-0071 |
+| H-8 | Range handles are positions in linear light; with the default highlights range (1000, 1500) the Highlights group has no effect. | L3 supported for the ramps, qualified for default Highlights: linear `saturate` ramps on Rec.709 luma; default Highlights weight 0 for every *un-bloomed* LDR pixel (E-0050, E-0054), but bloom is added before the grade and the sum is not clamped, so luma can exceed 1 (E-0071). The uniform build is now read at code level: `key0 = master`, `key1Δ = dark − master`, `key2Δ = middle − master`, weights from `CaculateRuntimeKeyLerpValue` (E-0131), so only two groups move per pixel and `master` is the constant term | E-0003, E-0021, E-0045, E-0047, E-0050, E-0054, E-0071, E-0131 |
 | H-9 | The game is built on Unity with IL2CPP, so filter logic splits between C# (compiled native code + `global-metadata.dat`) and shaders/LUTs in asset bundles. Refined by E-0008: there is no `libil2cpp.so`; the compiled code is most likely inside a 275 MB `libunity.so`. | L2 | E-0004, E-0008, E-0010, E-0011, E-0025, E-0026, E-0061 |
 | H-10 | The filter is built on Unity's own "Shadows, Midtones, Highlights" colour adjustment (which also has 4 range values: shadows start/end, highlights start/end), probably baked into a LUT. | L3 refuted for the displayed path: Uber fragment is pure arithmetic on four uniforms, no LUT sampler (E-0050). Custom BCGS, not Unity's stock SMH adjustment. | E-0004, E-0021, E-0022, E-0023, E-0027, E-0030, E-0047, E-0048, E-0050 |
 
@@ -2033,3 +2033,79 @@ metadata type rows (pair 19):  19539 BaseSetting fields 131555–131556
   ```
 - **Interpretation**: Directly answers the game-mode half of **Q-6** (`MP`, `BR`, `DMZ: Recon`, and special modes): standard MP, BR, and DMZ modes do **not** alter `mDeviceLevel` (though each scene/mode still supplies its own `CODPostEffectProfile` exposure/white-balance/ACES defaults, `E-0029`, `E-0072`, and BR's distant `VistaStandard` terrain skips BCGS when one-pass is on, `E-0100`). However, in the three night modes (`PVP_NIGHT_TDM`, `PVP_NIGHT_INF`, `PVP_BR_CAT`), even `VeryHigh` (`5`) and `Extreme/Max` (`6`) players have `mDeviceLevel` clamped to `4` (`High`), which causes `CheckShouldUseHDR` (`E-0096`, `InLobby == false`) and `CheckSupport` (`E-0102`) to disable HDR `Uber` + bloom and switch into `LOD 500/700` one-pass forward tone mapping (`ACES + exact sRGB`, `E-0099`). Note that `SystemSetting`'s `Shader.globalMaximumLOD` (`E-0097`) is still `500`/`700`, which shares the identical `LOD 700`/`500` one-pass fragment formula.
 - **Relates to**: E-0029, E-0072, E-0096, E-0097, E-0099, E-0100, E-0102; Q-6; issue #59, #50, T-19
+
+### E-0131: `CalculateShaderUniformData` composes the four shader uniforms as exactly `key0 = master`, `key1Delta = dark − master`, `key2Delta = middle − master`, `keyLerp = CaculateRuntimeKeyLerpValue()`, after `ConstrainKeys`
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-3, Q-4
+- **Artifact**: A-1.2 `lib/arm64-v8a/libunity.so`, `il2cpp` section: `BCGSColorGradingSetting.CalculateShaderUniformData` (`0x9983504`, 0x168 bytes), `GetRuntimeKeyValue` (`0x9983720`), `ApplyMasterOnRuntimeData` (`0x998337c`), `CaculateRuntimeKeyLerpValue` (`0x998320c`), `ConstrainKeys` (`0x9982f88`)
+- **Method**: Capstone 5.0.7 over the section with E-0061's page rule applied on aligned 4 KiB pages (handling the leading partial page at `0x450d0dc` separately). Named every `bl` through a rebuilt E-0043 method map (42-byte rows, `+4` methodIndex, table at `0xf4c9848`, addends from the `APS2` block decoded by LIEF 1.0.0). Scope: this one colour-filter method and its callees; the callees themselves were not needed for the claim.
+- **Observation**: The body is a straight-line sequence. `bl ConstrainKeys` runs first, before any key is read. The three band keys are then read one at a time through `GetRuntimeKeyValue` (fields `+0x28`, `+0x30`, `+0x38`) and each is passed through `ApplyMasterOnRuntimeData`. The first is kept in `s12–s15` and written with `stp s12,s13,[x23]` / `stp s14,s15,[x23,#8]` (out-slot 1); the other two are held in `s8–s11` and `s0–s3`. A single `op_Subtraction` then produces `s0..s3 = s12..s15 − s0..s3`, written to out-slot 2 (`[x22]`), and a second produces out-slot 3 (`[x20]`) from the remaining pair. `bl CaculateRuntimeKeyLerpValue` runs last and its two registers go to out-slot 4 (`[x19]`).
+- **Location**: `0x998354c`–`0x9983668`
+- **Excerpt**:
+  ```
+  0x998354c: mov  x0, x21
+  0x9983550: bl   #0x9982f88            ; ConstrainKeys
+  0x9983554: ldr  x0, [x21, #0x28]      ; darkKey
+  0x998355c: bl   #0x9983720            ; GetRuntimeKeyValue
+  0x99835ac: bl   #0x998337c            ; ApplyMasterOnRuntimeData
+  0x9983620: stp  s12, s13, [x23]       ; out1 = key0
+  0x9983628: bl   #0xaac088c            ; op_Subtraction
+  0x9983634: stp  s0, s1, [x22]         ; out2 = key1Delta
+  0x9983654: bl   #0xaac088c            ; op_Subtraction
+  0x998365c: stp  s0, s1, [x20]         ; out3 = key2Delta
+  0x9983664: bl   #0x998320c            ; CaculateRuntimeKeyLerpValue
+  0x9983668: stp  s0, s1, [x19]         ; out4 = keyLerpData
+  ```
+- **Interpretation**: This settles at code level what E-0047 inferred from the uniform names and E-0050 from the shader: the shader receives the first group *and three differences*, so the GPU reconstructs `k = key0 + key1Δ·w1 + key2Δ·w2` exactly as E-0050 reads it. Two consequences for the model. (1) It is one interpolated key, not four sequential passes — the structural error docs/FILTERLAB_MODEL.md §6.2 names as the dominant one; the delta form is not an optimisation detail, it is a barycentric mix against `master`, so any group at the same values as master cancels to zero difference. (2) The two mix weights come only from `CaculateRuntimeKeyLerpValue` (the Range handles, E-0045), so exactly two of the four groups can ever be scaled by a band weight at a time, and `master` is the constant term for every pixel. Field order `+0x28/+0x30/+0x38` matches E-0088's serialized order `darkKey, middleKey, brightKey`, which makes out-slot 2 the **dark** delta and out-slot 3 the **middle** delta. Which of the two the shader multiplies by which `keyLerpData` component is E-0050's `xz`/`yw` pair and is not re-read here.
+- **Relates to**: E-0043, E-0045, E-0047, E-0050, E-0061, E-0088, E-0132, E-0133; H-4, H-6, H-8; Q-2, Q-3
+
+### E-0132: `BCGSColorGradingSetting`'s live key fields are `+0x28` `darkKey`, `+0x30` `middleKey`, `+0x38` `brightKey`, with `+0x60` `whitePoint` and `+0x20` a Vector4 the front-end writes directly
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.1 `assets/bin/Data/Managed/Metadata/global-metadata.dat` (v23, sanity `0xfab11baf`); A-1.2 `libunity.so` `il2cpp` (`BCGSColorGradingSetting` field reads in `CalculateShaderUniformData` `0x9983504`, `ColorKey.ConstrainValue` `0x9983110`, `FrontEnd.DMZ.DMZCollectiblesMainNavController.OnNavigationShowed` `0x591a5a8`)
+- **Method**: Field-definition table (pair 11, offset `0x25cd494`, size `0x37a2c8`, 12-byte rows `{nameIndex i32, typeIndex i32, token u32}`) scanned for the twelve key/white-point names, with each row's owning type taken from the `+16` field of its method's row (E-0043 rows, type field at `+20`) rather than from the field row itself. Field use confirmed by reading the object offsets in the three methods above.
+- **Observation**: The definitions exist and the names are unique in the table: `whitePoint` (row 109,635), `masterKey` (row 109,761), `darkKey` (row 109,763), `brightKey` (row 109,765). `CalculateShaderUniformData` reads `this+0x28`, `+0x30`, `+0x38` for the three groups it composes; `ColorKey.ConstrainValue` loads `s0 = [x0,#0x20]` and reads the vector `[x0,#0x20..#0x2c]` as four floats (per E-0053's read of the same body); and both `OnNavigationShowed` (`0x591a804`) and `OnNavigationWillClose` (`0x591ae24`) fetch `GetBCGS()` and then `[x0,#0x28]` → `[x8,#0x20]`, writing a float there directly.
+- **Location**: field-definition rows 109,635 / 109,761 / 109,763 / 109,765; object offsets `+0x20`, `+0x28`, `+0x30`, `+0x38`, `+0x60`
+- **Excerpt**:
+  ```
+  0x9983554: ldr  x0, [x21, #0x28]    ; first band key read
+  0x9983560: ldr  x0, [x21, #0x30]
+  0x998357c: ldr  x0, [x21, #0x38]
+  0x998313c: ldr  s0, [x0, #0x20]     ; ConstrainValue: 4-float vector at +0x20
+  0x591a7fc: ldr  x8, [x0, #0x28]     ; DMZ nav -> GetBCGS(); [x0,#0x28]
+  0x591a80c: str  w9, [x8, #0x20]     ; writes float constant into it
+  ```
+- **Interpretation**: These are the *live, mutable* copies, distinct from the serialized `CODPostEffectProfile` fields E-0088/E-0093 read from the asset packs: the profile is the authored source, this object is the runtime grade the deprecation-free setters upload. The `+0x28` slot in the DMZ controllers resolves through two loads (`[bcgs+0x28]` then `[.+0x20]`) and both a read (`ldr`) and a write (`str`) land on `+0x20`, which fits a field declared after a `ColorKey`-shaped field at `+0x20` — i.e. `+0x28` is the band key object and `+0x20` is a float/vector inside it. That is an inference from offsets, not a field-table result: the 12-byte field table's own `typeIndex` does not carry a usable parent link in this build, so the row→owner mapping above comes from the method rows. The name→offset assignment for `+0x30`/`+0x38` is likewise by position, not by name.
+- **Relates to**: E-0043, E-0053, E-0088, E-0093, E-0131, E-0133; Q-2
+
+### E-0133: Two DMZ front-end controllers write a float into the live BCGS grade on navigation — `−0.301f` on show, `0.0f` on close — i.e. the live grade is mutated outside the profile and share-code paths
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-6
+- **Artifact**: A-1.2 `libunity.so` `il2cpp`: `FrontEnd.DMZ.DMZCollectiblesMainNavController.OnNavigationShowed` (`0x591a5a8`), `OnNavigationWillClose` (`0x591acc4`), `CODPostEffectChain.GetBCGS` (`0x9a16714`)
+- **Method**: `bl`-target census over the whole `il2cpp` section for `GetBCGS` (`0x9a16714`) after applying E-0061's page rule, then annotated disassembly of the two call sites. Float constants decoded from their `mov`/`movk` immediate words.
+- **Observation**: `GetBCGS` has nine callers, and two of them are DMZ collectibles navigation callbacks rather than anything in the post-effect chain. `OnNavigationShowed` calls `CODPostEffectChain.get_Instance` (`0x9a0d0c0`), then `GetBCGS`, then `[x0,#0x28]`, then writes `w9 = 0xbe9a1cac` into `[x8,#0x20]`; `OnNavigationWillClose` does the same three steps and writes `wzr` (0.0f) into the same slot. Both sites are guarded by the usual `Application.isPlaying` / cached-`TypeInfo` init pattern, and both bail out to a log path if any link in the chain is null.
+- **Location**: `0x591a7e8`–`0x591a80c` and `0x591ae08`–`0x591ae24`
+- **Excerpt**:
+  ```
+  0x591a7e8: bl   #0x9a0d0c0            ; CODPostEffectChain.get_Instance
+  0x591a7f4: bl   #0x9a16714            ; GetBCGS
+  0x591a7fc: ldr  x8, [x0, #0x28]
+  0x591a804: mov  w9, #0x1cac
+  0x591a808: movk w9, #0xbe9a, lsl #16 ; w9 = 0xbe9a1cac = -0.301f
+  0x591a80c: str  w9, [x8, #0x20]
+  ---
+  0x591ae14: bl   #0x9a16714            ; GetBCGS
+  0x591ae1c: ldr  x8, [x0, #0x28]
+  0x591ae24: str  wzr, [x8, #0x20]      ; 0.0f
+  ```
+- **Interpretation**: `−0.301f` is not one of the panel's own constants (the panel's pools are `0.125/2.0/−1.0/1.0` and the clamps `1.0/2.0/5.0/5.0`, E-0053), so this is a screen-specific grade tweak applied by imperative code, on enter and reverted on exit. It matters for Filter Lab in one narrow way: any menu that shows a collectible uses a grade that is not the player's Graphic Style, so a screenshot taken on such a screen is not a valid L4 reference even with the same share code applied. It also confirms the live grade object is mutable in place, which is consistent with E-0131's deltas being recomputed per upload rather than baked once. The magnitude's meaning (which of the four channels `+0x20` is) is not established here and is E-0132's open item.
+- **Relates to**: E-0053, E-0131, E-0132; Q-2, Q-6
