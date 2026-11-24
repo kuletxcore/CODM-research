@@ -2033,3 +2033,139 @@ metadata type rows (pair 19):  19539 BaseSetting fields 131555–131556
   ```
 - **Interpretation**: Directly answers the game-mode half of **Q-6** (`MP`, `BR`, `DMZ: Recon`, and special modes): standard MP, BR, and DMZ modes do **not** alter `mDeviceLevel` (though each scene/mode still supplies its own `CODPostEffectProfile` exposure/white-balance/ACES defaults, `E-0029`, `E-0072`, and BR's distant `VistaStandard` terrain skips BCGS when one-pass is on, `E-0100`). However, in the three night modes (`PVP_NIGHT_TDM`, `PVP_NIGHT_INF`, `PVP_BR_CAT`), even `VeryHigh` (`5`) and `Extreme/Max` (`6`) players have `mDeviceLevel` clamped to `4` (`High`), which causes `CheckShouldUseHDR` (`E-0096`, `InLobby == false`) and `CheckSupport` (`E-0102`) to disable HDR `Uber` + bloom and switch into `LOD 500/700` one-pass forward tone mapping (`ACES + exact sRGB`, `E-0099`). Note that `SystemSetting`'s `Shader.globalMaximumLOD` (`E-0097`) is still `500`/`700`, which shares the identical `LOD 700`/`500` one-pass fragment formula.
 - **Relates to**: E-0029, E-0072, E-0096, E-0097, E-0099, E-0100, E-0102; Q-6; issue #59, #50, T-19
+
+### E-0104: Complete `CODM/PostEffect/Uber` (`path_id=26`) GLES3 fragment pass & keyword order: pre-BCGS linear compositing, BCGS + exposure + ACES + `pow(1/2.2)`, post-ACES gamma-space `CornerVignette` and `ALPHA_IS_GRAY`, and zero sharpening/FXAA inside `Uber`
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-3, Q-6
+- **Artifact**: A-1 (split A-1.4: `assets/AssetBundle/base/AssetBundle_base_0.pak` → `CAB-868ac26fe1c0428efea1a226b42fe77f`, `path_id=26`)
+- **Method**: Reconstructed `CAB-868ac26fe1c0428efea1a226b42fe77f` (`118,819,780` bytes, `357` Shader objects) from `AssetBundle_base_0.pak` (`pyooz 0.0.8` + LZ4 UnityFS) and decoded all `1,728` GLES3 fragment programs across all `3` passes and `595` unique keyword sets inside `CODM/PostEffect/Uber` (`path_id=26`, `SZSK`/zstd).
+- **Observation**: The `1,728` GLES3 fragment programs of `CODM/PostEffect/Uber` partition into three structural passes: Pass 0 (`prog#0`–`575`: `448` variants with BCGS + ACES + vignette and `128` `ONEPASS_TONEMAPPING` variants without BCGS/ACES, still retaining vignette), Pass 1 (`prog#1152`–`1727`: `576` plain passthrough copies `SV_Target0 = texture(_MainTex, uv)`), and Pass 2 (`prog#1728`–`2303`: `576` passthrough copies writing linear luma `dot(rgb, vec3(0.03968, 0.45802, 0.00610))` to `.w`). Inspecting Pass 0 across all keyword combinations (`prog#2`, `#4`, `#8`, `#24`, `#40`, `#56`, `#80`, `#264`, `#335`) fixes the exact in-shader operation order:
+  1. Pre-BCGS UV warp / underwater blend (`USE_OUTUNDERWATER` via `_TwistTex`/`_DistortBump`, or `BELOW_WATER_EFFECT_ON` via `_belowWaterNoiseTex` + `_belowWaterColor`/`_belowWaterFogColor`).
+  2. Pre-BCGS linear compositing: `USE_SIMPLE_DOF` (mix `_MainTex` with `clamp(_dofSecTex, 0, 10)` by `_dofBlurMask * _oneMinusDofIntensity`) → `USE_SIMPLE_BLOOM` (+ `USE_BLOOM_DIRT`) / `USE_GAUSSIAN_BLOOM` (unclamped additive) → `USE_GODRAY` (12-tap Bayer-dithered `_GodrayLuminanceTexture` march mixed toward `_MainLightColor * _GodrayColorTint`) → `USE_GRAYSCALE` (lerp by `_LerpRate` toward `dot(rgb, (0.0396819152, 0.45802179, 0.00609653955))`) → `USE_SUNGOLDWHITE` (additive `_SunWhiteMask`/`_GoldMask`/`_WhiteIntensity`, clamped `[0,1]`).
+  3. Grade & tonemap block (`if (0.0 >= _OnePassToggle)`): BCGS (`keyLerpData` + `key0`/`key1Delta`/`key2Delta`) → Exposure (`_CameraExposure` or `_CameraExposureTexture` + `_ExposueOffsetValue`) → ACES (`_aces_pack`, `_aces_whitePoint_scalar`) → `exp2(log2(x) * 0.454545468)`.
+  4. Post-ACES display-space block: `if (9.99999975e-05 < _CornerVignetteOpacity)` radial `smoothstep` mix toward `_CornerVignetteColor`, followed by `ALPHA_IS_GRAY` writing display-space Rec.601 luma `dot(rgb, vec3(0.298999995, 0.587000012, 0.114))` to `SV_Target0.w`.
+  No variant in `Uber` contains sharpening or FXAA.
+- **Location**: `CAB-868ac26fe1c0428efea1a226b42fe77f` `path_id=26` (`SZSK`, GLES3 `prog#2`, `#4`, `#8`, `#24`, `#40`, `#56`, `#80`, `#264`, `#335`, `#1152`, `#1728`)
+- **Excerpt**:
+  ```glsl
+  // prog#335 checkpoints (EXPOSURE_WITH_TEXTURE, USE_SIMPLE_BLOOM, USE_BLOOM_DIRT,
+  //                       USE_SIMPLE_DOF, USE_GODRAY, USE_OUTUNDERWATER, ALPHA_IS_GRAY):
+  line  12: u_xlat10_0.xy = texture(_TwistTex, u_xlat0.xy).xy;              // OutUnderWater
+  line  23: u_xlat10_3.xyz = texture(_dofSecTex, vs_TEXCOORD0.xy).xyz;      // SimpleDOF
+  line  30: u_xlat0 = _BloomTex_TexelSize.xyxy * vec4(-1.0, -1.0, 1.0, 1.0);// Bloom + Dirt
+  line  51: u_xlat3.xy = vec2(..._GodrayLuminanceTexture_TexelSize...);     // Godray
+  line  99: u_xlatb3 = 0.0>=_OnePassToggle;                                 // Grade/ACES gate
+  line 102: u_xlat16_8.xy = u_xlat16_1.xx * keyLerpData.xz + keyLerpData.yw;// BCGS
+  line 109: u_xlat10_3.x = textureLod(_CameraExposureTexture, vec2(0.5), 0.0).x;
+  line 115: u_xlat16_4.xyz = _aces_pack.xxx * u_xlat16_3.xyz + _aces_pack.yyy;
+  line 123: u_xlat16_0.xyz = exp2(u_xlat16_1.xyz);                          // pow(1/2.2)
+  line 126: u_xlatb3 = 9.99999975e-05<_CornerVignetteOpacity;               // Post-ACES vignette
+  line 146: u_xlat16_0.w = dot(u_xlat16_0.xyz, vec3(0.299, 0.587, 0.114));  // ALPHA_IS_GRAY
+  ```
+- **Interpretation**: Extends `E-0050`, `E-0051`, `E-0070`, and `E-0071` to the complete set of in-`Uber` post effects. Underwater distortion/tint, `SimpleDOF`, bloom/bloom-dirt, godrays, grayscale, and flash/sun-gold-white all compose in linear HDR **before** BCGS + ACES, so the player's Graphic Style / Customize Color filter grades them together with the world. By contrast, `CornerVignette` (`_CornerVignetteOpacity`/`_CornerVignetteColor`) executes **after** BCGS + ACES + `pow(1/2.2)` in display space (and still runs in `ONEPASS_TONEMAPPING` variants), so its tint is not shifted by the custom colour grade.
+- **Relates to**: E-0050, E-0051, E-0069, E-0070, E-0071, E-0098; Q-2, Q-3, Q-6; issue #80, #54, T-27
+
+### E-0105: `CODPostEffectChain.PostFinalPass` and `DoPostFinalPass*` run `SGSR` sharpening (`path_id=2080`), `SMAA` (`path_id=1736`), and `QNSS` *after* `Uber` in display space; `SGSR` is the sole spatial sharpening shader in A-1.4 (`±23/255` achromatic luma delta)
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-3, Q-6
+- **Artifact**: A-1 (split A-1.1: `global-metadata.dat`; split A-1.2: `lib/arm64-v8a/libunity.so`; split A-1.4: `CAB-868ac26fe1c0428efea1a226b42fe77f`, `path_id=2080, 1736, 4815, 2078`)
+- **Method**: Disassembled plain-page `CODPostEffectChain` methods (`PostFinalPass` `0x9a2c00c`, `SetSMAACommad` `0x9a39ecc`, `SelecteAAMethod` `0x9a187ac`, `CanSelectTAA` `0x9a39e74`, `SimpleDof` `0x9a27970`, `LobbyDoF` `0x9a26b60`) and `E-0061`-decoded (`^ 0x9E`, owner last-resort authorization) `DoPostFinalPass` (`0x9a427f0`), `DoPostFinalPassWithSGSR` (`0x9a4211c`), `DoPostFinalPassWithQNSS` (`0x9a4143c`), and `DoPostFinalPassWithFRC` (`0x9a423f4`); decoded GLES3 fragments of `SGSR` (`2080`), `SMAA` (`1736`), `TemporalAA` (`4815`), and `LobbyDof` (`2078`), and scanned all `357` Main shaders for sharpening/FXAA.
+- **Observation**: Four findings fix the post-effect ordering around `Uber`:
+  1. `PostFinalPass` (`0x9a2c00c`) checks `get_UseUber()`, binds `mCurrentRT` (`[+0x140]`) to `ShaderIDs.MainTex` (`+0xc`), and dispatches in priority order: Capture (`DoPostFinalPassWithCapture` `0x9a3c384`) → `m_UseQNSS` (`+0x730` → `DoPostFinalPassWithQNSS` `0x9a4143c`) → `m_UseSGSR` (`+0x71e`, `+0x71f` → `DoPostFinalPassWithBlit` `0x9a41f34` or `DoPostFinalPassWithSGSR` `0x9a4211c`) → `MVDRenderPlugin.isFRCDualOn` (`DoPostFinalPassWithFRC` `0x9a423f4`) → `DoPostFinalPass` (`0x9a427f0`).
+  2. `DoPostFinalPassWithSGSR` (`0x9a4211c`) enables `"ALPHA_IS_GRAY"` on `mUberMat` (`0x9a42170`), blits `Uber` into an intermediate LDR RT (`0x9a421b4`–`0x9a4220c`), runs optional `SetupGrabCameraCommand`/`DoPostAllOnSceneRT`, and then blits `m_SGSRMaterial` (`CODM/PostEffect/SGSR`, `path_id=2080`) onto `mDeviceTarget` (`0x9a4232c`–`0x9a4236c`). Across all `357` Main shaders, `SGSR` is the sole spatial sharpening/upscaling shader (no FXAA or CAS shader exists). `SGSR` `prog#0` triggers on green-channel `textureGather` contrast `> 0.0313725509` (`8/255`), computes an edge-directed filter, clamps the delta to `±0.0901960805` (`±23/255`), adds `vec3(delta)` equally to RGB, and clamps to `[0, 1]`.
+  3. `DoPostFinalPass` (`0x9a427f0`) checks `HasPostAllEffect`, `HasPostUberEffect`, and `IsUsingSubpixelMorphologicalAntialiasing` (`0x9a39e0c`): if SMAA is enabled, it blits `Uber` **first** into `GetNextRT()`, runs optional `SetupGrabCameraCommand`/`DoPostAllOnSceneRT`, and tail-calls `SetSMAACommad` (`0x9a39ecc` at `0x9a42b2c`, enabling `_RECALCULATE_LUMA` on `SubpixelMorphologicalAntialiasing` `path_id=1736`) onto `mDeviceTarget`. `DoPostFinalPassWithQNSS` likewise blits `Uber` first (`0x9a41610`–`0x9a416a4`) before QNSS output.
+  4. `AntiAliasingMode` (`td=19529`) defines `MSAA = 0`, `SubpixelMorphologicalAntialiasing = 1`, `TemporalAntialiasing = 3`. In this binary, both `SelecteAAMethod` (`0x9a187ac`) and `CanSelectTAA` (`0x9a39e74`) return `0` unless patched by the runtime hotfix table (`0x1083c000`); `TemporalAA` (`path_id=4815`) performs YCoCg variance clipping with a `_TaaGammaSpace` (`c^2`/`sqrt`) switch. For DOF, `SimpleDof` (`0x9a27970`) enables `"USE_SIMPLE_DOF"` on `mUberMat` (`0x9a27ff0`, pre-BCGS inside `Uber`), whereas `LobbyDoF` (`0x9a26b60`, `path_id=2078`) runs a standalone bokeh pass on `mMainRT` before `Uber`.
+- **Location**: `libunity.so` VAs `0x9a2c00c`–`0x9a2c220`, `0x9a4211c`–`0x9a42380`, `0x9a427f0`–`0x9a42b40`, `0x9a39ecc`–`0x9a3a734`, `0x9a187ac`, `0x9a39e74`, `0x9a27ff0`; `CAB-868ac26fe1c0428efea1a226b42fe77f` `path_id=2080` (`prog#0` lines 139–147)
+- **Excerpt**:
+  ```glsl
+  // CODM/PostEffect/SGSR (path_id=2080, prog#0, lines 139-147):
+  u_xlat16_33 = (-u_xlat16_33) + u_xlat16_3.x;
+  u_xlat16_33 = max(u_xlat16_33, -0.0901960805);  // -23/255
+  u_xlat16_33 = min(u_xlat16_33, 0.0901960805);   // +23/255
+  u_xlat16_0.xyz = vec3(u_xlat16_33) + u_xlat16_0.xyz;
+  u_xlat16_0.xyz = clamp(u_xlat16_0.xyz, 0.0, 1.0);
+  // libunity.so DoPostFinalPassWithSGSR (0x9a42170..0x9a4236c):
+  0x09a42170: ldr x22, [x8, #0xd8]  ; "ALPHA_IS_GRAY" -> mUberMat.EnableKeyword
+  0x09a421e8: bl  #0x3bc4c5c        ; Blit Uber -> intermediate RT
+  0x09a42348: bl  #0x3bc4c5c        ; Blit m_SGSRMaterial -> mDeviceTarget
+  // libunity.so DoPostFinalPass (0x9a42878..0x9a42b2c):
+  0x09a42878: bl  #0x9a39e0c        ; IsUsingSubpixelMorphologicalAntialiasing
+  0x09a42968: bl  #0x3bc4c5c        ; Blit Uber -> GetNextRT()
+  0x09a42b2c: b   #0x9a39ecc        ; tail-call SetSMAACommad -> mDeviceTarget
+  ```
+- **Interpretation**: Directly settles where sharpening, upscaling, AA, and DOF sit relative to the colour filter: `SimpleDOF`, `LobbyDOF`, and hardware `MSAA` act on `mMainRT` **before** BCGS + ACES, whereas `SMAA`, `SGSR` (Super Resolution sharpening), and `QNSS` all execute **after** `Uber` on the already graded, ACES-tonemapped, gamma-encoded (`pow(1/2.2)`) LDR image. Because `SGSR` adds an achromatic `vec3(delta)` clamped to `±23/255` around edges, enabling Super Resolution alters edge contrast and local luminance slightly after the filter but introduces no hue shift and does not feed back into BCGS luma-range weights.
+- **Relates to**: E-0050, E-0051, E-0104; Q-3, Q-6; issue #80, #54, T-27
+
+### E-0106: Camera-pass architecture proves why the NGUI HUD is ungraded (`E-0067`) while 1P weapon optics/displays (`mFPCamera`) remain BCGS-graded (`DeACES*` invert ACES/exposure only, not BCGS)
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-3, Q-6
+- **Artifact**: A-1 (split A-1.1: `global-metadata.dat`; split A-1.2: `lib/arm64-v8a/libunity.so`; split A-1.4: `CAB-868ac26fe1c0428efea1a226b42fe77f`, `path_id=4763, 1695, 24, 4248`)
+- **Method**: Extracted `CODPostEffectChain.EEffectType` (`td=19523`), `UnityEngine.Rendering.CameraEvent` (`td=2159`), and `ShaderIDs` (`td=19656`) from `global-metadata.dat`; disassembled plain-page `SetupCommandBuffer` (`0x9a2d37c`), `HasWorldEffect`/`HasPostUberEffect`/`HasUIEffect`/`HasPostAllEffect`, `GetFinalRenderingWorldCamera` (`0x9a3c5ec`), `SetupUICommandBuffer` (`0x9a2c3fc`), `SetupPostAllCommandBuffer` (`0x9a2d494`), `IsPostAllSceneModeOnly` (`0x9a2dd24`), and `SetupCopyDeviceCommand` (`0x9a2db64`); decoded GLES3 fragments of `Unlit/Transparent Colored DeACES` (`4763`), `DeACES 1PWeapon` (`1695`), `EMPEffect` (`24`), and `BlitUI` (`4248`).
+- **Observation**: Camera routing and shader inputs separate world/1P rendering from HUD rendering:
+  1. `CODPostEffectChain` partitions its `uint64 mEffectFlag` (`+0x1a8`) into four disjoint stage masks: World (`bits 0..43`, including `19=SimpleACES`), PostUber (`44..47`, `44=GrabCamera`), UI (`48..55`, `48=EMP`), and PostAll (`56..63`, `57=PostAllEffect`). `SetupCommandBuffer` (`0x9a2d37c`) runs `SetupWorldCommandBuffer` → `SetupUICommandBuffer` → `SetupPostAllCommandBuffer` → `SetupCopyDeviceCommand`.
+  2. `GetFinalRenderingWorldCamera` (`0x9a3c5ec`) returns `mFPCamera` (`+0x1c0`) when active and `mFPCamera.depth > mWorldCamera.depth`, otherwise `mWorldCamera` (`+0x1c8`). Thus `mWorldCamera` and `mFPCamera` share the world render target (`mMainRT`), and `Uber` runs after both have drawn the 3D world and 1P weapon/optics.
+  3. To counter ACES on diegetic 1P weapon/world UI drawn before `Uber`, `Unlit/Transparent Colored DeACES` (`path_id=4763`, `prog#0`) applies `pow(c, 2.2)` and a cubic inverse-ACES polynomial `(3.4475c^3 - 2.7866c^2 + 1.2281c - 0.0056) / _CameraExposure`, while `DeACES 1PWeapon` (`path_id=1695`, `prog#0`) applies `pow(c, 2.2) / (_CameraExposure * 1.2)` (both become passthrough under `ONEPASS_TONEMAPPING`, `E-0101`). Neither shader declares `key0`, `key1Delta`, `key2Delta`, or `keyLerpData`.
+  4. `mUICamera` (`+0x1d8`) renders the NGUI HUD onto `mDeviceTarget` **after** `Uber` has already written the graded world. With `HasUIEffect == false` and `HasPostAllEffect == false`, no grading or image-effect command buffer runs on `mUICamera`. When `EMP` (`bit 48`) is active, `SetupUICommandBuffer` (`0x9a2c3fc`) captures UI into `mUIRT`/`mUIRT2`, applies `mEMPMaterial` (`EMPEffect` `path_id=24`, no BCGS/ACES) at `CameraEvent.BeforeImageEffects` (`0x16`), and composites onto `mDeviceTarget` using `ShaderIDs.SrcAlphaBlendUI`/`PreMultiplyAlpha` (or `BlitUI` `path_id=4248`, pure copy). Only when `PostAllEffect` (`bit 57`) is enabled and `IsPostAllSceneModeOnly()` (`0x9a2dd24`, true under SGSR/QNSS/FRC/UIEffect) is false does `SetupPostAllCommandBuffer` (`0x9a2d494`) redirect `mUICamera` onto `mCurrentRT` (`CameraEvent.BeforeForwardAlpha` `0x12`) and blit `mPostAllEffectMaterial` (`BeforeImageEffects` `0x16`) over world + UI together.
+- **Location**: `libunity.so` VAs `0x9a2d37c`, `0x9a3c5ec`–`0x9a3c708`, `0x9a2c3fc`–`0x9a2cf68`, `0x9a2d494`–`0x9a2d97c`, `0x9a2dd24`; `CAB-868ac26fe1c0428efea1a226b42fe77f` `path_id=4763` (`prog#0`) and `1695` (`prog#0`)
+- **Excerpt**:
+  ```glsl
+  // Unlit/Transparent Colored DeACES (path_id=4763, prog#0):
+  u_xlat16_1.xyz = exp2(log2(u_xlat16_0.xyz) * vec3(2.20000005));
+  u_xlat16_0.xyz = u_xlat16_1.xyz * u_xlat16_1.xyz * vec3(3.44749999);
+  u_xlat16_2.xyz = u_xlat16_1.xyz * u_xlat16_1.xyz * vec3(2.78660011);
+  u_xlat16_0.xyz = u_xlat16_0.xyz * u_xlat16_1.xyz + (-u_xlat16_2.xyz);
+  u_xlat16_0.xyz = u_xlat16_1.xyz * vec3(1.22809994) + u_xlat16_0.xyz + vec3(-0.0056);
+  SV_Target0.xyz = u_xlat16_0.xyz / vec3(_CameraExposure);
+  // Unlit/Transparent Colored DeACES 1PWeapon (path_id=1695, prog#0):
+  u_xlat16_1.xyz = exp2(log2(u_xlat16_0.xyz) * vec3(2.20000005));
+  SV_Target0.xyz = u_xlat16_1.xyz / vec3(_CameraExposure * 1.20000005);
+  // libunity.so GetFinalRenderingWorldCamera (0x9a3c6b4..0x9a3c6f8):
+  // if (mFPCamera && mFPCamera.isActiveAndEnabled && mWorldCamera
+  //     && mFPCamera.depth > mWorldCamera.depth) return mFPCamera;
+  // else return mWorldCamera;
+  ```
+- **Interpretation**: Gives the L3 code explanation for `E-0067`'s in-game HUD observation and clarifies scope/optic behaviour: NGUI HUD widgets drawn on `mUICamera` completely bypass `Uber` and are never BCGS-graded (even during UI-level `EMP` distortion). By contrast, 1P weapons, holographic sights, and diegetic weapon displays drawn on `mFPCamera` enter `mMainRT` before `Uber`; because `DeACES` / `DeACES 1PWeapon` invert ACES/exposure only without inverting BCGS, 1P weapon optics and reticles are still colour-shifted by the player's Graphic Style / Customize Color filter.
+- **Relates to**: E-0022, E-0067, E-0101, E-0104; Q-3, Q-6; issue #80, #54, T-27
+
+### E-0107: Three-tier BCGS priority in `CODPostEffectChain.GetBCGS`, dual uniform upload in `SceneSetting.SetBCGSParam`, and match-only `SetOverrideBCGS` vs lobby `FrontEndPostEffectManager`
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-3, Q-6
+- **Artifact**: A-1 (split A-1.1: `global-metadata.dat`; split A-1.2: `lib/arm64-v8a/libunity.so`)
+- **Method**: Disassembled plain-page methods `CODPostEffectChain.GetBCGS` (`0x9a16714`), `ForceUpdateBCGS` (`0x9a35bc4`), `ApplyPostEffectProfile` (`0x9a16a9c`), `GameEngine.SceneSetting.SetBCGSParam` (`0x9965324`), `GameBase.MatchGameUIScene.OnChangeColorStyle` (`0x7e16ed4`), `GameUI.BRColorLabController.ApplyColorParam` (`0xbbae834`), `FrontEndPostEffectManager.ApplyLobbyProfile` (`0xc53b4c8`), and `ApplyEffectiveProfile` (`0xc538d2c`), and scanned plain pages of `il2cpp` for `bl`/`b` callers of `PlayerCamera.SetOverrideBCGS` (`0x707f1b8`) and `SceneSetting.SetBCGSParam` (`0x9965324`).
+- **Observation**: Three methods establish how BCGS parameters are selected, uploaded, and scoped between match and lobby:
+  1. `CODPostEffectChain.GetBCGS` (`0x9a16714`) resolves the active `BCGSColorGradingSetting` in three ordered tiers: (a) profile base — `CODPostEffectProfile.LerpProfile` if `m_ProfileLerp` (`+0xe0`) has `t < 1.0f`, else `m_ProfileLerp.target` (`+0x18`) or `m_Profile` (`+0xd0`), falling back to `CODPostEffectProfile.Default`; (b) override — if `m_OverrideBCGS` (`+0x920`) is non-null (`0x9a167ec`–`0x9a167f8`), it **replaces** `profile.bcgs` (`+0x20`); (c) full-screen red damage modulation — if `m_FullScreenRedEffectEnabled` (`+0x930`) is non-zero (`0x9a167fc`–`0x9a16800`, `0x9a16944`–`0x9a16954`), it tail-calls `GetFullScreenRedBCGS(bcgs)` (`0x9a4f7a8`), layering the damage-red brightness/saturation offset on top of whichever BCGS won tiers (a)–(b).
+  2. `SceneSetting.SetBCGSParam` (`0x9965324`) calls `CODPostEffectChain.GetBCGS()` → `BCGSColorGradingSetting.CalculateShaderUniformData` (`0x9983504`) and uploads `key0`, `key1Delta`, `key2Delta`, `keyLerpData` **twice**: onto `mUberMat` (`Material.SetVector`, `0x99654c8`–`0x99655cc`) for HDR `Uber`, and globally (`Shader.SetGlobalVector`, `0x99656bc`–`0x99657ac`) for `ONEPASS_TONEMAPPING` forward shaders.
+  3. Plain-page callers of `PlayerCamera.SetOverrideBCGS` (`0x707f1b8`) are `GameBase.MatchGameUIScene.OnChangeColorStyle` (`0x7e16ed4`, checking `GetGraphicStylePlanIndex == 1` → `BRColorLabController.ApplyCustomColor` → `ApplyColorParam` `0xbbae834` → `SetOverrideBCGS`) and `BRColorLabController.ApplyColorParam`. By contrast, Front-End Lobby (`FrontEndPostEffectManager.ApplyLobbyProfile` `0xc53b4c8` and `ApplyEffectiveProfile` `0xc538d2c`) calls `CODPostEffectChain.ApplyPostEffectProfile` (`0x9a16a9c`) to load lobby/override profiles and does not invoke `MatchGameUIScene.OnChangeColorStyle` or `SetOverrideBCGS`. Plain-page callers of `SceneSetting.SetBCGSParam` also include `BRCampaignAreaEffect.UpdatePostProcess`, `Effects.Trigger.TriggerTicker.Lerp`, `CODPostEffectChain.ForceUpdateBCGS` (called by `UseBREnvironmentSwitchPostEffect`), and `SceneSetting.OpenOnePassToneMapping`.
+- **Location**: `libunity.so` VAs `0x9a16714`–`0x9a16954`, `0x9965324`–`0x99657c4`, `0x7e16ed4`–`0x7e16fc4`, `0xbbae834`–`0xbbae8cc`, `0xc53b4c8`–`0xc53b888`
+- **Excerpt**:
+  ```
+  // CODPostEffectChain.GetBCGS (0x9a167ec..0x9a16810, 0x9a16944..0x9a16954):
+  0x09a167ec: ldr  x8, [x19, #0x920]    ; m_OverrideBCGS
+  0x09a167f0: cbnz x8, #0x9a167fc       ; if non-null, skip profile.bcgs
+  0x09a167f4: cbz  x0, #0x9a16934
+  0x09a167f8: ldr  x8, [x0, #0x20]      ; profile.bcgs
+  0x09a167fc: ldrb w9, [x19, #0x930]    ; m_FullScreenRedEffectEnabled
+  0x09a16800: cbnz w9, #0x9a16944       ; -> GetFullScreenRedBCGS(bcgs)
+  0x09a16808: mov  x0, x8
+  0x09a16810: ret
+  // GameBase.MatchGameUIScene.OnChangeColorStyle (0x7e16f48..0x7e16fc4):
+  0x07e16f5c: bl   #0x9763ddc           ; GetGraphicStylePlanIndex()
+  0x07e16f6c: cmp  w0, #1               ; Customize Color plan?
+  0x07e16f84: b    #0xbbae4f0           ; BRColorLabController.ApplyCustomColor
+  0x07e16fc4: b    #0x707f1b8           ; else PlayerCamera.SetOverrideBCGS
+  ```
+- **Interpretation**: Explains how custom colour filters interact with scene environments, damage effects, and front-end menus: in matches, the custom `m_OverrideBCGS` set by `MatchGameUIScene` / `BRColorLabController` overrides the map's `CODPostEffectProfile.bcgs` (and survives `ForceUpdateBCGS` / `EnvironmentSwitch` updates, while still letting `m_FullScreenRedEffectEnabled` modulate damage tint on top) and is pushed identically to both `Uber` and one-pass forward shaders by `SceneSetting.SetBCGSParam`. Front-end lobby screens are driven by `FrontEndPostEffectManager.ApplyLobbyProfile` rather than `MatchGameUIScene`, matching why lobby lighting is independent of in-match `SetOverrideBCGS`. Note: killcam/spectate camera-switch hooks residing in transformed pages or runtime scripts were not traced statically and still require in-game confirmation under `#54`.
+- **Relates to**: E-0029, E-0055, E-0067, E-0095, E-0102, E-0106; Q-3, Q-6; issue #80, #54, T-27
+
