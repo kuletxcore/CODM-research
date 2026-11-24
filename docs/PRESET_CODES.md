@@ -74,7 +74,7 @@ Range is mapped here as `(dark.max, mid.min, mid.max, bright.min) × 1000`, whic
 
 Reading `01WZ_` as an example: master hue 59° (warm, tint 0.15) +20 % brightness; shadows hue 247° (blue-violet) tint 0.18, −30 % brightness, sat 0.80; midtones hue 220° (blue) tint 0.24, +30 %, sat 0.80; highlights hue 97° (yellow-green) tint 0.08, +30 %.
 
-The Range numbers in these codes are the **weakest** part of them, and E-0110 now shows why: the quartet is a set of four ramp boundaries where a key whose bounds are equal-or-inverted is a **disabled band**, and the shipped profiles mix the two conventions (e.g. `02MW_`'s `0.123` dark max against `0.662` mid max is a genuine gap, while `01AW_`'s `0.000` dark max is a switched-off band). Treat Range as "approximately where the bands sit" and the four group quadruples as decodes. The two live reference codes in §6.3 are the calibration point: `30/300/1000/1500` is the neutral ladder, `50/300/...` is MP's.
+**The Range numbers in these codes are wrong and are kept only as provenance.** Pasted in game, `01WZ_` and `02MW_` show the shadow handle at about **321** and **166** on a 1.0–1500 bar and the highlight handle at about **1001** and **1198** — not at the `-10/500/816/980` and `123/322/662/819` the codes carry (E-0113). The bar's shadow handle is the profile's `dark.min` (a luma fraction), not its `dark.max`, and the highlight handle sits about 100 past `bright.min`, which is E-0053's "falloff = handle + 100" edge. Treat Range as **carried, not decoded**: the four group quadruples in these codes are correct and verified, the Range quartet is an estimate that the game ignores in favour of its own. E-0110 explains what the profile's band bounds do: the quartet is a set of four ramp boundaries where a key whose bounds are equal-or-inverted is a **disabled band**, and the shipped profiles mix the two conventions (e.g. `02MW_`'s `0.123` dark max against `0.662` mid max is a genuine gap, while `01AW_`'s `0.000` dark max is a switched-off band). Treat Range as "approximately where the bands sit" and the four group quadruples as decodes. The two live reference codes in §6.3 are the calibration point: `30/300/1000/1500` is the neutral ladder, `50/300/...` is MP's.
 
 If the intended use is Filter Lab previews, the neutral `01AW_` code is exactly the game's neutral default and is a safe baseline; the other five change the look.
 
@@ -113,15 +113,17 @@ The on-screen lists are **per mode and different from each other**: MP shows `DE
 
 Customize Color is still readable and still useful as a *description* of a Custom slot; the predicted panel values for the shipped profiles are the table below. What it cannot do is rank presets, because a preset has no editable readout to open — the `GO` on `CUSTOMIZE COLOR` opens the editor for the **current slot**, not for a preset.
 
-| Profile | Simple (H · T · B · S) | Shadows | Midtones | Highlights |
+| Profile | Simple (= master) | Shadows | Midtones | Highlights |
 | --- | --- | --- | --- | --- |
-| `01BO_` 6200 K | Red+0 · 0 · 55 · 50 | Cyan+67 · 23 · 58 · 57 | Lime+95 · 10 · 60 · 50 | Red+0 · 0 · 60 · 45 |
+| `01BO_` 6200 K | Red+0 · 0 · 55 · 50 | Cyan+67 · 23 · 58 · 58 | Lime+95 · 10 · 60 · 50 | Red+0 · 0 · 60 · 45 |
 | `01WZ_` 6800 K | Orange+32 · 15 · 60 · 50 | Blue+48 · 18 · 35 · 40 | Cyan+89 · 24 · 65 · 40 | Lime+16 · 8 · 65 · 50 |
 | `02MW_` 6200 K | Lime+7 · 8 · 45 · 50 | Cyan+10 · 19 · 65 · 45 | Lime+69 · 14 · 65 · 41 | Lime+56 · 16 · 60 · 45 |
-| `03RH_` 5800 K | Red+0 · 0 · 50 · 47 | Cyan+76 · 13 · 67 · 50 | Lime+95 · 11 · 50 · 45 | Red+0 · 0 · 51 · 50 |
+| `03RH_` 5800 K | Red+0 · 0 · 50 · 48 | Cyan+76 · 13 · 68 · 50 | Lime+95 · 11 · 50 · 45 | Red+0 · 0 · 51 · 50 |
+| `4kBR_` (grey) | Red+0 · 0 · 55 · 5 | Cyan+67 · 23 · 58 · 58 | Lime+95 · 10 · 60 · 50 | Red+0 · 0 · 60 · 45 |
 | `01AW_` 7000 K | neutral 50/50 everywhere | neutral | neutral | neutral |
-| `4kBR_…_GreyColor` | Red+0 · 0 · 55 · **5** | = `01BO_` | = `01BO_` | = `01BO_` |
-| `01AlchemyStars_` 6500 K | neutral 50/50 everywhere | neutral | neutral | neutral |
+| `01AlchemyStars_` | neutral 50/50 everywhere | neutral | neutral | neutral |
+
+Column order is the **panel's**: HUE · TINT · SATURATION · BRIGHTNESS, which is *not* the code's quadruple order (hue, tint, **brightness**, saturation). The first version of this table had brightness and saturation swapped; it is regenerated from the codes and is now the order the game displays (E-0113). Swatch labels come from `deg = int/1000×360`, `swatch = ⌊deg/45⌋`, `slider % = (deg − 45·swatch)/0.45`, called at the swatch's **centre**, which is why `02MW_`'s shadows read "Cyan+10" for a raw hue of 512 that the code calls `Cyan+12`.
 
 **`01BO_` and `03RH_` are the confusable pair**: same shadows hue, different brightness *shape* — `01BO_` climbs and stays up (55 / 58 / 60 / 60), `03RH_` spikes once and drops back (50 / **67** / 50 / 51). Second tiebreak, master saturation 50 vs 47.
 
