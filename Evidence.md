@@ -2119,3 +2119,23 @@ videos/dynamic/dynamic_rolelobby_ygx_jkr_lv0.mp4
 ```
 - **Interpretation**: This pack is the extracted first-download / frontend tree for Garena 1.6.59.3, not a match-map bundle and not a share-code store. It does include startup splash video and stills, plus lobby/frontend scene and video names, and a post-effect profile name (`CODPostEffectProfile`). The baked `StartVideo` would not run the engine auto-exposure pass seen as a hypothesis in E-0147. Whether that pass runs on a live `GameFrontEnd_Root_Team_City4K` render is not shown here, because the paks were not unpacked. The owner's 2026-11-24 statement that colour filters apply only in MP, BR and DMZ matches, not in the lobby or menus, is consistent with the absence of codec fields and share codes in this pack, and it argues against treating the frontend scene as the Graphic Style filter path. `CODPostEffectProfile` remains a named lead only. H-3 already notes that GameFrontEnd colour-pack values can differ from other profiles.
 - **Relates to**: Q-0; A-2; issue #55; E-0145; E-0147; H-3
+
+### E-0149: `UseOnePassWithHigh` is a `CODPostEffectChain` field with no metadata default; its value source remains unknown
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: A-1 (split A-1.1 `base.apk`, `assets/bin/Data/Managed/Metadata/global-metadata.dat`; SHA-256 `938708201bc48bbb1279a66e88a3b00d7cb216109c5d4f380bd36fa412466300`)
+- **Method**: Ran `scripts/assemble_apk.sh` (code-split hashes verified), extracted the metadata with `unzip -p workspace/apk/splits/base.apk assets/bin/Data/Managed/Metadata/global-metadata.dat`, then used Python 3.11 standard library (`struct`) to parse the v23 string table (offset `0x2c9efc`), 10-byte field definitions (`0x25cd494`), 12-byte field-default rows (`0x2096b00`), 80-byte type definitions (`0x2fb3214`), and 42-byte method definitions (`0xc9f148`). Resolved the field name, matched its row to the owning type's field range, checked the entire field-default table for that index, and searched methods declared by `CODPostEffectChain` for a named getter/setter. No game code was executed; no asset packs were decoded.
+- **Observation**: `UseOnePassWithHigh` is field row 131070 (type index 166170, token 0) and falls within type row 19522, `CODPostEffectChain` (field range starts at 130999). The field-default table has no row for field index 131070. The type's method-name records contain no `get_UseOnePassWithHigh` or `set_UseOnePassWithHigh`. E-0096 separately records that `CheckShouldUseHDR` reads this field at object offset `+0x204`.
+- **Location**: `global-metadata.dat`: identifier-string table at `0x2c9efc`; field definitions at `0x25cd494`; field-default rows at `0x2096b00`; type definitions at `0x2fb3214`; methods at `0xc9f148`
+- **Excerpt**:
+  ```
+  field[131070]  UseOnePassWithHigh  typeIndex=166170
+  type[19522]    CODPostEffectChain  fieldStart=130999
+  fieldDefaultValues(fieldIndex=131070): no row
+  methods declared by type[19522]: no get_/set_UseOnePassWithHigh
+  ```
+- **Interpretation**: This confirms that the High-tier branch reads an instance field, but the metadata does not identify a literal default or named accessor. It does **not** show that the value is always zero or that no runtime assignment exists: code can write the field directly, and Unity can populate serialized component fields from scene or prefab data. The new narrow follow-up question is which source supplies `UseOnePassWithHigh` on the active `CODPostEffectChain`; that remains unresolved from this metadata-only pass.
+- **Relates to**: E-0096; Q-6; issue #59; T-19
