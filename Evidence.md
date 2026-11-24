@@ -80,6 +80,7 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 | H-8 | Range handles are positions in linear light; with the default highlights range (1000, 1500) the Highlights group has no effect. | L3 supported for the ramps, qualified for default Highlights: linear `saturate` ramps on Rec.709 luma; default Highlights weight 0 for every *un-bloomed* LDR pixel (E-0050, E-0054), but bloom is added before the grade and the sum is not clamped, so luma can exceed 1 (E-0071) | E-0003, E-0021, E-0045, E-0047, E-0050, E-0054, E-0071 |
 | H-9 | The game is built on Unity with IL2CPP, so filter logic splits between C# (compiled native code + `global-metadata.dat`) and shaders/LUTs in asset bundles. Refined by E-0008: there is no `libil2cpp.so`; the compiled code is most likely inside a 275 MB `libunity.so`. | L2 | E-0004, E-0008, E-0010, E-0011, E-0025, E-0026, E-0061 |
 | H-10 | The filter is built on Unity's own "Shadows, Midtones, Highlights" colour adjustment (which also has 4 range values: shadows start/end, highlights start/end), probably baked into a LUT. | L3 refuted for the displayed path: Uber fragment is pure arithmetic on four uniforms, no LUT sampler (E-0050). Custom BCGS, not Unity's stock SMH adjustment. | E-0004, E-0021, E-0022, E-0023, E-0027, E-0030, E-0047, E-0048, E-0050 |
+| H-11 | The five Graphic Style presets (Dynamic, Realistic, Standard, WarZone, Soft) are per-style `CODPostEffectProfile` assets whose `BCGSColorGradingSetting` values are the presets, so each has an equivalent 22-int share code. | L2 for "per-style profile assets with real grades exist" (E-0104, E-0106); L3 for the code round-trip (E-0107). L0 for the style→profile assignment: names match BO/WZ/MW, but Dynamic/Standard/Soft have no name-matched profile and the PPtr link was not read. Structural gap: a code cannot carry `masterTemperature` or a key's luma range. | E-0104, E-0105, E-0106, E-0107 |
 
 ## Entries
 
@@ -2033,3 +2034,111 @@ metadata type rows (pair 19):  19539 BaseSetting fields 131555–131556
   ```
 - **Interpretation**: Directly answers the game-mode half of **Q-6** (`MP`, `BR`, `DMZ: Recon`, and special modes): standard MP, BR, and DMZ modes do **not** alter `mDeviceLevel` (though each scene/mode still supplies its own `CODPostEffectProfile` exposure/white-balance/ACES defaults, `E-0029`, `E-0072`, and BR's distant `VistaStandard` terrain skips BCGS when one-pass is on, `E-0100`). However, in the three night modes (`PVP_NIGHT_TDM`, `PVP_NIGHT_INF`, `PVP_BR_CAT`), even `VeryHigh` (`5`) and `Extreme/Max` (`6`) players have `mDeviceLevel` clamped to `4` (`High`), which causes `CheckShouldUseHDR` (`E-0096`, `InLobby == false`) and `CheckSupport` (`E-0102`) to disable HDR `Uber` + bloom and switch into `LOD 500/700` one-pass forward tone mapping (`ACES + exact sRGB`, `E-0099`). Note that `SystemSetting`'s `Shader.globalMaximumLOD` (`E-0097`) is still `500`/`700`, which shares the identical `LOD 700`/`500` one-pass fragment formula.
 - **Relates to**: E-0029, E-0072, E-0096, E-0097, E-0099, E-0100, E-0102; Q-6; issue #59, #50, T-19
+
+### E-0104: A-1.4 ships six per-style `CODPostEffectProfile` assets named `01BO_`, `01WZ_`, `02MW_`, `03RH_`, `01AW_` and `4kBR_…_GreyColor`, and the metadata names the five Graphic Style toggles as `brGraphicStyle{BlackOps,ModernWarfare,Realistic,Soft,WarZone}Toggle`; no shipped file links a style index to a profile
+
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-6, Q-1
+- **Artifact**: A-1.4 `split_AssetPackMain.apk`, `assets/AssetBundle/base/AssetBundle_base_0.pak` (880,865,536 B, SHA-256 `f563edc86be628b4fc80941bbb5759a123fcf8189d48a59e6cd7095b670307f1`), decoded as in E-0025; A-1.1 `global-metadata.dat`
+- **Method**: `workspace/decode_pak.py` (pyooz 0.0.8, exact `qs+5` cut, 0x4000 out) produced the 2,423,635,968-byte flat stream; `workspace/main_index.py` parsed all 4,523 UnityFS headers at 16 KiB boundaries (block info LZ4HC at the end when `flags & 0x80`, `e + ci + 12` = payload start, node = `i64 off, i64 size, u32 flags, cstr path`). Names were found with `mmap.find`; identity was checked with `python3 scripts/pak_records.py` (147,927 records, tags `8c0c` ×142,414 / `cc0c` ×5,513, 5,103 `UnityFS`) and by re-reading the metadata with the E-0087 table indices.
+- **Observation**: The flat stream contains exactly these `…Post-EffectProfile` name strings, once each, all inside bundle `scenes$map$br$br_desert4k#other.pak` (UnityFS at decoded offset `0x12124000`): `01AW_Post-EffectProfile`, `01AlchemyStars_Post-EffectProfile`, `01BO_Post-EffectProfile`, `01WZ_Post-EffectProfile`, `02MW_Post-EffectProfile`, `03RH_Post-EffectProfile`, `4kBR_Post-EffectProfile_GreyColor`. The only other `Post-EffectProfile` names anywhere in the stream are the scene-bound ones already recorded in E-0035 and E-0103's neighbours (`WinnerCircle Profile`, `Nightvision-Effect Profile`, `GameFrontEnd …`, `MP_NukeTown_BO6_…`, `MP_FiringRange_BO4_…`, `MP_TrainingGround_New_…`, `DynamicScene_DMZ_…`, `ScenesRoot_CLY_…`). The metadata's only style-named identifiers are five toggles:
+  ```
+  brGraphicStyleBlackOpsToggle   brGraphicStyleModernWarfareToggle   brGraphicStyleRealisticToggle
+  brGraphicStyleSoftToggle       brGraphicStyleWarZoneToggle
+  GraphicStyleContainer fields: m_GraphicStyle m_SettingFoldTemplate m_CoverGraphicStyleToPVP
+                                m_Share m_Apply MaxGraphicStyleCount WestSoftIndex <>f__mg$cache0..
+  GraphicStyle (type 49035) fields: value__ Info Share Apply       (an enum, not a class of values)
+  ```
+  None of the seven asset names occurs in `libunity.so` (0 hits each); `westSoftIndex` is a compile-time literal, not a serialized field (it has no field-default row, and the field-default table has no entry for it).
+- **Location**: decoded offset `0x12124000`–`0x1212acf5`, CJK/ASCII name strings at `0x1212639d`, `0x12126775`, `0x12126b5d`, `0x12126f35`, `0x1212730d`, `0x121276e5`, `0x12127abd`; metadata toggles near `0x2c9efc+…`; `GraphicStyleContainer` type 48775 (`firstFieldRow` 336,717), `GraphicStyle` type 49035 (`337,176`)
+- **Excerpt**:
+  ```
+  01AW_Post-EffectProfile            01AlchemyStars_Post-EffectProfile
+  01BO_Post-EffectProfile            01WZ_Post-EffectProfile
+  02MW_Post-EffectProfile            03RH_Post-EffectProfile
+  4kBR_Post-EffectProfile_GreyColor
+  ```
+- **Interpretation**: A-1 ships a small family of *style* post-effect profiles, separate from the per-map and per-scene ones, and their prefixes correspond to the style vocabulary the UI uses (BO = Black Ops, WZ = WarZone, MW = Modern Warfare). That is a name-level match only (L2). The link the share-code question needs — which of Dynamic/Realistic/Standard/WarZone/Soft points at which profile — is **not** present as a readable link in the files examined: the scene `graphicStyles` arrays are 1 or 5 PPtrs with no name, the profile objects exist in a format-18 variant file whose object table this analysis could not parse (the v18 bodies here are reached with a non-zero phase inside otherwise readable v66 objects, E-0026's "qtc split" variant), and no style-named constant sits beside `GraphicStyleContainer`. So the mapping below is inferred from the prefixes and the mode names, not read.
+- **Relates to**: E-0018, E-0028, E-0029, E-0035, E-0087; H-11; issue #70, T-23
+
+### E-0105: `ColorKey` is six fields — `tintColor, brightnessOffset, saturation, minEffectiveLumaRange, maxEffectiveLumaRange, runtimeColor` — so a serialized `BCGSColorGradingSetting` occupies 132 B, and the ACES block follows it at `BCGS + 308` B in every profile checked
+
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.1 `global-metadata.dat` (63,951,972 B, SHA-256 `4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4`); A-1.4 decoded Main stream (as E-0104)
+- **Method**: `workspace/meta.py` reads the header's 31 `(offset,size)` pairs and uses E-0087's indices (strings = pair 2 at `0x2c9efc`, methods = pair 5 at `0xc9f148`, fields = pair 11 at `0x25cd494` at **10 B/row**, type definitions = pair 19 at `0x2fb3214` at 80 B/row, `firstFieldRow` +32, `field_count` u16 +66). It resolves `find_type("ColorKey")`, `("BCGSColorGradingSetting")`, `("RuntimeData")` and prints their field names. The same script's `RuntimeData` row (`aces_a..d, aces_pack, whitePoint`) reproduces E-0087 exactly, and the field stride that yields real names is 10 B (12 B produces type-name text).
+- **Observation**: the three type rows below, read from the field table at 10 B/row (the `RuntimeData` row is the E-0087 control):
+  ```
+  RuntimeData              type 19540 first 131557 count 6 : aces_a aces_b aces_c aces_d aces_pack whitePoint
+  BCGSColorGradingSetting  type 19557 first 131714 count 5 : masterKey masterTemperature darkKey middleKey brightKey
+  ColorKey                 type 19558 first 131719 count 6 : tintColor brightnessOffset saturation
+                                                             minEffectiveLumaRange maxEffectiveLumaRange runtimeColor
+  ```
+  In the asset data, treating a `ColorKey` as `tintColor` RGBA (16 B) + four floats (16 B) + `runtimeColor` (carried elsewhere, 0 B inline) reproduces E-0093's independently recorded constants at their exact addresses: the Nightvision ACES block lands at `0x87e7f6` and the WinnerCircle one at `0x87d7de`, and the six floats E-0035 quotes for `WinnerCircle Profile` (`1.0 1.0 1.0 1.0 / 0.0 1.0 0.0 / 1.6 6500.0 …`) come out in order. The ACES block is 36 B (`a,b,c,d`, then `aces_pack`, then `whitePoint`), always 308 B after the `BCGSColorGradingSetting`.
+- **Location**: metadata field rows 131,557–131,562 and 131,714–131,724; asset data e.g. `WinnerCircle Profile` name at `0x87d696`, BCGS at `0x87d6aa`, ACES at `0x87d7de`; `Nightvision-Effect Profile` BCGS `0x87e6c2`, ACES `0x87e7f6`
+- **Excerpt**:
+  ```
+  0x87d7de  89 f2 b6 3f b8 d5 33 3f 55 1a af 3f 60 54 4b 3f  1.42928 0.70248 1.36799 0.794256
+           89 f2 b6 3f b8 d5 33 3f 55 1a af 3f 60 54 4b 3f  1.42928 0.70248 1.36799 0.794256
+           e9 1e a5 40                                        5.16002
+  ```
+- **Interpretation**: This fixes the per-key byte layout that the share-code work needs, and it corrects a natural guess: the class has **six** fields, not five, and `runtimeColor` is not stored inline, so the on-disk key is 32 B of floats. `masterTemperature` sits between the master and dark keys as its own scalar. With 132 B + 176 B + 36 B, the `CODPostEffectProfile` prefix is fully accounted for, which is what makes the per-style values in E-0106 legible. That `runtimeColor` occupies no bytes is inferred from the arithmetic; the type is not in a type tree here (format 18, E-0093).
+- **Relates to**: E-0021, E-0035, E-0072, E-0087, E-0093; H-11; issue #70, T-23
+
+### E-0106: The shipped per-style profiles carry real, non-neutral BCGS keys and 6200–7000 K white points (`01BO_` cyan-blue shadows, `01WZ_` warm/desaturated, `02MW_` green-cyan, `03RH_` cyan shadows, `03RH_`/`4kBR_` the same keys at master saturation 0.95/0.10); no preset ships a 22-int share code, and two of the 22 fields have no counterpart in these assets
+
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-6, Q-1
+- **Artifact**: A-1.4 decoded Main stream (as E-0104)
+- **Method**: `workspace/decode_profiles.py` seeks each name string, steps to the 4-aligned BCGS block and reads, per E-0105's layout: `masterKey`/`darkKey`/`middleKey`/`brightKey` as `tintColor[4], brightnessOffset, saturation, minEffectiveLumaRange, maxEffectiveLumaRange`, then `masterTemperature` (after the master key), then the ACES block at +308. `workspace/preset_codes2.py` does the panel-side decomposition (below). No decoder outside the approved OOZ lineage was used, and no record was recompressed.
+- **Observation**: floats as stored; tint is linear RGB, not panel HSV.
+  ```
+  01BO_  master (1,1,1) bri +.10 sat 1.00 | dark (0.767,0.883,1.000) bri +.15 sat 1.15 rng 0.000-0.100
+         middle (0.900,1.000,0.921) bri +.20 | bright (1,1,1) bri +.20 sat 0.90 rng 0.900-1.000
+  01WZ_  master (1.000,0.998,0.850) bri +.20 | dark (0.991,0.967,1.000) bri -.30 sat 0.80
+         middle (0.899,0.990,1.000) bri +.30 | bright (0.955,1.000,0.787) bri +.30
+  02MW_  master (0.953,1.000,0.915) bri -.10 | dark (0.784,1.000,0.928) bri +.30
+         middle (0.824,1.000,0.793) sat 0.82  | bright (0.811,1.000,0.767) rng 0.819-1.000
+  03RH_  master (1,1,1) sat 0.95 | dark (0.866,0.923,1.000) bri +.35 | bright bri +.019
+  4kBR_  master (1,1,1) sat 0.10, otherwise 01BO_'s three zone keys
+  01AW_  all keys neutral (temp 7000); ranges 0.50-0.816 and 0.980-1.000
+  ```
+  Full per-field numbers (all four keys, all four floats each) are in `docs/PRESET_CODES.md` §2.
+  All six carry the same ACES block: `aces = 17.9285, 0.214285, 17.3571, 4.21428` (i.e. Narkowicz `2.51, 0.03, 2.43, 0.59` ÷ 0.14, E-0089) and `whitePoint = 50.0`. `masterTemperature` is 1.6 for every one of them; the Kelvin-like number (6200/6800/5800/7000) is the first float of `darkKey.tintColor`.
+- **Location**: BCGS blocks at `0x12126b75` (01BO), `0x12126f4d` (01WZ), `0x12127325` (02MW), `0x121276fd` (03RH), `0x12127ae1` (GreyColor), `0x121263b5` (01AW), all inside the same `scenes$map$br$br_desert4k#other.pak` bundle
+- **Excerpt**: 01BO's first 12 floats after its name.
+  ```
+  0x12126b75  1.40130e-45  1  1  1 | 1  0.1  1  0 | 1.6  6200  0.767  0.882525
+  ```
+- **Interpretation**: These are real, authored grades, not placeholders, and they read as the kind of look the five preset names describe (Black Ops cool shadows, WarZone warm and flattened, Modern Warfare green-teal, a softer cyan-shifted "RH", and a dedicated BR greyscale). **No preset is stored as a 22-integer share code**, so a "preset share code" can only be an *encoding* of these floats into the 22-int panel domain, and that encoding is lossy in two places by construction: `masterTemperature` (1.6 everywhere) and each key's own luma range have no field in E-0064's key list (`{plan}_Range0..3`, `Master0..3`, `Dark0..3`, `Middle0..3`, `Bright0..3`), so a code reproduces hue/tint/brightness/saturation per group and at best a re-mapped Range. Dropping the ranges matters for the shader: with the shipped ranges, `keyLerp` would be computed from e.g. BO's `(0, 0.1, 0.3, 0.4, 0.9, 1.0)`; with a code's Range fields it is whatever the code says. The measured consequence is quantified in E-0107.
+- **Relates to**: E-0029, E-0035, E-0044 to E-0047, E-0089, E-0104, E-0105; H-11; issue #70, T-23
+
+### E-0107: A panel encoder built from E-0044/E-0045/E-0046 reproduces the owner-confirmed Apex code's four uniforms exactly, so the 22-int domain can be converted both ways; the shipped profile keys map to plausible panel values (e.g. `01BO_` dark = 187°, tint 0.23, sat 1.15), and the candidate codes are in docs/PRESET_CODES.md
+
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1, Q-6
+- **Artifact**: A-1.1/A-1.2 for the code model (E-0044 to E-0047); A-1.4 for the profile floats (E-0106). No new game bytes are claimed here.
+- **Method**: `workspace/encode.py` implements raw→key (`hue = raw/1000`, `tint = raw/1000`, `bri = raw/1000` in −1…1, `sat = raw/1000` in 0…2), `colour = HSVToRGB(hue, tint, 1)`, zone `rgb = (1+bri)·colour·L601(colour)`, master folded per zone, and `keyLerp = (1/(R1−R0), −R0/(R1−R0), 1/(R3−R2), −R2/(R3−R2))` with `R = Range/1000`. It was run on the owner-confirmed Apex code (E-0040) and compared with the four uniform rows in `docs/HOW_IT_WORKS.md` §3. `workspace/preset_codes2.py` then decomposes each shipped profile key: relative chroma `= zone.tintColor / master.tintColor`, HSV of that, and `bri`/`sat` straight from the floats.
+- **Observation**: The encoder gives `key0 = (1.137, 1.166, 0.883, 0.980)`, `key1Delta = (0.254, 0.141, −0.042, 0.040)`, `key2Delta = (−0.159, −0.068, 0.238, −0.020)`, `keyLerp = (3.704, −0.111, 2.000, −2.000)`, matching the documented values to all three printed decimals. Decomposing the shipped keys, the strongest fits land on the 8-swatch grid (swatch × 45° + slide), e.g. `01BO_` dark → swatch 4 (180°) + 0.68 → **187°**, S 0.23, residual 0.003; `01WZ_` middle → swatch 4 + 0.14 → **180°**, S 0.10, residual 0.0008; `01WZ_` bright → swatch 1 + 0.62 → **73°**, S 0.21, residual 0.003; `02MW_` middle → swatch 2 + 0.45 → **110°**, S 0.21, residual 0.003. (Verified independently: `HSVToRGB(67.5°, 1, 1)` is `(1, 0.875, 0)`, whose Rec.601-luma-scaled form matches E-0046's orange key tint `(1, 0.75, 0)`.)
+- **Location**: `workspace/encode.py` output; `workspace/preset_codes2.py` output; the codes are written up in `docs/PRESET_CODES.md`
+- **Excerpt**:
+  ```
+  key0      (1.137, 1.166, 0.883, 0.980)   doc (1.137, 1.166, 0.883, 0.980)
+  key1Delta (0.254, 0.141, -0.042, 0.040)  doc (0.254, 0.141, -0.042, 0.040)
+  key2Delta (-0.159, -0.068, 0.238, -0.020) doc (-0.159, -0.068, 0.238, -0.020)
+  keyLerp   (3.704, -0.111, 2.000, -2.000) doc (3.704, -0.111, 2.000, -2.000)
+  ```
+- **Interpretation**: The conversion is checkable in one direction (22 ints → uniforms) against an owner-confirmed code, and it is exact, which is why the candidate codes in `docs/PRESET_CODES.md` are reproducible rather than fitted. The reverse direction (shipped floats → 22 ints) has two levels of confidence that must not be merged: the *arithmetic* is L3 (it is the same verified machinery), while **which profile belongs to which of the five style presets is L0**, inferred from name prefixes (`BO`, `WZ`, `MW`) and the toggle names in E-0104, not read from a link. Two further caveats are structural: `01RH_` fits the "Realistic" prefix, but no file distinguishes Realistic from Standard or Dynamic; and Dynamic/Standard could equally be the neutral `01AW_` profile or a scene-bound one. A user can settle this in one minute per preset by opening Customize Color after selecting each preset and reading the slider values (issue #70 has the checklist).
+- **Relates to**: E-0040, E-0044 to E-0047, E-0063, E-0064, E-0106; H-1, H-2, H-11; issue #70, T-23
