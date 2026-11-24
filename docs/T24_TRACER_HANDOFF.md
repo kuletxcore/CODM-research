@@ -53,3 +53,70 @@ Stopped at a bounded tooling handoff rather than start native analysis under an
 incompletely updated environment or label existing handoff claims re-derived.
 Issue #82 is unclaimed and remains open. The draft PR is closed unmerged at the
 owner's request, leaving this branch available for integration and renumbering.
+
+## Resumed native pass (2026-11-24; supersedes the stopping point above)
+
+The owner explicitly approved continuing with the available Python/git/gh
+versions when upgrades were blocked. This section describes the **subsequent**
+work on the same branch; the #99 stopping note above remains a historical record.
+Latest main `b8b8fe8` was merged into this branch before continuing. T-24 was
+reclaimed in #82; no competing open PR covered it.
+
+### Native result: E-0152
+
+```sh
+scripts/assemble_apk.sh
+workspace/tools/venv/bin/python scripts/bcgs_native_trace.py
+python3 -m unittest discover -s scripts -p 'test_*trace*.py' -v
+python3 scripts/check_evidence.py
+```
+
+The native report checks **all 16 stored components**, not just the earlier
+script's representative lane. On the built-in path, all four lanes obey:
+
+- output 1 / `key0` = `W(rawDark)`;
+- output 2 / `key1Delta` = `W(rawMiddle) − W(rawDark)`;
+- output 3 / `key2Delta` = `W(rawBright) − W(rawMiddle)`;
+- output 4 = the range helper's returned four-vector.
+
+The property-name association is existing E-0047 evidence, not newly decoded
+metadata. `W` is deliberately an opaque whole-vector call with the setting object,
+not an assumed componentwise transform. All output offsets are retained; volatile
+scalar registers are invalidated on calls. Unknown calls/instructions/branches
+fail. Three exact non-null guard sites are explicit preconditions. Stack spills
+retain pair order and invalidate overlapping values of other widths.
+
+The native script reads only bounded BCGS composition and subtraction windows;
+no whole-section decoder or call census is used. The separate subtraction callee
+checks the arithmetic-summary operand order. This cross-check plus the full
+caller-lane trace supports **L3**, not L4. The new question answered is whether
+the fourth component has the same band-difference chain: yes, in this path.
+
+The script is a bounded checker, **not a general symbolic executor**. Summaries
+for runtime-key, master and range helpers model their ABI return values without
+reimplementing their internals. The top-level guard must fall through, the
+constrain call must return, and band keys and distinct output references must
+be valid. No claim is made about alternate implementations, guard internals,
+null-key paths, ConstrainKeys internals, Kelvin maths or the range formula.
+T-25 and T-28 remain separate tasks. No app binaries are executed or modified.
+
+There are now **22 passing synthetic tests** (five of the historical audit harness
+and seventeen of the new bounded interpreter). The historical #91 audit still
+intentionally exits 1; it is not a failing test of the replacement interpreter.
+
+### Versions used in the resumed pass
+
+Disassembler: **Capstone 5.0.9**, ELF reader **pyelftools 0.33**, Python **3.11.2**.
+Python packages updated in the private workspace: pip **26.3**, uv **0.13.9**,
+LIEF **1.0.0**, androguard **4.1.4**, UnityPy **1.25.4** (last three installed as
+requested fallback dependencies, but not used by the bounded checker).
+Node **26.13.1**, npm **12.2.3**, git **2.39.5**, gh **2.23.0**; the owner-approved
+update exceptions and original download failures are documented above. Pinned
+REA **6.10.1** doctor ran in the previous pass; no active MCP-native analysis is
+claimed. Ghidra and Java were not needed, installed or used.
+
+Integrate the branch's cumulative changes, including the three tooling entries
+from #99, and renumber E-0149–E-0152 if another handoff lands first. The new draft
+PR is to be closed **unmerged** with a handoff note at the owner's request. The
+static T-24 composition check is complete on this branch, but issue #82 stays
+open until integration; do not infer that the range-maths task is complete.
