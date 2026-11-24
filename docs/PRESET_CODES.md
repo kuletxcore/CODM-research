@@ -87,12 +87,56 @@ So the codes above are the closest a share code can come; a preview or an import
 
 ## 6. Settling the one open thing (L0 → L1)
 
-The preset↔profile link is not in a readable file. It is a one-minute check per preset in game:
+The preset↔profile link is not in a readable file. Settle it on the phone, in this order — **the first line is the money shot**. There is exactly one useful move on the Graphic Style screen, and it is *not* Customize Color.
 
-1. Settings → Audio and Graphics → your mode tab → Graphic Style; pick a preset, e.g. **Realistic**.
-2. Open **Customize Color** (its own GO) and read the four groups' Hue swatch + slider, Tint, Brightness, Saturation.
-3. Compare with §4: `03RH_` predicts shadows at hue ≈ 214° (cyan-blue), tint ≈ 0.13, brightness 0.35, sat 1.00; midtones ≈ 133° (green-cyan), tint 0.11, bri 0.00, sat 0.90. `02MW_` is the green one, `01BO_`/`01WZ_` are the blue and the warm ones.
-4. Repeat for Standard, Dynamic and Soft — those three are the ones no prefix here covers.
+### 6.1 Step 1: tap Share (one tap, closes it outright)
+
+The screen's own type tree (E-0109) has `ShareBtn`, `ApplyCodeInput` and `ApplyBtn`, plus `GraphicStyleShareIndex` / `GraphicStyleApplyIndex` on `GraphicStyleContainer`. It has **no Copy button** — the `Copy*` view names in the metadata belong to loadout plans and sensitivity share codes, not to styles.
+
+So: **Settings → Audio and Graphics → your mode tab → Graphic Style → select a preset → tap Share.** Two outcomes, both useful:
+
+- **A code string appears** (22 ints, or anything `_`-joined). Screenshot it. That is the style's stored code, and §4 tells you which profile it matches — the link closes with no readout at all, including for **Dynamic** and **Standard**, which no prefix here covers.
+- **Nothing readable appears** (a platform share sheet only, or a "plan" that needs a saved slot first). Then fall through to 6.2 — and note in the issue that Share is *plan*-scoped, not preset-scoped.
+
+If Share needs a saved plan first, make one: `PlanIndex1–5` with an `EditBtnObj` per slot means you can copy a preset into a slot and share that.
+
+### 6.2 Step 2: read Customize Color against this table
+
+Select a preset, open **Customize Color**, and read four groups: Hue (swatch + slider), Tint, Brightness, Saturation. Compare with the predictions below — these are the shipped floats run back through the panel mapping (hue = swatch × 45° + slider, tint = chroma × 100, brightness = 50 + 50 × offset, saturation = 50 × sat). Group order assumed: master → Simple, dark → Shadows, middle → Midtones, bright → Highlights.
+
+| Profile | Simple (H · T · B · S) | Shadows | Midtones | Highlights |
+| --- | --- | --- | --- | --- |
+| `01BO_` 6200 K | Red+0 · 0 · 55 · 50 | Cyan+67 · 23 · 58 · 57 | Lime+95 · 10 · 60 · 50 | Red+0 · 0 · 60 · 45 |
+| `01WZ_` 6800 K | Orange+32 · 15 · 60 · 50 | Blue+48 · 18 · 35 · 40 | Cyan+89 · 24 · 65 · 40 | Lime+16 · 8 · 65 · 50 |
+| `02MW_` 6200 K | Lime+7 · 8 · 45 · 50 | Cyan+10 · 19 · 65 · 45 | Lime+69 · 14 · 65 · 41 | Lime+56 · 16 · 60 · 45 |
+| `03RH_` 5800 K | Red+0 · 0 · 50 · 47 | Cyan+76 · 13 · 67 · 50 | Lime+95 · 11 · 50 · 45 | Red+0 · 0 · 51 · 50 |
+| `01AW_` 7000 K | neutral 50/50 everywhere | neutral | neutral | neutral |
+| `4kBR_…_GreyColor` | Red+0 · 0 · 55 · **5** | = `01BO_` | = `01BO_` | = `01BO_` |
+| `01AlchemyStars_` 6500 K | neutral 50/50 everywhere | neutral | neutral | neutral |
+
+**`01BO_` and `03RH_` are the pair that will confuse you, so read the brightness column first.** Both have a neutral Simple group and cyan shadows at nearly the same hue; what separates them is the *shape* of the brightness column. `01BO_` climbs and stays up — 55 / 58 / 60 / 60 — while `03RH_` spikes once and drops back to neutral — 50 / **67** / 50 / 51. Second tiebreak, if the panel exposes it: master saturation, 50 for `01BO_` against 47 for `03RH_`. If both presets read the same on all four groups, that is the "no row matches" outcome, not a rounding error.
+
+`01AW_` and `01AlchemyStars_` are all-neutral and differ only in luma ranges, which the panel does not show — so if you land on an all-neutral panel, the readout cannot tell them apart; that is not a failed test.
+
+### 6.3 Step 3: paste a §4 code back in (this tests the codes, not the link)
+
+`ApplyCodeInput` + `ApplyBtn` mean the game will take a 22-int code. Paste each §4 candidate in, apply, and read the resulting Customize Color panel. If the panel equals what §4 predicted, the decoder's mapping is confirmed against the game's own encoder; if it doesn't, §3's mapping is wrong and §4's codes need re-deriving. This is the only way to validate the codes, because **no preset ships as a code** (§4) — so there is nothing in the files to diff against.
+
+### 6.4 What each outcome proves
+
+| Outcome | Conclusion | What to record |
+| --- | --- | --- |
+| Share on a preset yields a code that matches a §4 row | **L1** — style→profile read off the running game | the code string + preset name |
+| Customize Color matches exactly one §4 row | **L1** by readout | screenshot + preset name |
+| Customize Color matches no row | the panel is not the profile (it is a copy-on-edit layer, or a different mapping) | the readouts anyway — that is a real negative result |
+| All five presets read identical | presets are not per-profile at all | the five readouts |
+
+### 6.5 Caveats that will otherwise fake a failure
+
+- **Hue snaps to 45° swatches.** The panel can only say "swatch + slider %", so a raw hue of 214° *must* appear as Cyan + 76 %; a readout of "Cyan, a bit past halfway" is a match, not a miss. Swatch names are our labels for the eight 45° positions, not strings from the game.
+- **Gamut, not angle.** `01WZ_` shadows sit at 0.991, 0.967, 1.000 — a hue of 246° with chroma 0.033 *of the master*. If the panel reports a much larger tint number, the panel is normalising differently and only the hue is comparable.
+- **Only WarZone and Realistic name-match** across the three vocabularies (UI: Dynamic/Realistic/Standard/WarZone/Soft, E-0028; toggles: Black Ops/Modern Warfare/Realistic/Soft/WarZone, E-0018; profiles: BO/WZ/MW/RH/AW/grey). So **WarZone is the confidence probe** — if `01WZ_`'s warm-Simple / blue-Shadows / cyan-Mids pattern appears under WarZone, the mapping is right and the remaining presets can be labelled from the table. Dynamic and Standard can *only* be identified this way.
+- **Soft has no candidate at all** unless it is `01AW_` or the grey helper; the grey helper is 90 % desaturated (`4kBR_` Simple sat 5), which would look obviously flat, so if Soft looks normal-saturated, Soft ≠ grey.
 
 A screenshot of each readout closes it; issue #70 has the checklist.
 
