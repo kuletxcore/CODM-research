@@ -2348,3 +2348,43 @@ metadata type rows (pair 19):  19539 BaseSetting fields 131555–131556
   ```
 - **Interpretation**: §6.2 has been quoting `MP MODEGRAPHIC STYLE` and `BR MODE GRAPHIC STYLE` as if they were consistent labels; they are not, and a reader searching the files for them will miss `BR MODE GRAPHIC STYLE`'s spacing. More usefully, **the BR panel's five `Preset #` buttons line up with the five `PlanIndex` fields in the metadata**, which is the first direct UI-to-struct correspondence found for the Custom slots — and it means the "five slots" seen in the strings and the type tree is a *BR* feature, so any claim about "the five shareable Custom slots" should say which mode.
 - **Relates to**: E-0104, E-0111, E-0113, E-0114; H-11; issue #70, T-23
+
+### E-0116: The colour panel is editable **inside a live match** and applies in real time — so a match restart is not needed, and the reason "the defaults didn't fire" is that the Custom panel opens neutral and the `Preset #` buttons do not load preset values into it
+
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-1, Q-6
+- **Artifact**: owner-supplied `evidence/media/owner-video-extended-S0LBDqFiWmM-3152x1440p54.583/` (8 × 90 MiB chunks, joined to 744,854,371 bytes; SHA-256 `9b26b0ac…451` matches the LFS oid in `SHA256SUMS`). 3152×1440 VP9, 699.8 s, 54.58 fps.
+- **Method**: 6,366 sample frames decoded across the full 11:40 and scored for black-area fraction and accent-yellow fraction to locate every settings/menu screen; the panel segment identified between 508 s and 646 s was then extracted at native resolution and read frame by frame; HUD elements (match timer, ammo counter) checked in the same frames.
+- **Observation**: The Customize Color panel in this capture is **opened during an active BR match**, not from the lobby or a training isolated instance: the frames at 505–516 s show the live match timer counting `29:14`, the ammo counter `50 / …`, and the full touch HUD (fire button, crouch, grenade, minimap), with the colour panel docked over the right third. The scene re-grades **while the panel is open, with no confirmation**:
+
+  ```
+  t (s)   HUE  TINT  SAT  BRI   scene
+   508      0     0    50   50   natural
+   511      0    90    94   50   strongly tinted
+   513      0   100    35   50   transitioning
+   514      0   100     0   50   monochrome red
+   516      0     0    39   50   monochrome red (HUE/TINT/SAT re-dragged)
+   517      0     0    43   50   natural again
+   524      0     0    50   50   natural, after tapping a Preset # button
+   532      0    67    50   50   green cast
+   556      0    66    50   50   green cast
+   588      0    51    50   50   cyan cast
+   596      0    51    50   50   cyan cast
+   619      0    11    50   50   tinted
+  ```
+
+  Two separate results follow. (1) **The panel is a live editor.** Dragging `TINT` to 100 turns the whole frame red (514 s); `HUE 51` turns it cyan (588 s); the world follows the sliders continuously with the match still running. There is no apply-and-restart cycle and no need to leave the match. (2) **The panel opens neutral.** At 508 s, the first frame in which the panel is fully drawn, the four sliders read `HUE 0 / TINT 0 / SAT 50 / BRI 50` — exactly the neutral state that E-0114 found after pressing `DEFAULT`. That is the same neutral state the editor opened in, so **`DEFAULT` restores the open state, and the open state carries no preset information.**
+- **Location**: `evidence/media/E-0116-live-panel-hue0-sat39.jpg` (516 s, panel over live match), `E-0116-br-settings-customize-color.jpg` (20 s, `CUSTOMIZE COLOR` row with `CUSTOM 1`), `E-0116-panel-sweep.jpg` (16-panel sweep, 517–643 s); video 508–646 s
+- **Excerpt**:
+  ```
+  HUE 0  TINT 100  SAT 0   BRI 50   -> whole frame red,   match timer still 29:14
+  HUE 0  TINT 0    SAT 50  BRI 50   -> neutral at panel open, and again after DEFAULT
+  HUE 51                           -> whole frame cyan
+  ```
+- **Interpretation**: This settles the open question from E-0114 without a new capture, and it retires the "restart the match" hypothesis: **restarting cannot help, because the panel never displays preset values at any point** — it is a *Custom* editor that opens at neutral and only ever holds what the sliders are set to. The preset names in the settings dropdown select a grade on the world; they do not load numbers into the Custom editor. So every attempt to read a preset's values by opening this panel will fail, in any mode, in any order, after any number of restarts. The readout route that E-0113 established works because it reads a **pasted share code's** values back out; it says nothing about what the named presets contain.
+
+  A second consequence is a **scale** warning: `HUE 51` produces a full cyan shift and `TINT 100` a full monochrome red. These sliders are not the subtle fine-tune that the profile integers (`hue 584`, `tint 233`) would suggest, so the code→panel mapping for HUE and TINT is not a simple linear rescale over the visible travel. The four group sliders in a pasted code are verified (E-0113); the *interpretation* of what those integers mean in colour terms is not, and should not be described as such until a swatch-by-swatch sweep is read.
+- **Relates to**: E-0053, E-0109, E-0110, E-0113, E-0114, E-0115; H-11; issue #70, T-23

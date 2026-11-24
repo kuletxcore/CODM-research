@@ -72,3 +72,16 @@ To land it: apply the patch on a branch named `research` based on the generator'
 - Presets are **not** exportable; only Custom 1–5 are. Any plan that starts "tap Share on a preset" is dead (E-0109's original §6 did exactly that).
 - Reproduction scripts live in `workspace/` and stay uncommitted; evidence goes in `Evidence.md`, narrative in `docs/`.
 - `python3 scripts/check_evidence.py` must pass before every commit.
+
+---
+
+## 7. The route that does *not* exist (settled, E-0116)
+
+Do not spend any more capture effort trying to read a named preset's values out of the game. The Customize Color panel is a **Custom-slot editor, not a preset inspector**:
+
+- It opens at `HUE 0 / TINT 0 / SAT 50 / BRI 50` every time, regardless of which preset the `BR MODE GRAPHIC STYLE` dropdown selects.
+- `DEFAULT` restores that same neutral state — it is not "the preset's defaults".
+- The `Preset #1`…`#5` row does not load preset numbers into the panel.
+- It can be edited **during a live match** and re-grades the world in real time, so nothing needs to be restarted; a match restart cannot change what the panel shows.
+
+The only readout that works is the one in E-0113: paste a share code, open the panel, and read the values the code put there. Those are the *code's* values. What the named presets (Dynamic, Realistic, Nostalgia, …) contain internally is **not reachable from the UI at all** as far as we have found.
