@@ -2527,3 +2527,22 @@ metadata type rows (pair 19):  19539 BaseSetting fields 131555–131556
   ```
 - **Interpretation**: On the owner's account, Soft's carousel page is a stale leftover, not evidence that Soft is still a selectable BR style on this client. That qualifies E-0117's remark that "the live UI offers six items" including SOFT: Soft remains visible in the help dialog, but the owner says it was removed from the dropdown in a later build. This is L1 owner testimony plus the list mismatch in the screenshots; it is not a file-level finding about when Soft was removed, and no other client build was consulted. The Soft toggle string already recorded in A-1 metadata (E-0104) can remain as a historical name without implying that the current dropdown still lists it.
 - **Relates to**: E-0104, E-0111, E-0117, E-0118, E-0119; H-11
+
+### E-0123: The Zombies Classic and Undead Siege settings tabs have no Graphic Style, Customize Color or Share/Import rows
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: n/a (external): owner-supplied in-game screenshots `evidence/media/owner-settings-zombies-classic-no-graphic-style.jpg` and `evidence/media/owner-settings-undead-siege-no-graphic-style.jpg` (committed in f7979ba), plus the owner's statement
+- **Method**: The owner wrote that "Zombies Classic and Undead Siege do not have custom color settings" and pointed to "the absence of color styles in between explosion shake and hit effect." Two landscape-phone screenshots of Settings > Audio and Graphics, one on the ZOMBIES CLASSIC tab and one on the UNDEAD SIEGE tab, were committed with that note. The row lists below are taken from the owner's description of those files. The image files were not opened or measured for this entry. Compared with the MP / BR / DMZ: Recon Graphic Style rows in E-0118 and E-0120.
+- **Observation**: Both screenshots show the in-game Settings > Audio and Graphics screen. On the ZOMBIES CLASSIC tab the visible rows include Optical Performance of Scope, Vulkan Rendering, Lobby Dynamic Frame Rate, Explosion Shake, then the HIT EFFECTS section. On the UNDEAD SIEGE tab the visible rows include Vulkan Rendering, Lobby Dynamic Frame Rate, Explosion Shake, then HIT EFFECTS. There is no Graphic Style dropdown, Customize Color row, or Share/Import row between Explosion Shake and Hit Effects on either tab. By contrast, E-0118 and E-0120 record a Graphic Style dropdown (and, on MP, a separate Customize Color row and Share/Import under a HIDE toggle) on the MP, BR and DMZ: Recon tabs.
+- **Location**: `evidence/media/owner-settings-zombies-classic-no-graphic-style.jpg`; `evidence/media/owner-settings-undead-siege-no-graphic-style.jpg`; owner chat, 2026-11-24, Asia/Manila
+- **Excerpt**:
+  ```
+  owner: Zombies Classic and Undead Siege do not have custom color settings
+  ZOMBIES CLASSIC : … Explosion Shake, then HIT EFFECTS (no Graphic Style / Customize Color / Share/Import)
+  UNDEAD SIEGE    : … Explosion Shake, then HIT EFFECTS (no Graphic Style / Customize Color / Share/Import)
+  ```
+- **Interpretation**: On this client the colour-filter / grade UI exists only on the MP, BR and DMZ: Recon tabs, so share codes presumably do not apply to the two zombie modes. That is a UI observation only: these screenshots show the absence of the settings rows, not whether a fixed or inherited grade still renders during Zombies Classic or Undead Siege matches. That rendering question remains open.
+- **Relates to**: E-0118, E-0120; H-11; Q-6
