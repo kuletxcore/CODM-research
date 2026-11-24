@@ -70,8 +70,8 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 
 | ID | Claim | Current level | Entries |
 | --- | --- | --- | --- |
-| H-1 | The share code is 22 integers: preset slot, enabled, 4 Range values (shadows handle, shadows falloff, highlights handle, highlights falloff), then 4 groups (Simple, Shadows, Midtones, Highlights) of `hue_tint_brightness_saturation`. | L3 in shape, count and order: 22 decimal ints joined by `_` (E-0063, E-0064). Field 1 is stored per profile slot (`{0}{1}_Profile{2}`), not a global "enabled" bit, and the groups are Master/Dark/Middle/Bright. | E-0002, E-0042, E-0044, E-0045, E-0049, E-0061 to E-0064 |
-| H-2 | Hue is stored as `swatch × 125 + slider × 1.25` over 8 swatches 45° apart. | L3 (8 swatches × 45°, hue key `(swatch+slider)×45/360`) | E-0002, E-0044 |
+| H-1 | The share code is 22 integers: preset slot, enabled, 4 Range values (shadows handle, shadows falloff, highlights handle, highlights falloff), then 4 groups (Simple, Shadows, Midtones, Highlights) of `hue_tint_brightness_saturation`. | L3 in shape, count, order, and runtime clamps: 22 decimal ints joined by `_`, copied verbatim on Share (E-0063, E-0064, E-0124). Field 0 (`ProfileIdx`) must be in `0..4` or `CheckSinglePlanProfile` / `ApplyCustomColor` fall back to unmodified scene defaults; Field 1's integer value is ignored on read (`HasCurrentPlayerKey` only; E-0125). Groups are Master/Dark/Middle/Bright; Range/falloff clamp to `<= 5000` with `+10` monotonic separation in the shader (E-0127) and `[0, 1000]` in the UI (E-0128), while `Hue` outside `[-166, 1166]` with `Tint != 0` collapses to black (E-0126). | E-0002, E-0042, E-0044, E-0045, E-0049, E-0061 to E-0064, E-0124 to E-0128 |
+| H-2 | Hue is stored as `swatch × 125 + slider × 1.25` over 8 swatches 45° apart. | L3 supported with wrap/truncation caveats: 8 swatches × 45°, `H = (swatch + slider) × 45 / 360` (E-0044) quantized via `fcvtzs(H × 1000)` toward zero rather than `RoundToInt` (E-0130). Red@100 and Orange@0 both store `125` and reopen as Orange@0; `Hue = 1000` and `Tint = 0` reopen as Red@0, and `TintBar` floors at `1%` (`10` raw) when reopened (E-0129). | E-0002, E-0044, E-0129, E-0130 |
 | H-3 | Grading runs in linear HDR light **before** a Reinhard-style tone map (`v = l / (1 − l)` undoes it). | L3 refuted as written (Reinhard): grade runs in linear light before an ACES-family tone map + `pow(1/2.2)` (E-0050, E-0051). The `+0.14` denominator is multiplied into the four settings fields on upload (`_aces_pack = (a,b,c,d)×0.14`, E-0056). The Narkowicz literals `2.51/0.03/2.43/0.59` are absent from the binary (E-0057, E-0077), but many profiles *store* those values divided by 0.14, so the uploaded pack for those profiles *is* the Narkowicz reference (E-0072, E-0089); WinnerCircle and GameFrontEnd differ. Linear-before-tonemap half stands. | E-0003, E-0022, E-0034, E-0050, E-0051, E-0056, E-0057, E-0072, E-0077, E-0089 |
 | H-4 | Tint multiplies by a per-swatch colour with weight `1 − (1 − tint/100)^1.5`; the swatch colours are not a plain hue wheel. | L3 refuted as written: colour is `HSVToRGB(hue, tint, 1)`, linear in tint (E-0046) | E-0003, E-0046 |
 | H-5 | A Shadows/Midtones/Highlights tint also darkens, by an amount that depends on the swatch's luminance. | L3 supported: zone key × Rec.601 luma of its colour; master not scaled | E-0003, E-0046 |
@@ -2033,3 +2033,188 @@ metadata type rows (pair 19):  19539 BaseSetting fields 131555–131556
   ```
 - **Interpretation**: Directly answers the game-mode half of **Q-6** (`MP`, `BR`, `DMZ: Recon`, and special modes): standard MP, BR, and DMZ modes do **not** alter `mDeviceLevel` (though each scene/mode still supplies its own `CODPostEffectProfile` exposure/white-balance/ACES defaults, `E-0029`, `E-0072`, and BR's distant `VistaStandard` terrain skips BCGS when one-pass is on, `E-0100`). However, in the three night modes (`PVP_NIGHT_TDM`, `PVP_NIGHT_INF`, `PVP_BR_CAT`), even `VeryHigh` (`5`) and `Extreme/Max` (`6`) players have `mDeviceLevel` clamped to `4` (`High`), which causes `CheckShouldUseHDR` (`E-0096`, `InLobby == false`) and `CheckSupport` (`E-0102`) to disable HDR `Uber` + bloom and switch into `LOD 500/700` one-pass forward tone mapping (`ACES + exact sRGB`, `E-0099`). Note that `SystemSetting`'s `Shader.globalMaximumLOD` (`E-0097`) is still `500`/`700`, which shares the identical `LOD 700`/`500` one-pass fragment formula.
 - **Relates to**: E-0029, E-0072, E-0096, E-0097, E-0099, E-0100, E-0102; Q-6; issue #59, #50, T-19
+
+### E-0124: `SettingPopupGraphicStyleTemplate` gates custom-slot existence on `HasCurrentPlayerKey("{prefix}{slot}_ProfileIdx")`, prompts `COVER_TIPS` before Apply overwrite, and copies `GetPlanProfileCode`'s 22-int `'_'` string verbatim on Share
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: A-1 (split A-1.1: `assets/bin/Data/Managed/Metadata/global-metadata.dat`; split A-1.2: `lib/arm64-v8a/libunity.so`)
+- **Method**: Disassembled plain `il2cpp` methods `GameBase.PlayerLocalSettingData.IsGraphicPlanExist` (`0x09763c70`), `GameLogic.UI.Settings.SettingPopupGraphicStyleTemplate.OnApplyBtnClick` (`0x0e69d3d4`), `SettingPopupGraphicStyleTemplate.OnShareBtnClick` (`0x0e69cfb4`), and `System.Int32.ToString` (`0x0a906ce4`), resolving per-method string literals via `E-0062`.
+- **Observation**: `IsGraphicPlanExist(int mode, int slot)` (`0x09763c70`) selects `"PlanProfiles"` when `mode == 2` (BR), `"DMZ_PlanProfiles"` when `mode == 10` (DMZ), or `"MP_PlanProfiles"` otherwise (`0x09763ccc`–`0x09763cf4`), formats `"{prefix}{slot}_ProfileIdx"`, and returns `PlayerPrefsUtil.HasCurrentPlayerKey` (`0x0bbbe97c`). In `OnApplyBtnClick` (`0x0e69d3d4`), `m_SelectedIndex` (`+0x60`) must satisfy `(uint)(slot - 1) <= 4` (`1..5`) or `SHARE_TIP1` is shown (`0x0e69d464`–`0x0e69d494`); if `IsGraphicPlanExist` returns true, it opens a `COVER_TIPS` confirmation popup (`0x0e69d508`–`0x0e69d5a0`), and otherwise reads `UIInput.mValue` (`+0xb8`) directly without stripping or trimming before invoking `ApplyPlanProfileCode` (`0x0bbac6ac`). In `OnShareBtnClick` (`0x0e69cfb4`), if `slot` is outside `1..5` or `IsGraphicPlanExist` is false, it shows `SHARE_TIP3` (`0x0e69d03c`–`0x0e69d0a0`); otherwise it calls `GetPlanProfileCode(slot, mode)` (`0x0bbac0c0`, which formats all 22 `PlayerPrefs` ints via plain `Int32.ToString` `0x0a906ce4` -> `Number.FormatInt32(..., format: null, provider: null)` -> `"{0}_{1}_..."`, `E-0064`), passes the returned string directly to the clipboard helper (`0x0ce0fa3c`), and toasts `SHARE_TIP2` (`0x0e69d124`–`0x0e69d150`) with no `"1-"` prefix added.
+- **Location**: `libunity.so` VAs `0x09763c70`–`0x09763d48`, `0x0a906ce4`–`0x0a906d44`, `0x0e69cfb4`–`0x0e69d1bc`, `0x0e69d3d4`–`0x0e69d64c`
+- **Excerpt**:
+  ```
+  0x0e69d050: sub  w8, w8, #1            ; slot - 1
+  0x0e69d054: cmp  w8, #4                ; Custom_1..Custom_5 (1..5)?
+  0x0e69d058: b.hi #0x0e69d070           ; else -> SHARE_TIP3
+  0x0e69d064: bl   #0x09763c70           ; IsGraphicPlanExist(mode, slot)
+  0x0e69d068: tbz  w0, #0, #0x0e69d070   ; missing -> SHARE_TIP3
+  0x0e69d0c4: bl   #0x0bbac0c0           ; GetPlanProfileCode(slot, mode)
+  0x0e69d0e8: bl   #0x0ce0fa3c           ; copy 22-int '_' string verbatim
+  ```
+- **Interpretation**: Confirms at L3 why `E-0074`'s `"1-"` 3-segment parser never appears on Graphic Style Share/Apply: `OnShareBtnClick` copies `GetPlanProfileCode`'s bare 22-integer `'_'`-joined string directly to the clipboard (`Int32.ToString` canonical base-10, no leading zeros or `+`), and `OnApplyBtnClick` passes `UIInput.mValue` straight through after checking slot `1..5` and optional `COVER_TIPS` overwrite confirmation (consistent with `E-0068`).
+- **Relates to**: E-0063, E-0064, E-0068, E-0073, E-0074; H-1; Q-1; issue #52, T-20
+
+### E-0125: `GetOnePlanProfileFromLocal_New` checks only `HasCurrentPlayerKey` for field 1, while `CheckSinglePlanProfile` and `ApplyCustomColor` gate field 0 on `0 <= profileIdx < 5` and fall back to unmodified scene defaults when out of range
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: A-1 (split A-1.1: `assets/bin/Data/Managed/Metadata/global-metadata.dat`; split A-1.2: `lib/arm64-v8a/libunity.so`)
+- **Method**: Disassembled plain `il2cpp` methods `BRColorFilterManager.IsValidProfileIndex` (`0x0bbac0b0`), `CheckSinglePlanProfile` (`0x0bbab8fc`), `GetOnePlanProfileFromLocal_New` (`0x0bbaba30`), and `ApplyCustomColor` (`0x0bbae4f0`), alongside `SaveToLocal_New` (`0x0bbafcd0`, page `0xf000` XOR `0x9E` under `E-0061`'s colour-filter scope).
+- **Observation**: When saving from the Customize Color panel, `SaveToLocal_New` (`0x0bbafcd0`) writes `mCurProfileIdx` (`+0x28`, `0..4`) to `"{base}_ProfileIdx"` (`0x0bbafd94`) and literal `w1 = 1` (`mov w1, #1`) to `"{base}_Profile{mCurProfileIdx}"` (`0x0bbafdf8`–`0x0bbafe04`). When loading, `GetOnePlanProfileFromLocal_New` (`0x0bbaba30` plain) reads `profileIdx = GetCurrentPlayerInt("{base}_ProfileIdx", 0)` (`0x0bbabb14`), stores it in `PlanProfileInfo.profileIndex` (`+0x10`), and calls `HasCurrentPlayerKey("{base}_Profile{profileIdx}")` (`0x0bbabbac`): it never calls `GetCurrentPlayerInt` on that key, so any imported integer (`0`, `1`, `-99`, `999999`) creates the key and loads the 20 Range/Master/Dark/Middle/Bright values (`0x0bbabbc8`–`0x0bbabe74`). However, both `CheckSinglePlanProfile` (`0x0bbab8fc` plain, at `0x0bbab9bc`) and `ApplyCustomColor` (`0x0bbae4f0` plain, at `0x0bbae574` and `0x0bbae648`) test `IsValidProfileIndex(profileIdx, 5)` (`0x0bbac0b0`: `idx >= 0 && idx < 5`). If `field 0` is `< 0` or `>= 5`, `ApplyPlanProfileCode` still succeeds and toasts `APPLY_TIP2`, `GetPlanProfileCode` re-exports the stored out-of-range `field 0`, `CheckSinglePlanProfile` leaves no `PlanProfileInfo` in `mPlanProfiles`, and `ApplyCustomColor` aborts at `0x0bbae578` before `OpenCustomColorGrading`, leaving the scene's unmodified preset profile active.
+- **Location**: `libunity.so` VAs `0x0bbab8fc`–`0x0bbaba2c`, `0x0bbaba30`–`0x0bbabec0`, `0x0bbac0b0`–`0x0bbac0bc`, `0x0bbae4f0`–`0x0bbae824`, `0x0bbafcd0`–`0x0bbafe10`
+- **Excerpt**:
+  ```
+  0x0bbabb14: bl   #0x0bbbe9f0           ; profileIdx = GetCurrentPlayerInt("{base}_ProfileIdx", 0)
+  0x0bbabb18: str  w0, [x20, #0x10]      ; info.profileIndex = profileIdx
+  0x0bbabbac: bl   #0x0bbbe97c           ; HasCurrentPlayerKey("{base}_Profile{profileIdx}")
+  0x0bbabbb0: tbz  w0, #0, #0x0bbabe94   ; key existence only; int value never read
+  ...
+  0x0bbac0b0: cmp  w1, #0                ; IsValidProfileIndex(idx=w1, count=w2=5)
+  0x0bbac0b4: ccmp w1, w2, #0, ge        ; 0 <= idx < 5?
+  0x0bbac0b8: cset w0, lt
+  0x0bbae574: bl   #0x0bbac0b0           ; ApplyCustomColor gate
+  0x0bbae578: tbz  w0, #0, #0x0bbae7fc   ; out of 0..4 -> abort, keep preset defaults
+  ```
+- **Interpretation**: Resolves both the runtime role of **field 1** (`H-1`) and the tentative "out-of-range -> defaults" note in `E-0066` when applied to **field 0**: field 1 is strictly a `PlayerPrefs` key-existence marker written on import (`SetCurrentPlayerInt` creates the key regardless of integer value, so `0` does **not** disable the grade), whereas an out-of-range field 0 (`< 0` or `>= 5`) imports silently without error yet fails `IsValidProfileIndex(..., 5)` and falls back to unmodified scene defaults.
+- **Relates to**: E-0061, E-0063, E-0064, E-0066; H-1; Q-1; issue #52, T-20
+
+### E-0126: `LoadColorKeyFromPrefs` feeds `Color.HSVToRGB(..., hdr: true)`, wrapping `Hue` on `[-166..1166]`, collapsing `Hue <= -167` or `>= 1167` (`Tint != 0`) to black, and leaving `Tint` unclamped
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1, Q-2
+- **Artifact**: A-1 (split A-1.1: `assets/bin/Data/Managed/Metadata/global-metadata.dat`; split A-1.2: `lib/arm64-v8a/libunity.so`)
+- **Method**: Disassembled `BRColorFilterManager.LoadColorKeyFromPrefs` (`0x0bbb0548`, page `0x0000` XOR `0x9E` under `E-0061`) and plain `UnityEngine.Color.HSVToRGB(float H, float S, float V, bool hdr)` (`0x0aa46700`).
+- **Observation**: `LoadColorKeyFromPrefs` (`0x0bbb0548`) reads the four group ints from `PlayerPrefs` (`GetCurrentPlayerInt(..., defaultInt)`, using defaults `(0, 0, 0, 1000)` per group from `GetOnePlanProfileFromLocal_New`), divides all four by `1000.0f` (`[0x3bd008]`), passes `(H = zone0/1000f, S = zone1/1000f, V = 1.0f, hdr = true)` (`fmov s2, #1.0; mov w3, #1`) to `Color.HSVToRGB` (`0x0aa46700` at `0x0bbb0710`), and sets `brightnessOffset = zone2/1000f` and `saturation = zone3/1000f` with no clamp on read. Inside plain `Color.HSVToRGB` (`0x0aa46700`), if `S == 0.0f` (`fcmp s9, #0.0; b.eq #0x0aa467fc`), it returns `(1, 1, 1, 1)` for **any** `H`. When `S != 0.0f`, it initializes `RGB = (0, 0, 0)` (`0x0aa46750`), computes `h6 = H * 6.0f`, `sector = (int)floorf(h6)` (`bl floorf; fcvtzs w8, s0`), and switches on `sector + 1` in `0..7` (`sector` in `-1..6`, `0x0aa467a8`–`0x0aa467b8`): sectors `-1` (`-166..-1`) and `6` (`1000..1166`, including `1000` -> pure Red `(1, 1-S, 1-S)`) wrap cleanly, whereas `zone0 <= -167` (`sector <= -2`) or `zone0 >= 1167` (`sector >= 7`) take the default branch and leave `RGB = (0, 0, 0)` (zeroing the zone/master multiplier in `E-0046`). Finally, `tbz w19, #0` (`hdr == true`, `0x0aa46800`) skips `[0, 1]` output clamping (`0x0aa46804`–`0x0aa46838`), so `zone1 > 1000` (`S > 1`) produces negative RGB channels and `zone1 < 0` (`S < 0`) produces RGB channels `> 1.0`.
+- **Location**: `libunity.so` VAs `0x0aa46700`–`0x0aa468a4`, `0x0bbb0548`–`0x0bbb0800`; `.rodata` `0x3bd008` (`1000.0f`)
+- **Excerpt**:
+  ```
+  0x0aa46748: fcmp s9, #0.0              ; S == 0?
+  0x0aa4674c: b.eq #0x0aa467fc           ; -> (V, V, V, 1) regardless of H
+  0x0aa46778: fmul s8, s8, s0            ; h6 = H * 6.0f
+  0x0aa46780: bl   #0x044eb020           ; floorf(h6)
+  0x0aa46794: fcvtzs w8, s0              ; sector = (int)floorf(H * 6)
+  0x0aa467a8: add  w8, w8, #1            ; map sector [-1..6] -> [0..7]
+  0x0aa467ac: cmp  w8, #7
+  0x0aa467b0: b.hi #0x0aa46800           ; outside [-1..6] -> RGB stays (0,0,0)
+  0x0aa46800: tbz  w19, #0, #0x0aa46804  ; hdr == true (w19=1) skips Clamp01!
+  0x0aa46808: b    #0x0aa4683c
+  ```
+- **Interpretation**: Gives exact L3 out-of-range behavior for crafted `Hue` (`zone0`) and `Tint` (`zone1`) values in a share code without opening the UI: `Hue = 1000` wraps to Red (`H = 0`), `Hue` in `-166..-1` or `1001..1166` wraps into Magenta/Red, `Hue <= -167` or `>= 1167` with `Tint != 0` zeroes `color.rgb` to black, and `Tint > 1000` or `< 0` produces unclamped HDR/negative tint channels because `hdr: true` bypasses `Clamp01`.
+- **Relates to**: E-0044, E-0046, E-0061, E-0063; H-1, H-2, H-4; Q-1, Q-2; issue #52, T-20
+
+### E-0127: `BCGSColorGradingSetting.CalculateShaderUniformData` caps `(bri, sat, minLuma, maxLuma)` at `(1, 2, 5, 5)` (`5000` raw) via `ColorKey.ConstrainValue` and repairs non-monotonic Range splits by `+0.01f` (`+10` raw) in `ConstrainKeys`
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1, Q-3
+- **Artifact**: A-1 (split A-1.1: `assets/bin/Data/Managed/Metadata/global-metadata.dat`; split A-1.2: `lib/arm64-v8a/libunity.so`)
+- **Method**: Disassembled plain `il2cpp` methods `BCGSColorGradingSetting.CalculateShaderUniformData` (`0x09983504`), `ColorKey.ConstrainValue` (`0x09983110`), and the plain page-`0x3000` tail of `BCGSColorGradingSetting.ConstrainKeys` (`0x09983000`–`0x0998310c`), inspecting `.rodata` constants at `0x314af0` and `0x3be190`.
+- **Observation**: At the start of `CalculateShaderUniformData` (`0x09983504` plain), `0x09983530` unconditionally calls `ConstrainKeys` (`0x09982f88`) before computing `key0`/`key1Delta`/`key2Delta`/`keyLerp` (`E-0046`, `E-0047`). Note that the first 30 instructions of `ConstrainKeys` (`0x09982f88`–`0x09982ffc`) sit on page `0x09982000`, which carries a page relocation beyond `E-0061`'s `XOR 0x9E` (`0x09982f88 ^ 0x9E` decodes unrelated `[x19, #0x60]` accesses rather than a function prologue; not investigated per rule 1 / `T-22`), whereas `0x09983000`–`0x0998310c` and `ConstrainValue` (`0x09983110`–`0x09983154`) sit on plain page `0x09983000`. In `ColorKey.ConstrainValue` (`0x09983110`), `ldr q1, [x0, #0x10]` loads `(brightnessOffset, saturation, minEffectiveLumaRange, maxEffectiveLumaRange)` and executes `fmin v0.4s, v1.4s, v2.4s` against `.rodata` `0x314af0 = (1.0f, 2.0f, 5.0f, 5.0f)` (`+1000`, `2000`, `5000`, `5000` raw) with no lower bound in `ConstrainValue` itself. In `ConstrainKeys`'s plain tail (`0x09983000`–`0x0998310c`), after calling `ConstrainValue` on `master` (`+0x2c`), `dark` (`+0x4c`), `middle` (`+0x6c`), and `bright` (`+0x8c`), it loads `0.01f` (`0x3c23d70a` at `.rodata` `0x3be190`, `10` raw) into `s1` and enforces three monotonic repairs: if `middle.min < dark.max`, set `middle.min = dark.max + 0.01f` (`0x09983058`–`0x09983068`); if `middle.max < middle.min`, set `middle.max = middle.min + 0.01f` (`0x09983074`–`0x09983088`); if `bright.min < middle.max`, set `bright.min = middle.max + 0.01f` (`0x09983090`–`0x0998309c`).
+- **Location**: `libunity.so` VAs `0x09983000`–`0x09983154`, `0x09983504`–`0x09983534`; `.rodata` `0x314af0` (`1.0f, 2.0f, 5.0f, 5.0f`), `0x3be190` (`0.01f`)
+- **Excerpt**:
+  ```
+  0x09983058: fcmp s2, s0                ; middle.min (Range1) < dark.max (Range0)?
+  0x0998305c: b.pl #0x0998306c
+  0x09983060: fadd s2, s0, s1            ; middle.min = dark.max + 0.01f (+10 raw)
+  0x09983074: fcmp s0, s2                ; middle.max (Range2) < middle.min?
+  0x09983078: b.pl #0x09983088
+  0x0998307c: fadd s0, s2, s1            ; middle.max = middle.min + 0.01f
+  0x09983090: fcmp s2, s0                ; bright.min (Range3) < middle.max?
+  0x09983094: b.pl #0x099830a0
+  0x09983098: fadd s0, s0, s1            ; bright.min = middle.max + 0.01f
+  ...
+  0x09983148: fmin v0.4s, v1.4s, v2.4s   ; min((bri,sat,minL,maxL), (1,2,5,5))
+  ```
+- **Interpretation**: Pinpoints the exact runtime shader clamps on Range (`Range0..3`) and `(bri, sat)`: even without opening Customize Color, `ConstrainValue` caps `brightnessOffset <= 1.0` (`1000`), `saturation <= 2.0` (`2000`), and all four luma thresholds `<= 5.0` (`5000` raw — allowing HDR bloom Range codes up to `5000` when imported directly), while `ConstrainKeys` prevents zero/inverted ramp denominators `(middle.min - dark.max)` and `(bright.min - middle.max)` in `E-0047` by pushing each inverted boundary at least `+0.01` (`+10` raw) above its predecessor. (Any lower-bound clamp in the relocated `0x09982f88`–`0x09982ffc` head remains unread.)
+- **Relates to**: E-0045, E-0047, E-0049, E-0052, E-0071; H-1, H-8; Q-1, Q-3; issue #52, T-20
+
+### E-0128: `BRColorLabView.OnColorProfileChange` clamps both Range sliders to `[0, 1]` (`[0, 1000]` raw) via `UIProgressBar.Set`, snapping imported `Range2 > 1000` back to default `1000` in Customize Color
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1, Q-5
+- **Artifact**: A-1 (split A-1.1: `assets/bin/Data/Managed/Metadata/global-metadata.dat`; split A-1.2: `lib/arm64-v8a/libunity.so`)
+- **Method**: Disassembled plain `il2cpp` methods `BRColorLabView.OnColorProfileChange` (`0x08ce6050`), `BRColorLabView.GetRangeVector` (`0x08ce6a30`), and `UIProgressBar.Set(float val, bool notify)` (`0x089a634c`).
+- **Observation**: When a player opens Customize Color on a slot, `BRColorLabView.OnColorProfileChange` (`0x08ce6050`) reads `Range.x` (`Range0 / 1000f`) and `Range.z` (`Range2 / 1000f`) from `BCGSColorGradingSetting` (`0x08ce6778`–`0x08ce678c`) and passes them directly to `UIProgressBar.set_value` (`0x089a6340` -> `UIProgressBar.Set` `0x089a634c`) on `ShadowThresholdBar` (`+0x60`) and `HighlightThresholdBar` (`+0x68`) without setting `Range.y` or `Range.w`. Inside `UIProgressBar.Set` (`0x089a634c`), `0x089a6370`–`0x089a6380` unconditionally clamps the input `val` to `[0.0f, 1.0f]` (`fcmp s8, #0.0; fcsel; fmov s0, #1.0; fcmp s8, s0; fcsel`). Consequently, any imported `Range2 > 1000` (including the default highlights falloff neighbor `1500` or an experimental HDR highlights handle like `2000`) is clamped to `1.0f` (`1000` raw — identical to the default `Range2 = 1000`!) the instant Customize Color opens. Furthermore, if either Range handle is moved (`OnThresholdRangeChange` -> `GetRangeVector` `0x08ce6a30`), `GetRangeVector` sets `Range = (shadow.value, shadow.value + 0.1f, highlight.value, highlight.value + 0.1f)` (`0.1f` at `.rodata` `0x3be6dc`), overwriting any custom `Range1`/`Range3` falloff width (including the default `1000 -> 1500` `+500` width) to `+100` raw (`E-0045`).
+- **Location**: `libunity.so` VAs `0x089a634c`–`0x089a6390`, `0x08ce6770`–`0x08ce67d0`, `0x08ce6a30`–`0x08ce6acc`; `.rodata` `0x3be6dc` (`0.1f`)
+- **Excerpt**:
+  ```
+  0x08ce6784: ldr  s8, [x20, #0x44]      ; s8 = dark.maxEffectiveLumaRange (Range0/1000f)
+  0x08ce678c: ldr  s9, [x20, #0x68]      ; s9 = middle.maxEffectiveLumaRange (Range2/1000f)
+  0x08ce6798: bl   #0x089a6340           ; ShadowThresholdBar.set_value(s8)
+  0x08ce67ac: bl   #0x089a6340           ; HighlightThresholdBar.set_value(s9)
+  ...
+  0x089a6370: fcmp s8, #0.0              ; UIProgressBar.Set: Clamp01(val)
+  0x089a6378: fcsel s8, s0, s8, mi
+  0x089a637c: fcmp s8, s1                ; s1 = 1.0f
+  0x089a6380: fcsel s9, s8, s1, le       ; > 1.0f snaps to 1.0f (1000 raw)!
+  ```
+- **Interpretation**: Explains the UI side of `E-0002` and `E-0066` ("out-of-range values reset to defaults"): any share code that tests `Range0` or `Range2` outside `0..1000` (or `Bri` outside `-1000..1000`, `Sat` outside `0..2000`) and verifies the result by opening Customize Color immediately sees `UIProgressBar.Set` clamp the slider to `[0, 1]` — which for `Range2 > 1000` is literally `1.0f = 1000`, the default Highlights handle! By contrast, if Customize Color is **not** opened, the imported `Range` floats stay active up to `ConstrainValue`'s `5.0f` (`5000`) ceiling (`E-0127`).
+- **Relates to**: E-0002, E-0045, E-0066, E-0127; H-1, H-8; Q-1, Q-5; issue #52, #53, T-20
+
+### E-0129: `BRColorLabView` maps Red@100 and Orange@0 to identical `H = 0.125f` (`125` raw) and reopens `125` as Orange@0, wraps `Hue = 1000` and `Tint = 0` to Red@0 via `Color.RGBToHSV`, and clamps `TintBar` to `[0.01f, 1.0f]` (`1%` floor)
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-5
+- **Artifact**: A-1 (split A-1.1: `assets/bin/Data/Managed/Metadata/global-metadata.dat`; split A-1.2: `lib/arm64-v8a/libunity.so`)
+- **Method**: Disassembled plain `il2cpp` methods `BRColorLabView.GetMasterColorKey` (`0x08ce67f0`), `BRColorLabView.GetCurAdvanceColorKey` (`0x08ce6910`), `BRColorLabView.OnColorProfileChange` (`0x08ce6050`), and `UnityEngine.Color.RGBToHSV` (`0x0aa46548`), and verified exact IEEE-754 `float32` round-trips across all `swatch` and `Hue`/`Tint` inputs.
+- **Observation**: Both `GetMasterColorKey` (`0x08ce67f0`) and `GetCurAdvanceColorKey` (`0x08ce6910`) compute `H = (swatchIdx + hueBar.value) * 45.0f / 360.0f` (`[0x31a1e0]` = `(45f, 360f, -1f, 2f)`): swatch `0` (`Red`) at `hueBar.value = 1.0f` (`100`) and swatch `1` (`Orange`) at `hueBar.value = 0.0f` (`0`) produce the bit-identical `float32` `H = 0.125f` (`125` raw), and swatch `7` (`Magenta`) at `1.0f` (`100`) produces `H = 1.0f` (`1000` raw). When Customize Color opens (`OnColorProfileChange` `0x08ce6050`), `Color.RGBToHSV` (`0x0aa46548`) recovers `(H, S, V)` from the `ColorKey.color` built by `HSVToRGB` (`E-0126`), then `OnColorProfileChange` computes `swatchIdx = (int)(H * 360.0f / 45.0f)` (`fcvtzs` at `0x08ce62bc` and `0x08ce6594`) and `hueSlider = (H - swatchIdx * 45.0f / 360.0f) / 0.125f` (`0x08ce62c8`–`0x08ce62dc`):
+  1. `H = 0.125f` (`125` raw) gives `0.125f * 360f / 45f = 1.0f` -> `swatchIdx = 1` (`Orange`), `hueSlider = 0.0f` (`0`), so Red@100 always reopens as Orange@0 (and generally `(swatch k, 100)` reopens as `(swatch (k+1) mod 8, 0)`).
+  2. `Hue = 1000` (`H = 1.0f`, `S > 0`) wraps in `HSVToRGB` (`sector = 6`) to pure Red `(1, 1-S, 1-S)`, for which `RGBToHSV` returns `H = 0.0f` (`swatchIdx = 0`, `hueSlider = 0.0f`); touching the zone in Customize Color and saving re-exports `0` instead of `1000`.
+  3. `Tint = 0` (`S = 0`) produces `(1, 1, 1)`, for which `RGBToHSV` returns `(H = 0, S = 0, V = 1)`, resetting any non-zero `Hue` stored alongside `Tint = 0` to Red@0 in the UI.
+  4. For both `TintBar` (`0x08ce62ec`–`0x08ce62fc`) and `AdvancedTintBar` (`0x08ce65cc`–`0x08ce65dc`), `OnColorProfileChange` explicitly clamps `S` to `[0.01f, 1.0f]` (`0.01f` at `.rodata` `0x3be190`) before `set_value`, placing the Tint slider at `1%` (`0.01f`, `10` raw) even when a neutral zone (`Tint = 0`) is loaded! (`SaveToLocal_New` only overwrites groups when the user interacts with that panel and confirms save.)
+- **Location**: `libunity.so` VAs `0x08ce6288`–`0x08ce6368`, `0x08ce6568`–`0x08ce6648`, `0x08ce67f0`–`0x08ce6a2c`, `0x0aa46548`–`0x0aa466fc`; `.rodata` `0x31a1e0` (`45f, 360f, -1f, 2f`), `0x3be190` (`0.01f`)
+- **Excerpt**:
+  ```
+  0x08ce6290: bl   #0x0aa46548           ; Color.RGBToHSV(master.color, out H, out S, out V)
+  0x08ce62b4: fmul s1, s0, s1            ; H * 360.0f
+  0x08ce62b8: fdiv s1, s1, s8            ; / 45.0f
+  0x08ce62bc: fcvtzs w23, s1             ; swatchIdx = (int)(H * 360f / 45f)  (0.125f -> 1)
+  0x08ce62d8: fsub s0, s0, s1            ; H - swatchIdx * 0.125f
+  0x08ce62dc: fdiv s1, s0, s2            ; hueSlider = rem / 0.125f
+  0x08ce62ec: fcmp s1, s0                ; TintBar clamp against s0 = 0.01f ([0x3be190])
+  0x08ce62f0: fcsel s0, s1, s0, pl       ; S = max(S, 0.01f) -> 1% floor!
+  ```
+- **Interpretation**: Directly answers the hue-wrap and swatch-boundary questions in **Q-5** (`H-2`, `#53`) at L3: every swatch boundary `125 * k` (`k = 1..7`) belongs canonically to swatch `k` at slider `0` when reopened, `k = 8` (`1000`) wraps to `(0, 0)`, `Tint = 0` erases `Hue` on `RGBToHSV` readback because achromatic `(1, 1, 1)` carries zero hue, and `OnColorProfileChange` imposes a `0.01f` (`1%` / `10` raw) lower clamp on `TintBar` / `AdvancedTintBar`.
+- **Relates to**: E-0044, E-0046, E-0126; H-2; Q-5; issue #53
+
+### E-0130: `GameCommon.UIRichSlider` routes bar tap and drag identically through `ScreenToValue`, formats only its display `UILabel` in `OnDigitChange`, and `SaveToLocal_New` / `SaveColorKeyToPrefs` quantize `float32 * 1000f` via `fcvtzs` truncation toward zero
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-5
+- **Artifact**: A-1 (split A-1.1: `assets/bin/Data/Managed/Metadata/global-metadata.dat`; split A-1.2: `lib/arm64-v8a/libunity.so`)
+- **Method**: Disassembled plain `il2cpp` methods `UIProgressBar..ctor` (`0x089a56d8`), `UIProgressBar.get_value` (`0x089a5b84`), and `GameCommon.UIRichSlider` methods `OnStart` (`0x0c5f3338`), `Update` (`0x0c5f7860`), `OnDigitChange` (`0x0c5f82cc`), `OnPressLeftBtn`/`OnPressRightBtn` (`0x0c5f87a4`/`0x0c5f884c`), `OnDragStart`/`OnDragForeground`/`OnPressBackground`/`OnDragBackground` (`0x0c5f8ca8`–`0x0c5f930c`), plus `SaveToLocal_New` (`0x0bbafcd0`) and `SaveColorKeyToPrefs` (`0x0bbb01e8`, XOR `0x9E` under `E-0061`).
+- **Observation**: Every slider in `BRColorLabView` (`td=3265`) has field type `GameCommon.UIRichSlider` (`td=7554`, subclass of `UISlider` -> `UIProgressBar`). Its input, label, and persistence paths separate cleanly:
+  1. **Tap vs drag vs `+/-`:** `OnPressBackground` (`0x0c5f8fac`), `OnDragBackground` (`0x0c5f91f8`), and `OnDragForeground` (`0x0c5f8d9c`) all convert touch coordinates via `UIProgressBar.ScreenToValue` -> `set_value` (`0x089a6340`). `UIProgressBar.get_value` (`0x089a5b84`) returns raw continuous `mValue` when `numberOfSteps <= 1` (`0x089a5b90`), or `round(mValue * (numberOfSteps - 1)) / (numberOfSteps - 1)` when `numberOfSteps >= 2`. Holding `-` (`mLeftBtn`, `+0x80`) or `+` (`mRightBtn`, `+0x88`) fires immediately on press (`mNextRespondPressTime = realtimeSinceStartup`, `0x0c5f8804`/`0x0c5f88ac`) and repeats every `0.1f` s (`0x3dcccccd` at `0x0c5f7aec`), adding `±mPressDeltaValue = ±1.0f / (mDigitRange - mMinDigitRange)` (`0x0c5f3800`–`0x0c5f3810`, i.e., `±0.01f` for a `0..100` range or `±0.005f` for `-100..100`).
+  2. **Display rounding is label-only:** `OnDigitChange` (`0x0c5f82cc`) computes `raw = get_value() * (mDigitRange - mMinDigitRange) + mMinDigitRange`: if `mRoundDown` (`+0x92`, set in `OnStart` `0x0c5f381c` iff `DigitValueStep == 1`) is true, it truncates `raw` via `fcvtzs` (`0x0c5f83cc`), else it snaps to `DigitValueStep` via `floorf(x + 0.5f)` (`Mathf.RoundToInt`, `0x0c5f8370`–`0x0c5f83c4`), and writes only to `mValueLabel.set_text` (`0x0c5f8614`). `BRColorLabView.GetMasterColorKey` / `GetCurAdvanceColorKey` read `UIProgressBar.get_value()` (`0x089a5b84`), **never** the rounded label int.
+  3. **Save truncation vs verbatim Share:** When saving from Customize Color, `SaveToLocal_New` (`0x0bbafcd0`, `0x0bbafeac`–`0x0bbaff00`) and `SaveColorKeyToPrefs` (`0x0bbb01e8`, `0x0bbb0368`–`0x0bbb051c`) multiply each `float32` by `1000.0f` (`[0x3bd008]`) and convert with `fcvtzs` (truncate toward zero), **not** `RoundToInt`. If a slot is imported via `ApplyPlanProfileCode` and re-exported via `OnShareBtnClick` without saving in Customize Color, all 22 ints stay bit-for-bit identical (`E-0124`); if Customize Color saves untouched non-slider-aligned ints (`numberOfSteps == 0`), `HSV -> RGB -> HSV` + `fcvtzs(x * 1000f)` preserves most values (`21`, `77`, `125`, `1013`), shifts 15 scalars in `[-1000..2000]` by `-1` toward zero (`±251, ±253, ±502, ±506, ±511, 1004, 1009, 1012, 1017, 1022`), and shifts rare `(Hue, Tint)` pairs by `1` ulp (e.g., `(333, 77) -> (332, 77)`).
+- **Location**: `libunity.so` VAs `0x089a5b84`–`0x089a5be0`, `0x0bbafeac`–`0x0bbaff04`, `0x0bbb0368`–`0x0bbb0520`, `0x0c5f37e8`–`0x0c5f3834`, `0x0c5f7860`–`0x0c5f7b04`, `0x0c5f82cc`–`0x0c5f8624`, `0x0c5f87a4`–`0x0c5f930c`
+- **Excerpt**:
+  ```
+  0x0c5f3808: sub  w8, w8, w9            ; mDigitRange - mMinDigitRange
+  0x0c5f380c: scvtf s0, w8
+  0x0c5f3810: fdiv s0, s1, s0            ; mPressDeltaValue = 1.0f / span
+  0x0c5f381c: cmp  w8, #1                ; DigitValueStep == 1?
+  0x0c5f3820: cset w8, eq                ; -> mRoundDown = true
+  ...
+  0x0c5f83cc: fcvtzs w21, s8             ; mRoundDown: truncate label int toward 0
+  ...
+  0x0bbb0368: fmul s0, s8, s9            ; SaveColorKeyToPrefs: hue * 1000.0f
+  0x0bbb036c: fcvtzs w23, s0             ; truncate toward 0 (not RoundToInt!)
+  ```
+- **Interpretation**: Resolves the code half of **Q-5** (`#53`): bar tap and bar drag share the exact same `ScreenToValue` -> `set_value` pipeline (so tap vs drag never differ in quantization), `+`/`-` steps by `1` display unit per `0.1s`, `OnDigitChange` only formats the text label, and `SaveToLocal_New` / `SaveColorKeyToPrefs` truncate `float32 * 1000f` via `fcvtzs`. Because `BRColorLabView`'s prefab lives inside hashed Unity bundles (`E-0012`, `E-0092`), the serialized inspector values of `UIProgressBar.numberOfSteps` (`0` continuous vs `101`/`201` stepped) and `UIRichSlider.DigitValueStep` remain the sole L1 in-game check in `#53`: dragging a Tint slider and re-exporting immediately distinguishes continuous (`numberOfSteps <= 1`, yielding non-multiples of `10` like `176`/`131` seen in `E-0040`) from stepped (`numberOfSteps = 101`, yielding multiples of `10` only).
+- **Relates to**: E-0040, E-0044, E-0061, E-0064, E-0124, E-0129; H-2; Q-5; issue #53
+
