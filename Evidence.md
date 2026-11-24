@@ -2119,3 +2119,16 @@ videos/dynamic/dynamic_rolelobby_ygx_jkr_lv0.mp4
 ```
 - **Interpretation**: This pack is the extracted first-download / frontend tree for Garena 1.6.59.3, not a match-map bundle and not a share-code store. It does include startup splash video and stills, plus lobby/frontend scene and video names, and a post-effect profile name (`CODPostEffectProfile`). The baked `StartVideo` would not run the engine auto-exposure pass seen as a hypothesis in E-0147. Whether that pass runs on a live `GameFrontEnd_Root_Team_City4K` render is not shown here, because the paks were not unpacked. The owner's 2026-11-24 statement that colour filters apply only in MP, BR and DMZ matches, not in the lobby or menus, is consistent with the absence of codec fields and share codes in this pack, and it argues against treating the frontend scene as the Graphic Style filter path. `CODPostEffectProfile` remains a named lead only. H-3 already notes that GameFrontEnd colour-pack values can differ from other profiles.
 - **Relates to**: Q-0; A-2; issue #55; E-0145; E-0147; H-3
+
+### E-0154: The base APK's local MonoBehaviour census finds no reference to its CODPostEffectChain MonoScript
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: A-1.1 `base.apk`, `assets/bin/Data` (split SHA-256 `938708201bc48bbb1279a66e88a3b00d7cb216109c5d4f380bd36fa412466300`)
+- **Method**: `scripts/assemble_apk.sh`; extract `assets/bin/Data/*` from the verified split into `workspace/apk/base/`; with Python 3.11.2 and UnityPy 1.25.4, run `workspace/tools/venv/bin/python scripts/find_posteffect_components.py --selftest` and then `workspace/tools/venv/bin/python scripts/find_posteffect_components.py workspace/apk/base/assets/bin/Data`. The script identifies the target by MonoScript class and namespace, reads each MonoBehaviour's script PPtr from its 28-byte header, resolves its file ID through the serialized file's external-reference table, and checks that PPtr against UnityPy's complete MonoBehaviour reader wherever that reader succeeds. It fails on unreadable scripts, malformed headers, or disagreement with that reader. Only the target class and references are reported.
+- **Observation**: UnityPy enumerates one MonoScript with empty namespace and class `CODPostEffectChain`, in `globalgamemanagers.assets` at path ID 24168. Among 726 local MonoBehaviours, 721 script references name `globalgamemanagers.assets`; none references that file and path ID together. All 726 headers and external file IDs were readable; 21 headers also matched the complete UnityPy MonoBehaviour reader. This census does not inspect asset packs or native assignments.
+- **Location**: A-1.1 `assets/bin/Data/globalgamemanagers.assets` (script path ID 24168) and the local serialized files in `assets/bin/Data`.
+- **Interpretation**: The local base-APK components cannot supply an observed serialized value for `UseOnePassWithHigh` through a reference to this target script. This does not establish a default or an absence of instances elsewhere: scene bundles, split assets and runtime assignment were not examined. Thus E-0096's High-tier input remains unresolved, and #59's in-game acceptance criteria remain open.
+- **Relates to**: E-0096, E-0102; Q-6; T-19, issue #59
