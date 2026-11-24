@@ -2388,3 +2388,47 @@ metadata type rows (pair 19):  19539 BaseSetting fields 131555–131556
 
   A second consequence is a **scale** warning: `HUE 51` produces a full cyan shift and `TINT 100` a full monochrome red. These sliders are not the subtle fine-tune that the profile integers (`hue 584`, `tint 233`) would suggest, so the code→panel mapping for HUE and TINT is not a simple linear rescale over the visible travel. The four group sliders in a pasted code are verified (E-0113); the *interpretation* of what those integers mean in colour terms is not, and should not be described as such until a swatch-by-swatch sweep is read.
 - **Relates to**: E-0053, E-0109, E-0110, E-0113, E-0114, E-0115; H-11; issue #70, T-23
+
+### E-0117: The `?` beside the style row pages through **still sample images, one per preset**, giving the first motion-free comparison: the five presets are five distinct grades, `SOFT` matches the `Soft` toggle already present in the metadata, and the ordering is measurable but not yet tied to the five source profiles
+
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-1, Q-2, Q-6
+- **Artifact**: owner-supplied `game_Screenshot_20261124-165648/50/51/53/54.jpg` (2644×1208). A `[?]` help button beside `BR MODE GRAPHIC STYLE` opens a modal titled `BR MODE GRAPHIC STYLE` / `CALL OF DUTY MOBILE` containing a 1045×515 **still** of a ferris-wheel / church / pine scene, with the preset name printed twice beneath it. The left/right arrows page between **stills**, one per preset.
+- **Method**: each of the five screenshots cropped to the identical sample-image rectangle (795,250)–(1840,765) and compared pairwise. Because the arrows page through stills, all five crops are the **same source frame**, so any difference is grade alone — no camera motion and no clip scroll. Verified two ways: an exhaustive offset search puts its minimum at **dx=0, dy=0** (residual 15.0, no offset does better), and the UI chrome outside the image differs by just 1.1–2.0 while the image interior differs by 10–29.
+- **Observation**: The five presets are **five genuinely different grades** on a pixel-identical still:
+
+  ```
+  pairwise mean |diff|, identical framing
+               Dynamic  Realistic  STANDARD\VERDANSK  Nostalgia  SOFT
+  Dynamic         0.00      10.17           28.81      18.22   10.80
+  Realistic      10.17       0.00           23.33      13.83   11.19
+  STANDARD       28.81      23.33            0.00      23.31   26.03
+  Nostalgia      18.22      13.83           23.31       0.00   14.29
+  SOFT           10.80      11.19           26.03      14.29    0.00
+  ```
+
+  Regional means show *what* differs — `STANDARD\VERDANSK CLASSIC` is the darkest and coolest at every zone, `Nostalgia` the brightest and warmest in sky, `SOFT` the desaturated one:
+
+  ```
+              sky RGB             wall RGB            grass RGB
+  Dynamic     138/183/207         136/122/106         100/ 95/ 87
+  Realistic   131/174/205         125/110/103          89/ 82/ 83
+  STANDARD    117/157/184         102/ 98/ 86          71/ 70/ 63
+  Nostalgia   149/165/175         122/107/ 92          89/ 79/ 72
+  SOFT        128/172/196         128/119/113          96/ 95/ 94
+  ```
+- **Location**: `evidence/media/E-0117-preset-samples-sheet.png` (five crops, labelled); source screenshots at `/tmp/arena-coding-uploads/`
+- **Excerpt**:
+  ```
+  labels read verbatim, twice each:
+    Dynamic | Realistic | STANDARD\VERDANSK CLASSIC | Nostalgia | SOFT
+  ```
+- **Interpretation**: This is the **first comparison in the whole task that is not confounded by camera motion**, and it should replace pixel comparison of gameplay screenshots as the method of choice (E-0114 lost most of its value to a camera move; E-0116 to a live editor). Three results:
+  (1) **The five presets are five grades.** They do not collapse to a small set — the pairwise matrix is well separated (10–29 units), unlike the owner's five gameplay stills where four of them were the same grade. Any earlier suspicion that the named presets are cosmetic is now dead.
+  (2) **`Nostalgia` is not neutral.** It is the *brightest and warmest* sample (sky 149/165/175, the highest red and lowest blue-green contrast), which is the opposite of the "Nostalgia = neutral reference" reading that the earlier mapping guess implied.
+  (3) **`SOFT` is not new after all.** E-0104 already records the metadata's five style toggles as `brGraphicStyle{BlackOps,ModernWarfare,Realistic,Soft,WarZone}Toggle`, so `Soft` was in the shipped files all along. What *is* new is that the live UI offers **six** items — `Dynamic`, `Realistic`, `STANDARD\\VERDANSK CLASSIC`, `Nostalgia`, `SOFT`, plus `Custom 1..5` — where the metadata has only five toggles and `Dynamic`, `Nostalgia` and `STANDARD\\VERDANSK CLASSIC` appear in neither. That is a live-list-versus-metadata mismatch to resolve, not a discovery of a sixth enum member.
+  This measurement **cannot** name which source profile each preset uses. It yields only a *relative* ordering of rendered grades, while A-1 yields absolute source profiles with nothing to render them onto. An earlier draft of this entry guessed `STANDARD\\VERDANSK CLASSIC` = `01WZ_` because both were the dimmest; that guess had no evidence behind it and is **withdrawn before it propagates** — a rendered output mean and a profile's internal integers are not comparable quantities.
+  This measurement **cannot** name which source profile each preset uses. It yields only a *relative* ordering of rendered grades, while A-1 yields absolute source profiles with nothing to render them onto. An earlier draft of this entry guessed `STANDARD\\VERDANSK CLASSIC` = `01WZ_` because both were the dimmest; that guess had no evidence behind it and is **withdrawn before it propagates** — a rendered output mean and a profile's internal integers are not comparable quantities.

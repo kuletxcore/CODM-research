@@ -85,3 +85,22 @@ Do not spend any more capture effort trying to read a named preset's values out 
 - It can be edited **during a live match** and re-grades the world in real time, so nothing needs to be restarted; a match restart cannot change what the panel shows.
 
 The only readout that works is the one in E-0113: paste a share code, open the panel, and read the values the code put there. Those are the *code's* values. What the named presets (Dynamic, Realistic, Nostalgia, …) contain internally is **not reachable from the UI at all** as far as we have found.
+
+---
+
+## 8. Correction: `COPY` is a cross-mode settings transfer, not a preset capture
+
+I previously suggested using `COPY` to move a named preset's grade into a Custom slot so it could be exported. **That is wrong.** The owner confirms `COPY` is a wholesale *settings* transfer between modes: it opens a `Select a mode to apply the settings from current mode` dialog listing `BR MODE`, `ZOMBIES CLASSIC`, `UNDEAD SIEGE`, `DMZ: RECON`, and ports the whole audio/graphics set across. It has nothing to do with presets or with the colour panel. Do not propose it again.
+
+The route that *does* give a motion-free comparison is the `[?]` button beside `BR MODE GRAPHIC STYLE` (E-0117): it opens a modal that pages through **still sample images, one per preset**, on a fixed ferris-wheel scene. Five presets, five clearly different grades, and because they are stills rather than video there is no camera motion or clip scroll to confound the reading. It still names no numbers, so it cannot by itself map a preset to a profile.
+
+Revised state of the routes:
+
+| route | gives | verdict |
+| --- | --- | --- |
+| paste a share code, read the panel | exact values the **code** carries | works (E-0113) |
+| `[?]` sample stills per preset | **relative** grade ordering, no numbers | works (E-0117) |
+| open the Custom editor and hope | nothing — always neutral | settled, dead (E-0116) |
+| `COPY` a preset into a Custom slot | nothing — cross-mode transfer only | dead (owner correction) |
+
+**The one lead left.** E-0117's five crops are renders of a *known scene*, and A-1's profiles are *known source values*. If the candidate profiles were pushed through the same transform and compared against those five crops, the preset→profile mapping would resolve without another capture. That is a workspace job, not a game job — and it needs the ACES block and the six `ColorKey` fields per band, which are already decoded (E-0105, E-0109).
