@@ -2546,3 +2546,23 @@ metadata type rows (pair 19):  19539 BaseSetting fields 131555–131556
   ```
 - **Interpretation**: On this client the colour-filter / grade UI exists only on the MP, BR and DMZ: Recon tabs, so share codes presumably do not apply to the two zombie modes. That is a UI observation only: these screenshots show the absence of the settings rows, not whether a fixed or inherited grade still renders during Zombies Classic or Undead Siege matches. That rendering question remains open.
 - **Relates to**: E-0118, E-0120; H-11; Q-6
+
+### E-0124: The owner reports the DMZ Default share code as `0_1_30_300_1000_1500_0_0_0_1000_0_0_0_1000_0_0_0_1000_0_0_0_1000`
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-1, Q-6
+- **Artifact**: n/a (external): owner statement in chat, 2026-11-24, Asia/Manila (t55u)
+- **Method**: The owner wrote the share-code string below as the "DMZ Default setup". The 22 integers were split on `_` and labelled with the field order already read in E-0063 / E-0064. No new screenshot of the share sheet was supplied. The string was also compared with the MP and BR defaults already recorded in E-0110, and, read-only, with the companion Filter Lab decoder in CODM-share-code-generator (`src/lib/codm.ts`: `DEFAULT_CODE`, `decode`, `gradePlan`). That repo was not modified.
+- **Observation**: The owner said, verbatim: "DMZ Default setup share code (probably the same as others): 0_1_30_300_1000_1500_0_0_0_1000_0_0_0_1000_0_0_0_1000_0_0_0_1000".
+- **Location**: owner chat, 2026-11-24, Asia/Manila
+- **Excerpt**:
+  ```
+  owner: DMZ Default setup share code (probably the same as others):
+  0_1_30_300_1000_1500_0_0_0_1000_0_0_0_1000_0_0_0_1000_0_0_0_1000
+  ```
+- **Interpretation**: Under the E-0063 / E-0064 codec this is field 0 (`ProfileIdx`) = 0, field 1 = 1, Range = 30/300/1000/1500, and the Master, Dark, Middle and Bright groups each `0_0_0_1000`. On the 0/1000 scale those group values already use, that is a neutral baseline: hue and tint 0 (no tint), brightness 0 (centred), and saturation weight 1000 (full / unscaled). The owner's guess that "the other modes' Default codes" match this string is a hypothesis, not part of the observation. It can already be checked against the owner-reported codes in E-0110: this DMZ string is identical to E-0110's BR default, and it is not the MP default, which was `0_1_50_300_1000_1500` with master `0_24_0_1000`. So "the same as others" holds for BR and is already false for MP, unless a later export revises those earlier codes.
+  On E-0121, the same `ProfileIdx = 0` and field 1 = 1 prefix appears on the DMZ, BR and MP defaults, even though the MP Range and master brightness differ. That extends E-0110's remark that a default code does not identify a mode: field 0 is 0 on all three reported Defaults, which is consistent with a shared default slot but does not test whether named styles such as Dynamic or Nostalgia use other `ProfileIdx` values. E-0121's named-preset mapping therefore stays a hypothesis.
+  In the companion Filter Lab decoder this exact string is `DEFAULT_CODE`. `decode` accepts it, `encode` round-trips it, `gradePlan` flags it `neutral` (identity keys `(1,1,1,1)` and zero deltas), and `applyGrade` skips the pixel loop, leaving the buffer unchanged. That is the site's own identity handling, not a new in-game measurement.
+- **Relates to**: E-0063, E-0064, E-0110, E-0121; H-1, H-11; Q-1, Q-6
