@@ -62,16 +62,16 @@ A per-key clamp caps `(bri, sat, minLuma, maxLuma)` at most `(1, 2, 5, 5)` (E-00
 
 ## 3. BCGS keys → shader uniforms
 
-`CalculateShaderUniformData` (E-0047, re-read at L3 in E-0149/E-0150) uploads four `vec4`s and **no texture**:
+`CalculateShaderUniformData` (E-0047, re-read at register level in E-0149/E-0150) uploads four `vec4`s and **no texture**:
 
-- `key0      = WB · Simple · dark            ` (the Shadows band with Simple folded in — *not* Simple on its own)
-- `key1Delta = WB · Simple · (mid − dark)    `
-- `key2Delta = WB · Simple · (bright − dark) `
+- `key0      = W(dark)`
+- `key1Delta = W(mid) − W(dark)`
+- `key2Delta = W(bright) − W(mid)`
 - `keyLerp   = (1/(midMin−darkMax), −darkMax/(midMin−darkMax), 1/(brightMin−midMax), −midMax/(brightMin−midMax))`
 
-where `WB · Simple · x` is `ApplyMasterOnRuntimeData(x)` (E-0151): one frame-wide factor built from Simple's colour, `1 + Simple.brightness` and the white point, applied identically to all three bands. The base key is the **Shadows** band, and each delta is measured against that base (E-0149); `masterKey` is never read directly in this method. The four out-slots are uploaded, in this order, to the material properties `key0`, `key1Delta`, `key2Delta`, `keyLerpData` (E-0150).
+where `W(x) = ApplyMasterOnRuntimeData(x)` is the Simple + white-balance fold (E-0151): one frame-wide factor built from Simple's colour, `1 + Simple.brightness` and the white point, applied identically to each band *before* the differences are taken. So the shader's constant term is the **Shadows** band and the two deltas are consecutive band steps (E-0149); `masterKey` is never read directly in this method. The four out-slots are uploaded, in this order, to the material properties `key0`, `key1Delta`, `key2Delta`, `keyLerpData` (E-0150). Because the fold is applied before subtracting, the Simple saturation offset appears twice in `key1Delta.w`/`key2Delta.w` with opposite signs and cancels only while the two band weights are equal; Simple's colour and brightness do not cancel.
 
-With the default Range that is `keyLerp ≈ (3.704, −0.111, 2.0, −2.0)`: dark→mid over luma 0.03–0.30, mid→bright over 1.0–1.5. Each ramp is exactly 0 at its handle and exactly 1 at its edge, so the chain is continuous at both edges.
+Feed it the default Range (handles `30/300/1000/1500`) as the raw handle values and you get `keyLerp = (2.703, −0.081, 10.0, −10.0)`; the `(3.704, −0.111, 2.0, −2.0)` quoted elsewhere in this repo implies `30/300/1000/1500` → `0.03/0.40/1.00/1.10`, i.e. that the **second** handle of each pair is `handle + 100`, not the first (E-0045 builds the vector as `(left, left + 0.1, right, right + 0.1)`). That mismatch is unresolved here. What is certain from the code is the shape: each ramp is exactly 0 at its own edge value and exactly 1 at the other, and because `CaculateRuntimeKeyLerpValue` reads `mid+0x28`/`mid+0x2c` and `dark+0x2c`/`bright+0x28`, the two ramps share their boundary values, so the chain is continuous at both handles.
 
 Apex (Cranked), default white balance — **E-0047's derivation, flagged**: 
 
@@ -82,7 +82,7 @@ Apex (Cranked), default white balance — **E-0047's derivation, flagged**:
 | `key2Delta` | `(−0.159, −0.068, 0.238, −0.020)` |
 | `keyLerp` | `(3.704, −0.111, 2.000, −2.000)` |
 
-> **Do not use this table as a test vector yet.** E-0149–E-0152 establish the *structure* above from code, but re-deriving these four numbers with the panel→key rules as recorded (E-0044's `bri = lerp(−1,1,x)`, `sat = 2x`; E-0046's key maths) does not reproduce them: with the Apex code from §1 a `bri` of `−0.40` makes the Shadows key negative, and `key0` comes out ≈`(−0.04, −0.04, −0.03, 2.96)` rather than `(1.137, 1.166, 0.883, 0.980)`. So either the panel→key scale factors, the per-group field order used in that derivation, or E-0047's arithmetic is wrong — the *composition* is now read, the *scale factors* are not re-verified. Treat the numbers as E-0047's and re-derive them before using them to fit or judge a preview (follow-up noted on #82).
+> **Do not use this table as a test vector yet.** E-0149–E-0152 establish the *structure* above from code, and the composition now reproduces E-0047's chain (`W(dark)`, `W(mid) − W(dark)`, `W(bright) − W(mid)`). But the *numbers* do not re-derive from the panel→key rules as recorded. With the Apex code from §1 and `bri = lerp(−1, 1, x)`, the Shadows brightness is `−0.40`, so `(1 + bri)` is `0.6` and `GetRuntimeKeyValue` multiplies by the Rec.601 luma of the swatch again, and `key0` comes out ≈`(−0.017, −0.018, −0.012, 3.96)` rather than `(1.137, 1.166, 0.883, 0.980)`. So at least one of these is wrong: the panel→key brightness convention (is brightness a `−1…1` offset from a neutral 0, or a `0…1` gain?), the luma-factor rule of E-0046, or E-0047's arithmetic. `keyLerp` has the same problem (previous paragraph). Re-derive before fitting or judging a preview; follow-up tracked on #82.
 
 ## 4. Per-pixel colour (the Uber shader)
 

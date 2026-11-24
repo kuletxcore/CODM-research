@@ -23,9 +23,11 @@ Three things this script exists to pin down, because each is easy to get wrong:
 
 What it checks (each has an assert, so a drift in the mapping fails loudly rather than printing a
 plausible-looking wrong answer):
-  1. E-0149  CalculateShaderUniformData reads the three band keys in slot order dark, middle, bright
-             and emits key0 = dark-into-master, key1Delta = mid-into-master - key0,
-             key2Delta = bright-into-master - mid-into-master. It never reads masterKey (+0x18).
+  1. E-0149  CalculateShaderUniformData emits key0 = W(dark), key1Delta = W(middle) - W(dark),
+             key2Delta = W(bright) - W(middle) (W = ApplyMasterOnRuntimeData). It never reads
+             masterKey (+0x18). This is resolved by trace_lanes(), a symbolic tracer over the float
+             lanes: an earlier hand read of the operand registers got the deltas wrong, so the check
+             is computed from the disassembly rather than asserted from a reading.
   2. E-0150  Both SetBCGSParam copies bind those four out-slots, in order, to the four property
              literals key0 / key1Delta / key2Delta / keyLerpData (E-0062's list + slot tables).
   3. E-0151  ApplyMasterOnRuntimeData's colour factor depends only on masterKey, never on the key it
@@ -228,6 +230,54 @@ def chain(b, va, n):
     return out
 
 
+BANDS = {0x18: 'master', 0x28: 'dark', 0x30: 'middle', 0x38: 'bright'}
+
+
+def trace_lanes(b, va=CALC_UNIFORMS, n=0x170):
+    """Symbolically execute the float lanes s0..s3 through the body and return {out-slot: lane-0 expr}.
+
+    Only the four things that touch the lanes are modelled: `GetRuntimeKeyValue` (produces
+    raw(<band>)[lane]), `ApplyMasterOnRuntimeData` (wraps in W(...)), `op_Subtraction` (lane-wise
+    s0..s3 - s4..s7) and the `fmov` / `stp` / `ldp` moves and spills. Anything unmodelled would leave
+    a '?' in the expression, which makes the asserts fail loudly instead of silently agreeing.
+    """
+    r = {i: '?' for i in range(32)}
+    stack, out, last = {}, {}, '?'
+    for ins in b.dis(va, n):
+        m, ops = ins.mnemonic, ins.op_str
+        if m == 'bl':
+            t = int(ops[1:], 16)
+            if t == GET_RUNTIME:
+                for i in range(4):
+                    r[i] = 'raw(%s)[%d]' % (last, i)
+            elif t == APPLY_MASTER:
+                for i in range(4):
+                    r[i] = r[i][2:-1] if r[i].startswith('W(') else 'W(%s)' % r[i]
+            elif t == 0xaac088c:   # Vector4.op_Subtraction: component-wise s0..s3 - s4..s7
+                a = [r[i] for i in range(4)]
+                for i in range(4):
+                    r[i] = '(%s - %s)' % (a[i], r[i + 4])
+        elif m == 'ldr' and 'x0, [x21,' in ops:
+            last = BANDS[int(ops.rsplit('#', 1)[1].rstrip(']'), 16)]
+        elif m == 'fmov' and ops.startswith('s'):
+            dst, src = [x.strip() for x in ops.split(',')]
+            if src.startswith('s') and src[1:].isdigit():
+                r[int(dst[1:])] = r[int(src[1:])]
+        elif m in ('stp', 'ldp') and '[sp' in ops:
+            p = [x.strip() for x in ops.split(',')]
+            off = int(ops.rsplit('#', 1)[1].rstrip(']'), 16) if '#' in ops else 0
+            if m == 'stp':
+                stack[off] = r[int(p[0][1:])]
+                stack[off + 4] = r[int(p[1][1:])]
+            else:
+                r[int(p[0][1:])] = stack.get(off, '?')
+                r[int(p[1][1:])] = stack.get(off + 4, '?')
+        elif m == 'stp' and ('[x23' in ops or '[x22' in ops or '[x20]' in ops or '[x20,' in ops):
+            slot = 'out%d' % {'x23': 1, 'x22': 2, 'x20': 3}[ops.rsplit('[', 1)[1][:3]]
+            out[slot] = r[int(ops.split(',')[0].strip()[1:])]
+    return out
+
+
 def main():
     try:
         import lief  # noqa: F401
@@ -266,6 +316,17 @@ def main():
     loads = [hex(x) for x in (0x28, 0x30, 0x38) if ('[x21, #%#x]' % x) in body]
     ok.append(('E-0149 reads dark/middle/bright only', loads == ['0x28', '0x30', '0x38']))
     ok.append(('E-0149 never reads masterKey (+0x18)', '[x21, #0x18]' not in body))
+
+    print('\nE-0149  symbolic lane trace of the four out-slots')
+    slots = trace_lanes(b)
+    for name in ('out1', 'out2', 'out3'):
+        print('   %-5s %s' % (name, slots.get(name, '?')))
+    # the first stp into each slot carries the *second* register pair, i.e. lane 2 (stp s1,s0,[x] = lo s1, hi s0)
+    ok.append(('E-0149 out1 = W(dark)', slots.get('out1') == 'W(raw(dark)[2])'))
+    ok.append(('E-0149 out2 = W(middle) - W(dark)',
+               slots.get('out2') == '(W(raw(middle)[2]) - W(raw(dark)[2]))'))
+    ok.append(('E-0149 out3 = W(bright) - W(middle)',
+               slots.get('out3') == '(W(raw(bright)[2]) - W(raw(middle)[2]))'))
 
     print('\nE-0150  property literals bound to the four out-slots, both SetBCGSParam copies')
     for meth, idx in LISTS:
