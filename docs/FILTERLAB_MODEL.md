@@ -42,6 +42,8 @@ Per-field raw → panel mapping (`decode`, and the inverse in `encode`):
 
 Defaults, which double as the neutral code: preset 0, enabled 1, handles 30/300/1000/1500, then `0_0_0_1000` for each of the four groups. Range handles run 0–1000 because "the game refuses a code with a handle past 1000 and imports the default instead" (README, marked confirmed in game).
 
+**But "the default" is per mode** (E-0110). Read off the live game: BR default is the neutral ladder above, MP default is `0_1_50_300_1000_1500_0_24_0_1000_…` — one Range handle 50 instead of 30, and master brightness 24 instead of 0 (panel 51.2). So a Filter Lab preview that hard-codes the neutral code as "the game default" is reproducing the BR default, not the MP one; the difference is one panel point and is safe to ignore visually, but it should be named if the app ever displays a "reset to default" state per mode.
+
 Validation (`decode`) — all of it is a guess the parser should settle:
 
 - exactly 22 parts, each matching `^-?\d{1,5}$`;

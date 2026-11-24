@@ -1,6 +1,6 @@
 # Decoding the five Graphic Style presets into share codes
 
-**Answer first, caveat second.** A-1 ships real per-style grades for its preset family, and every one of them can be expressed in the 22-integer share-code format — but **none of the presets is stored as a share code**, and the file that would say "preset *Realistic* = profile *03RH_*" was not readable, so the preset↔profile assignment below is a **name-prefix inference (L0)**, not a reading. The numbers, the conversion and the two things a code provably cannot carry are evidence-backed.
+**Answer first, caveat second.** A-1 ships real per-style grades for its preset family, and every one of them can be expressed in the 22-integer share-code format — but **none of the presets is stored as a share code, and since 2026-11-24 we know presets cannot be exported at all**: only the five Custom slots carry Share/Apply, and the live game's preset names do not exist in the A-1 files (E-0111). The numbers, the conversion and the two things a code provably cannot carry are evidence-backed; the **preset↔profile assignment is not**, and §6 explains why it now has to be settled behaviourally rather than by name (E-0112).
 
 Sources: E-0104 (the profile family and the style toggles), E-0105 (`ColorKey` is six fields, 132 B per grade, ACES at +308), E-0106 (the shipped values), E-0107 (the encoder, verified against the owner-confirmed Apex code). Reproduction scripts are in `workspace/` and are not committed (rule 2).
 
@@ -8,7 +8,7 @@ Sources: E-0104 (the profile family and the style toggles), E-0105 (`ColorKey` i
 
 ## 1. What the game actually ships
 
-| Asset (A-1.4, `scenes$map$br$br_desert4k#other.pak`) | White point (dark key float 0) | Look | Best-fit preset |
+| Asset (A-1.4, `scenes$map$br$br_desert4k#other.pak`) | White point (dark key float 0) | Look | Name-prefix guess (**not** a reading — see E-0111) |
 | --- | --- | --- | --- |
 | `01BO_Post-EffectProfile` | 6200 K | cool cyan-blue shadows, +sat shadows | **Black Ops** |
 | `01WZ_Post-EffectProfile` | 6800 K | warm, flattened, −sat shadows | **WarZone** |
@@ -17,7 +17,7 @@ Sources: E-0104 (the profile family and the style toggles), E-0105 (`ColorKey` i
 | `4kBR_Post-EffectProfile_GreyColor` | 6200 K | `01BO_` keys with master sat 0.10 | BR greyscale helper |
 | `01AW_Post-EffectProfile` | 7000 K | all keys neutral | **not** Advanced Warfare — see §8 |
 
-The metadata names exactly five style toggles, `brGraphicStyle{BlackOps,ModernWarfare,Realistic,Soft,WarZone}Toggle`, and `GraphicStyleContainer` carries `MaxGraphicStyleCount` (E-0104). **Dynamic, Standard and Soft have no name-matched profile among these six**, so their rows cannot even be guessed from prefixes. Note also that the UI labels you listed (Dynamic, Realistic, Standard, WarZone, Soft) and the metadata's style vocabulary differ: the metadata's five are Black Ops, Modern Warfare, Realistic, Soft, WarZone (E-0018/E-0028 name the UI set).
+The 1.0.60 metadata names five style toggles, `brGraphicStyle{BlackOps,ModernWarfare,Realistic,Soft,WarZone}Toggle`, and `GraphicStyleContainer` carries `MaxGraphicStyleCount` (E-0104) — but its **enum has only four styles**, `Realistic, BlackOps, ModernWarfare, WarZone`, with no `Soft` (E-0111). So the "Best-fit preset" column above is a **name convenience, not a finding**, and it is now known to be the wrong vocabulary for the live game: the current build's screens use `Dynamic`, `Realistic`, `STANDARD\VERDANSK CLASSIC`, `Nostalgia` and `Custom 1..5` (BR) or `DEFAULT` and `Custom 1..5` (MP), and **none of those names except Realistic exists in the files at all**. Dynamic, Standard, VERDANSK, Nostalgia and Soft therefore cannot be matched from A-1 by name, and §6 is the only remaining route.
 
 ## 2. Every shipped field, for the record
 
@@ -72,7 +72,9 @@ Range is mapped here as `(dark.max, mid.min, mid.max, bright.min) × 1000`, whic
 01AW_  →  0_1_0_500_816_980_0_0_0_1000_0_0_0_1000_0_0_0_1000_0_0_0_1000
 ```
 
-Reading `01WZ_` as an example: WarZone = master hue 59° (warm, tint 0.15) +20 % brightness; shadows hue 247° (blue-violet) tint 0.18, −30 % brightness, sat 0.80; midtones hue 220° (blue) tint 0.24, +30 %, sat 0.80; highlights hue 97° (yellow-green) tint 0.08, +30 %.
+Reading `01WZ_` as an example: master hue 59° (warm, tint 0.15) +20 % brightness; shadows hue 247° (blue-violet) tint 0.18, −30 % brightness, sat 0.80; midtones hue 220° (blue) tint 0.24, +30 %, sat 0.80; highlights hue 97° (yellow-green) tint 0.08, +30 %.
+
+The Range numbers in these codes are the **weakest** part of them, and E-0110 now shows why: the quartet is a set of four ramp boundaries where a key whose bounds are equal-or-inverted is a **disabled band**, and the shipped profiles mix the two conventions (e.g. `02MW_`'s `0.123` dark max against `0.662` mid max is a genuine gap, while `01AW_`'s `0.000` dark max is a switched-off band). Treat Range as "approximately where the bands sit" and the four group quadruples as decodes. The two live reference codes in §6.3 are the calibration point: `30/300/1000/1500` is the neutral ladder, `50/300/...` is MP's.
 
 If the intended use is Filter Lab previews, the neutral `01AW_` code is exactly the game's neutral default and is a safe baseline; the other five change the look.
 
@@ -87,22 +89,29 @@ So the codes above are the closest a share code can come; a preview or an import
 
 ## 6. Settling the one open thing (L0 → L1)
 
-The preset↔profile link is not in a readable file. Settle it on the phone, in this order — **the first line is the money shot**. There is exactly one useful move on the Graphic Style screen, and it is *not* Customize Color.
+**Status: re-scoped on 2026-11-24 by in-game evidence (E-0110 to E-0112).** Two things changed the plan:
 
-### 6.1 Step 1: tap Share (one tap, closes it outright)
+1. **Presets cannot be exported.** The screen's type tree gives five preset toggles with **no** edit or disable control, and `Custom1..5` as the only slots that carry `Share`/`Apply` (E-0111). A preset is baked; there is no Copy/Share entry point on it, which matches the in-game behaviour (the `COPY` at the bottom of the screen belongs to a Custom slot). So the previous "tap Share on a preset" step is dead — only a Custom slot produces a code.
+2. **The preset names in the live game are not in the files.** The live BR list reads `Dynamic`, `Realistic`, `STANDARD\VERDANSK CLASSIC`, `Nostalgia`, Custom 1–5 — and `Nostalgia` has **zero** hits in the 1.0.60 metadata and in the 2.4 GB decoded Main stream, `Dynamic` has 117 literal hits none of them style-related, and `VERDANSK CLASSIC` has no style string either. Meanwhile the build's own enum has four styles — `Realistic, BlackOps, ModernWarfare, WarZone`, no `Soft` (E-0111). The live build is ahead of A-1, so no name→profile mapping can be settled from A-1 by name.
 
-The screen's own type tree (E-0109) has `ShareBtn`, `ApplyCodeInput` and `ApplyBtn`, plus `GraphicStyleShareIndex` / `GraphicStyleApplyIndex` on `GraphicStyleContainer`. It has **no Copy button** — the `Copy*` view names in the metadata belong to loadout plans and sensitivity share codes, not to styles.
+What is left is behavioural: **stack the shipped grades on top of a Custom slot and look at them**. That is a five-minute test and it is decisive.
 
-So: **Settings → Audio and Graphics → your mode tab → Graphic Style → select a preset → tap Share.** Two outcomes, both useful:
+### 6.1 The test (it inverts §4's direction)
 
-- **A code string appears** (22 ints, or anything `_`-joined). Screenshot it. That is the style's stored code, and §4 tells you which profile it matches — the link closes with no readout at all, including for **Dynamic** and **Standard**, which no prefix here covers.
-- **Nothing readable appears** (a platform share sheet only, or a "plan" that needs a saved slot first). Then fall through to 6.2 — and note in the issue that Share is *plan*-scoped, not preset-scoped.
+A Custom slot accepts a pasted code (`ApplyCodeInput` + `ApplyBtn`), and a code made from a shipped profile **does** land on the panel — that is confirmed against three in-game codes now (E-0107, E-0110). So:
 
-If Share needs a saved plan first, make one: `PlanIndex1–5` with an `EditBtnObj` per slot means you can copy a preset into a slot and share that.
+1. Open **Customize Color** from **MP mode** (this is `DEFAULT` for MP; the BR default differs by one brightness integer and 20 in a Range handle, E-0110).
+2. Paste each §4 candidate one at a time through **Import**, apply, and screenshot the same view of the same map.
+3. Keep the five preset screenshots from step 0 (the same map, same spot): those are the targets.
+4. A candidate whose screenshot is indistinguishable from a preset names that preset — **not** because the names matched, but because the pixels did. This is the only route left, and it also validates §3's mapping at the same time.
 
-### 6.2 Step 2: read Customize Color against this table
+Caveat that will waste your time: **a code drops the white point and the band edges** (§5), so a match will be close but never bit-exact — expect the candidate to be slightly cooler or warmer. Compare shadows/midtones colour and the brightness ladder, not the overall cast.
 
-Select a preset, open **Customize Color**, and read four groups: Hue (swatch + slider), Tint, Brightness, Saturation. Compare with the predictions below — these are the shipped floats run back through the panel mapping (hue = swatch × 45° + slider, tint = chroma × 100, brightness = 50 + 50 × offset, saturation = 50 × sat). Group order assumed: master → Simple, dark → Shadows, middle → Midtones, bright → Highlights.
+### 6.2 What the panel itself is worth (and is not)
+
+The on-screen lists are **per mode and different from each other**: MP shows `DEFAULT` + `CUSTOM 1..5` with no style names at all, BR shows `Dynamic / Realistic / STANDARD\VERDANSK CLASSIC / Nostalgia / Custom 1..5`, and DMZ: Recon shows `Dynamic / Nostalgia / Custom 1..5` with `SHARE` and `IMPORT` rows under it. Nothing in the 1.0.60 enum can express a per-mode preset list (four styles, no mode, no such names, E-0111) — so A-1 **predates** the current style set, and the mode-specific lists are the strongest single argument for that.
+
+Customize Color is still readable and still useful as a *description* of a Custom slot; the predicted panel values for the shipped profiles are the table below. What it cannot do is rank presets, because a preset has no editable readout to open — the `GO` on `CUSTOMIZE COLOR` opens the editor for the **current slot**, not for a preset.
 
 | Profile | Simple (H · T · B · S) | Shadows | Midtones | Highlights |
 | --- | --- | --- | --- | --- |
@@ -114,31 +123,38 @@ Select a preset, open **Customize Color**, and read four groups: Hue (swatch + s
 | `4kBR_…_GreyColor` | Red+0 · 0 · 55 · **5** | = `01BO_` | = `01BO_` | = `01BO_` |
 | `01AlchemyStars_` 6500 K | neutral 50/50 everywhere | neutral | neutral | neutral |
 
-**`01BO_` and `03RH_` are the pair that will confuse you, so read the brightness column first.** Both have a neutral Simple group and cyan shadows at nearly the same hue; what separates them is the *shape* of the brightness column. `01BO_` climbs and stays up — 55 / 58 / 60 / 60 — while `03RH_` spikes once and drops back to neutral — 50 / **67** / 50 / 51. Second tiebreak, if the panel exposes it: master saturation, 50 for `01BO_` against 47 for `03RH_`. If both presets read the same on all four groups, that is the "no row matches" outcome, not a rounding error.
+**`01BO_` and `03RH_` are the confusable pair**: same shadows hue, different brightness *shape* — `01BO_` climbs and stays up (55 / 58 / 60 / 60), `03RH_` spikes once and drops back (50 / **67** / 50 / 51). Second tiebreak, master saturation 50 vs 47.
 
-`01AW_` and `01AlchemyStars_` are all-neutral and differ only in luma ranges, which the panel does not show — so if you land on an all-neutral panel, the readout cannot tell them apart; that is not a failed test.
+### 6.3 Reference codes (in-game, verified)
 
-### 6.3 Step 3: paste a §4 code back in (this tests the codes, not the link)
+These two are real, pasted from the live build, and they decode cleanly through `workspace/encode.py` (E-0110):
 
-`ApplyCodeInput` + `ApplyBtn` mean the game will take a 22-int code. Paste each §4 candidate in, apply, and read the resulting Customize Color panel. If the panel equals what §4 predicted, the decoder's mapping is confirmed against the game's own encoder; if it doesn't, §3's mapping is wrong and §4's codes need re-deriving. This is the only way to validate the codes, because **no preset ships as a code** (§4) — so there is nothing in the files to diff against.
+```
+MP default   0_1_50_300_1000_1500_0_24_0_1000_0_0_0_1000_0_0_0_1000_0_0_0_1000
+BR default   0_1_30_300_1000_1500_0_0_0_1000_0_0_0_1000_0_0_0_1000_0_0_0_1000
+```
+
+The MP one differs from the neutral code by a **single integer**: master brightness `+24` → panel Brightness **51.2**, not 50. That is one panel point. So the widely-reported "BR is warmer/darker than MP" impression is **not** in these defaults — if the two modes differ on screen for the same preset, it is the preset or the scene, not the default code.
+
+Note what the neutral code's Range quartet matches in the files: `30/300/1000/1500` reproduces `ScenesRoot_YGX_EventMinigame_Post-EffectProfile` exactly, and that profile is 6500 K, fully neutral, with exposure 2.8 and a **`0.816 → 0.980` gap** between its mid and bright bands. That gap is a real visible discontinuity which no share code can express (§5) — so the shipped neutral ladder is the closest a code can come to the game's own neutral, not an exact copy of it.
 
 ### 6.4 What each outcome proves
 
 | Outcome | Conclusion | What to record |
 | --- | --- | --- |
-| Share on a preset yields a code that matches a §4 row | **L1** — style→profile read off the running game | the code string + preset name |
-| Customize Color matches exactly one §4 row | **L1** by readout | screenshot + preset name |
-| Customize Color matches no row | the panel is not the profile (it is a copy-on-edit layer, or a different mapping) | the readouts anyway — that is a real negative result |
-| All five presets read identical | presets are not per-profile at all | the five readouts |
+| One candidate code visually matches one preset | **L1** — style↔profile settled behaviourally | the code + the preset name + the two screenshots |
+| Two candidates both match | the presets are not per-profile (or the code drops too much, §5) | which two, and what differs |
+| No candidate matches | the live presets use grades that are not in A-1 at all | the five screenshots — a real negative result, and evidence the build moved |
+| All five presets look identical | the presets are cosmetic labels over one grade | the five screenshots |
 
 ### 6.5 Caveats that will otherwise fake a failure
 
-- **Hue snaps to 45° swatches.** The panel can only say "swatch + slider %", so a raw hue of 214° *must* appear as Cyan + 76 %; a readout of "Cyan, a bit past halfway" is a match, not a miss. Swatch names are our labels for the eight 45° positions, not strings from the game.
-- **Gamut, not angle.** `01WZ_` shadows sit at 0.991, 0.967, 1.000 — a hue of 246° with chroma 0.033 *of the master*. If the panel reports a much larger tint number, the panel is normalising differently and only the hue is comparable.
-- **Only WarZone and Realistic name-match** across the three vocabularies (UI: Dynamic/Realistic/Standard/WarZone/Soft, E-0028; toggles: Black Ops/Modern Warfare/Realistic/Soft/WarZone, E-0018; profiles: BO/WZ/MW/RH/AW/grey). So **WarZone is the confidence probe** — if `01WZ_`'s warm-Simple / blue-Shadows / cyan-Mids pattern appears under WarZone, the mapping is right and the remaining presets can be labelled from the table. Dynamic and Standard can *only* be identified this way.
-- **Soft has no candidate at all** unless it is `01AW_` or the grey helper; the grey helper is 90 % desaturated (`4kBR_` Simple sat 5), which would look obviously flat, so if Soft looks normal-saturated, Soft ≠ grey.
+- **Hue snaps to 45° swatches.** The panel can only say "swatch + slider %", so a raw hue of 214° *must* appear as Cyan + 76 %. Swatch names are our labels, not strings from the game.
+- **`01AW_` and `01AlchemyStars_` are all-neutral** and separable only by exposure and band edges, neither of which the panel shows. Two neutral panels are not a failed test.
+- **A code cannot carry `masterTemperature` or a band edge** (§5), so a match is never bit-exact.
+- **The old three-vocabulary table is obsolete.** UI names (Dynamic/Realistic/Standard/WarZone/Soft), the 1.0.60 toggle names (Black Ops/Modern Warfare/Realistic/Soft/WarZone) and the asset prefixes (BO/WZ/MW/RH/AW/grey) only coincided on WarZone and Realistic, and E-0111 shows the first two vocabularies are from different builds. Do not rank-match names.
 
-A screenshot of each readout closes it; issue #70 has the checklist.
+Issue #70 has the checklist.
 
 ## 7. What was NOT done, and why
 

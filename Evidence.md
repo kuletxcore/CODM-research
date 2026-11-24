@@ -80,7 +80,7 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 | H-8 | Range handles are positions in linear light; with the default highlights range (1000, 1500) the Highlights group has no effect. | L3 supported for the ramps, qualified for default Highlights: linear `saturate` ramps on Rec.709 luma; default Highlights weight 0 for every *un-bloomed* LDR pixel (E-0050, E-0054), but bloom is added before the grade and the sum is not clamped, so luma can exceed 1 (E-0071) | E-0003, E-0021, E-0045, E-0047, E-0050, E-0054, E-0071 |
 | H-9 | The game is built on Unity with IL2CPP, so filter logic splits between C# (compiled native code + `global-metadata.dat`) and shaders/LUTs in asset bundles. Refined by E-0008: there is no `libil2cpp.so`; the compiled code is most likely inside a 275 MB `libunity.so`. | L2 | E-0004, E-0008, E-0010, E-0011, E-0025, E-0026, E-0061 |
 | H-10 | The filter is built on Unity's own "Shadows, Midtones, Highlights" colour adjustment (which also has 4 range values: shadows start/end, highlights start/end), probably baked into a LUT. | L3 refuted for the displayed path: Uber fragment is pure arithmetic on four uniforms, no LUT sampler (E-0050). Custom BCGS, not Unity's stock SMH adjustment. | E-0004, E-0021, E-0022, E-0023, E-0027, E-0030, E-0047, E-0048, E-0050 |
-| H-11 | The five Graphic Style presets (Dynamic, Realistic, Standard, WarZone, Soft) are per-style `CODPostEffectProfile` assets whose `BCGSColorGradingSetting` values are the presets, so each has an equivalent 22-int share code. | L2 for "per-style profile assets with real grades exist" (E-0104, E-0106); L3 for the code round-trip (E-0107). L0 for the style→profile assignment: names match BO/WZ/MW, but Dynamic/Standard/Soft have no name-matched profile and the PPtr link was not read. Structural gap: a code cannot carry `masterTemperature` or a key's luma range. | E-0104, E-0105, E-0106, E-0107 |
+| H-11 | The five Graphic Style presets (Dynamic, Realistic, Standard, WarZone, Soft) are per-style `CODPostEffectProfile` assets whose `BCGSColorGradingSetting` values are the presets, so each has an equivalent 22-int share code. | **Partly refuted, partly re-scoped.** L2 for "per-style profile assets with real grades exist" (E-0104, E-0106). L3 for the code round-trip, now confirmed against three in-game codes (E-0107, E-0110). **Refuted for "each has an equivalent share code": presets cannot be exported** — the preset row has no edit/share control and only `Custom1..5` carry Share/Apply (E-0111). The name→profile assignment is **not merely unproven, it is unresolvable from A-1**: the live game's preset names (`Dynamic`, `Nostalgia`, `STANDARD\\VERDANSK CLASSIC`) are absent from the 1.0.60 files, whose enum has four styles and no `Soft` (E-0111). Remaining route is behavioural (E-0112), and it will never be exact: a code cannot carry `masterTemperature`, an exposure, or a band edge (E-0110). | E-0104, E-0105, E-0106, E-0107, E-0110, E-0111, E-0112 |
 
 ## Entries
 
@@ -2193,3 +2193,80 @@ metadata type rows (pair 19):  19539 BaseSetting fields 131555–131556
   ```
 - **Interpretation**: The cheapest possible close of T-23 is now a **Share tap on a preset**, not a four-group readout: if Share surfaces the style's code, §4 identifies the profile outright and Dynamic/Standard are covered too — the two presets no prefix in the file set can name. Customize Color is the fallback, and the table above makes it a pure comparison exercise; its two usable discriminators are shadows-brightness (`01BO_` 58 vs `03RH_` 67, identical hues) and master saturation (50 vs 47). Two of the seven profiles (`01AW_`, `01AlchemyStars_`) are all-neutral and separable only by luma ranges, which the panel does not display, so an all-neutral readout is not a failed test. `ApplyCodeInput` gives a second, independent test with no phone-UI ambiguity: paste a §4 candidate, apply, read the panel back — that validates §3's mapping against the game's own encoder, which is otherwise unverifiable because no preset ships as a code.
 - **Relates to**: E-0018, E-0028, E-0104, E-0105, E-0106, E-0107, E-0075; Q-6; issue #70, T-23
+
+### E-0110: The MP default share code carries brightness +24 in its master group, and the neutral BR default `0_1_30_300_1000_1500_…` reproduces a shipped event profile's Range quartet exactly
+
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-1, Q-5, Q-6
+- **Artifact**: owner-supplied in-game share codes (MP default and BR default, from the Customize Color share sheet on the current live build); A-1.4 decoded Main stream; E-0063/E-0064 field order; E-0105 profile layout; `workspace/encode.py`
+- **Method**: both codes split on `_` and run forward through the verified encoder (E-0107); the resulting Range quadruples compared against every shipped profile's luma floats (`dark.max, mid.min, mid.max, bright.min` at +68/+96/+100/+132 from the profile base); the seven style profiles plus `MP_TrainingGround_New_Post-EffectProfile` and `ScenesRoot_YGX_EventMinigame_Post-EffectProfile` decoded field-by-field, including the ACES block at +308.
+- **Observation**: The two owner codes, field order per E-0063:
+  ```
+  BR default  0_1_30_300_1000_1500 | master 0_0_0_1000 | dark 0_0_0_1000 | mid 0_0_0_1000 | bright 0_0_0_1000
+  MP default  0_1_50_300_1000_1500 | master 0_24_0_1000 | dark 0_0_0_1000 | mid 0_0_0_1000 | bright 0_0_0_1000
+  ```
+  `24` sits in master-group field 1, which is the **brightness** integer under the group order `hue, tint, brightness, saturation` (E-0053): the MP default is master brightness +0.024, i.e. panel Brightness 51.2, not 50 — small, but non-zero and warm-free (tint 0, hue 0, sat 1.0). Encoded key0: BR `(1, 1, 1, 1)` with `keyLerp (3.704, −0.111, 2.0, −2.0)`; MP `(1.000, 0.976, 0.976, 1.000)` with `keyLerp (4.0, −0.2, 2.0, −2.0)` — MP's channels arrive 2.4 % low and are lifted back in all three colour channels, which is arithmetically identical to the tint-zero master lift. **The BR default's Range quartet `(0.030, 0.300, 1.000, 1.500)` is exactly `ScenesRoot_YGX_EventMinigame_Post-EffectProfile`** (6500 K, all keys `(1,1,1)`, ranges `0.000-1.600 / 0.000-0.000 / 0.147-0.425 / 1.360-1.600`, exposure 2.8). The MP default's `(0.050, 0.300, 1.000, 1.500)` is one value off `01AlchemyStars_Post-EffectProfile` (`0.000-1.600 / 0.000-0.050 / 0.300-1.000 / 1.500-1.600`, 6500 K, neutral). Two further file quirks: `MP_TrainingGround_New_Post-EffectProfile` decodes cleanly through master/dark/middle but its **bright key and ACES block overlap a text string** (no exposure value either), and every style profile stores `exposure = 0.0` while the event-minigame profile that the neutral code matches stores `2.8`.
+- **Location**: `ScenesRoot_YGX_EventMinigame_Post-EffectProfile` `0xbc8acee`; `01AlchemyStars_Post-EffectProfile` `0x12126799`; `MP_TrainingGround_New_Post-EffectProfile` `0x62f3f96`; style profiles `0x121263b5`–`0x12127ae1`
+- **Excerpt**:
+  ```
+  BR default Range 30/300/1000/1500 -> ScenesRoot_YGX_EventMinigame  0.000-1.600 0.000-0.000 0.147-0.425 1.360-1.600
+  MP default Range 50/300/1000/1500 -> 01AlchemyStars               0.000-1.600 0.000-0.050 0.300-1.000 1.500-1.600
+  MP default master 0_24_0_1000     -> brightness +0.024 -> panel 51.2
+  ```
+- **Interpretation**: The Range quartet behaves as **four ramp boundaries in luma**, not as "dark.max, mid.min, mid.max, bright.min" in the literal sense used in E-0106 and §4: the neutral default `30/300/1000/1500` matches a profile whose dark key has `max = 0.000`, so a key whose bounds are equal-or-inverted is a **disabled band** and the ramp edge is carried by the other end of the pair. That reading explains two file oddities at once — `01AW_`'s `dark.max = 0.000` (band off, not "ends at zero") and its `0.816 → 0.980` gap (a real visible discontinuity that no code can express, which is what a "sharp transitions" style would look like on screen). It also means the neutral ladder is family-wide rather than per-mode, and that a code cannot identify a mode at all: both owner codes carry `ProfileIdx = 0`, `Profile = 1`. The forward encoder is now confirmed against **three** independent in-game artifacts (Apex, MP default, BR default).
+- **Relates to**: E-0044, E-0053, E-0063, E-0064, E-0105, E-0106, E-0107, E-0109; H-1, H-11; issue #70, T-23
+
+### E-0111: The build's enum has four Graphic Styles (Realistic, Black Ops, Modern Warfare, WarZone — no Soft), and the preset row is copy-only: no preset has an edit or disable control, only `Custom1..5` do
+
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-5, Q-6
+- **Artifact**: A-1.1 `global-metadata.dat`; A-1.4 decoded Main stream; owner-supplied screenshots of the in-game Graphic Style screen (MP mode, BR mode, DMZ: Recon)
+- **Method**: type-tree dump with field stride 10 B of `GraphicStyle` (typedef row 23192), `GraphicStylePlanIndex` (row 49267), `SettingsSystemGraphicBrGraphicStyleArea` (row 49512) and `SettingPopupGraphicStyleTemplate` (row 49089); literal-pool scan of the metadata (29,685 literals) and of the decoded Main stream for every on-screen name in those screenshots.
+- **Observation**: `GraphicStyle` has exactly **four** members — `Realistic, BlackOps, ModernWarfare, WarZone` (plus `value__`, `Count`) — and **no `Soft`**, although the screen still carries five preset toggles and five plan slots. The split is structural:
+  ```
+  preset toggles: 5 (…Realistic, …BlackOps, …ModernWarfare, …Soft, …WarZone)   EditBtn / DisableBC: 0
+  plan slots:     5 PlanIndex1..5 {Toggle, DisableBC, EditBtnObj}              EditBtnObj: 5
+  GraphicStylePlanIndex enum: None, Custom1, Custom2, Custom3, Custom4, Custom5
+  ```
+  `Nostalgia` has **0 hits** in the metadata and **0** in the 2.4 GB decoded Main stream; `Dynamic` has 117 literal hits, none connected to Graphic Style; `VERDANSK CLASSIC` (the on-screen `STANDARD\VERDANSK CLASSIC` label) has no string either. The style strings the build does carry are LOC keys — `LOC_SSV_GRAPHIC_STYLE{,_COLORFUL,_REALISTIC,_SOFT,_SOFTSTYLE,_WARZONE}` and `LOC_SSV_SYSTEM_GRAPHIC_STYLE_{SHARE_BTN,APPLY_BTN,TAB1,TAB2}` plus `…_BRGRAPHICSTYLE_CUSTOM1..5` — and the `GraphicStyleView` enum is `Info, Share, Apply`.
+- **Location**: `GraphicStyle` row 23192; `GraphicStylePlanIndex` row 49267; `SettingsSystemGraphicBrGraphicStyleArea` row 49512; `SettingPopupGraphicStyleTemplate` row 49089; LOC keys near `0xc4ce81d`–`0xc50bb0e` in the decoded stream
+- **Excerpt**:
+  ```
+  GraphicStyle enum: value__, Realistic, BlackOps, ModernWarfare, WarZone, Count     (4 members, no Soft)
+  SettingsSystemGraphicBrGraphicStyleArea: 5 preset toggles, 0 EditBtn, 15 plan fields (5 EditBtnObj)
+  Nostalgia: metadata 0, Main.bin 0        Dynamic: 117 literals, none style-related
+  ```
+- **Interpretation**: The four-member enum and the copy-only preset row confirm, from the files rather than from the UI, that **presets are baked and not exportable and only `Custom1..5` carry share codes**: a preset has a toggle and nothing else, so it has no editor and no share entry point, while Share/Apply live in the `Custom{N}` container (`GraphicStyleView` = `Info, Share, Apply`). The same observation dates the artifact: `Nostalgia`, `Dynamic` and `STANDARD\VERDANSK CLASSIC` are in the running game but in no string in the 1.0.60 files, so the live build is **ahead of A-1**, and a name→profile mapping cannot be settled from A-1 at all. That drops the preset↔profile question from L0 to unanswerable-by-name and moves it to the behavioural fingerprints in E-0112.
+- **Relates to**: E-0018, E-0028, E-0104, E-0109, E-0110; H-11; issue #70, T-23
+
+### E-0112: The shipped grades separate by pre-ACES exposure, master saturation and white point, and the MP-vs-BR default gap is ~1 panel point — far below any style difference
+
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: A-1.4 decoded Main stream (E-0105 layout); owner-supplied MP and BR default codes
+- **Method**: every profile's `masterTemperature` (+36), `exposure` (+140), master `brightnessOffset` (+20), master `saturation` (+24) and per-key luma floats read directly and cross-checked against the two owner codes through `workspace/encode.py`.
+- **Observation**: All seven style profiles share the same second half of the struct — ACES `17.9285, 0.2143, 17.3571, 4.2143`, white point **17.9285**, `exposure = 0.0` — so they differ only inside the 132 B grade:
+  ```
+  01BO   6200 K  master sat 1.00   01WZ 6800 K  1.00   02MW 6200 K  1.00
+  03RH   5800 K  master sat 0.95   01AW 7000 K  1.00 (all keys neutral, dark band off)
+  AlchemyStars 6500 K 1.00 (all keys neutral)     4kBR 6200 K 0.10 (BO keys, grey)
+  ScenesRoot_YGX_EventMinigame 6500 K  exposure 2.8   (the only profile with live exposure)
+  ```
+  Owner codes: BR master `0_0_0_1000` (sat 1.0); MP master `0_24_0_1000` (brightness +0.024, sat 1.0); Range handles differ by 20 in one position (30 vs 50).
+- **Location**: style profiles `0x121263b5`–`0x12127ae1`; exposure +140, ACES +308, white point +324; event-minigame profile `0xbc8acee`
+- **Excerpt**:
+  ```
+  all style profiles: ACES 17.9285, 0.2143, 17.3571, 4.2143  wp 17.9285  exposure 0.0
+  master sat: 03RH 0.95 | 4kBR 0.10 | all others 1.00
+  ```
+- **Interpretation**: Because the preset names cannot be resolved from the files (E-0111), identification has to be behavioural, and only three of the seven grades are far enough apart to separate by eye: `4kBR` (90 % desaturation) is unmistakable, `03RH` vs `01BO` is the ambiguous pair (same shadows hue, different brightness column shape, E-0109), and `01AW` vs `AlchemyStars` are both fully neutral and separable only by exposure and the `0.816→0.980` band gap. The useful result, though, is the negative one for users: **the two mode defaults differ by 20 in a Range handle and 24 in one brightness integer**, which is one panel point of Brightness — so the "BR looks warmer/darker than MP" impression cannot come from these two codes, and any difference a player reports between modes on the *same* preset is not the mode default. It is the style, or it is not there.
+- **Relates to**: E-0105, E-0106, E-0107, E-0109, E-0110, E-0111; H-11; issue #70, T-23

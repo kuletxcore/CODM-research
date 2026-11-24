@@ -32,7 +32,16 @@ Per-field raw ↔ panel (E-0044, E-0045; slider domain confirmed 0–1 by the pa
 - **Saturation:** `sat_key = 2 × slider` → raw ×20 (0–2000). Neutral 50 → 1000 → key 1.
 - **Range:** panel returns `(shadowEnd, shadowEnd+0.1, highlightStart, highlightStart+0.1)`. That is the "falloff = handle + 100" rule.
 
-**Defaults.** `0_1_30_300_1000_1500` then four neutral groups `0_0_0_1000`.
+**Defaults, as read off the live game (E-0110).** Two codes, and they are not identical:
+
+```
+MP default   0_1_50_300_1000_1500_0_24_0_1000_0_0_0_1000_0_0_0_1000_0_0_0_1000
+BR default   0_1_30_300_1000_1500_0_0_0_1000_0_0_0_1000_0_0_0_1000_0_0_0_1000
+```
+
+The BR one is the classic neutral ladder. The **MP** one differs in exactly two integers: the first Range handle is `50` instead of `30`, and the master group's brightness is `24` instead of `0` — i.e. panel Brightness **51.2**, not 50. Both are defaults, so the MP-vs-BR difference in the shipped state is **one panel point of brightness and a 0.02 shift of the shadow ramp start**: invisible in practice. If the two modes look different on screen for the same preset, the default code is not the reason (E-0112).
+
+The BR default's Range quartet `30/300/1000/1500` also turns out to reproduce a shipped asset exactly — `ScenesRoot_YGX_EventMinigame_Post-EffectProfile`, which is 6500 K, fully neutral, and carries `exposure 2.8` plus a `0.816 → 0.980` gap between its mid and bright bands. So "the default code" is the closest *code* to the game's own neutral, and it still cannot carry that gap (E-0110, §5 of PRESET_CODES).
 
 The page transform that had hidden these methods is a fixed XOR `0x9E` on four pages per 64 KiB (E-0061, superseding E-0049 and E-0052). For the four share-code methods themselves the transform is applied in place and is not strictly page-aligned (E-0075). The accepted colour-filter-scoped conclusion is that those named methods, and `op_Multiply` (E-0091), decode under that same fixed XOR; the broader `il2cpp` page census is not extended. `GetPlanProfileCode` / `ApplyPlanProfileCode` belong to the Customize Color panel; `PvpGraphicStyleValue` is a slot index, not the code string (E-0073). A different, readable codec (`ParseShareCodeSegments`, 3 segments on `-`) is the vehicle-settings path, not the 22-integer filter code (E-0074). In game (L1): a malformed code such as `NaN`, or the wrong number of parts, shows the toast **Invalid Share code** (E-0065); the import box is free text and the check runs on Apply (E-0068). The owner recalls that out-of-range values fall back to defaults rather than clamping (E-0066, tentative). `ConstrainKeys` and the numeric range rules were not read from code (T-20 / issue #52).
 
