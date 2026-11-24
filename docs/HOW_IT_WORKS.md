@@ -69,7 +69,7 @@ A per-key clamp caps `(bri, sat, minLuma, maxLuma)` at most `(1, 2, 5, 5)` (E-00
 - `key2Delta = master(bright) − master(mid)`
 - `keyLerp   = (1/(midMin−darkMax), −darkMax/(midMin−darkMax), 1/(brightMin−midMax), −midMax/(brightMin−midMax))`
 
-With the default Range that is `keyLerp ≈ (3.704, −0.111, 2.0, −2.0)`: dark→mid over luma 0.03–0.30, mid→bright over 1.0–1.5.
+With the default Range that is `keyLerp ≈ (3.704, −0.111, 2.0, −2.0)`: .xy ramps over luma 0.03–0.30 and .zw over 1.0–1.5 (E-0150). Read the denominators with care, because they are not the adjacent band pair you might expect: `.xy` is normalised over `midMin − darkMax`, i.e. from the **Shadows falloff** to the **Midtones handle**, and `.zw` over `brightMin − midMax`, i.e. from the **Midtones falloff** to the **Highlights handle**. At the default Range `midMin` and `brightMin/5` are both 0.30, which is a coincidence of the defaults, not a shared formula — moving only the Midtones handles changes `.xy` alone. Which of `.xy`/`.zw` multiplies `key1Delta` and which multiplies `key2Delta` is set by the shader's `clamp(L * keyLerpData.xz + keyLerpData.yw, 0, 1)` (E-0050) and is not re-derived in E-0150.
 
 Apex (Cranked), default white balance (E-0047):
 

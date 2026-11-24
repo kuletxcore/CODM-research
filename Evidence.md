@@ -2119,3 +2119,57 @@ videos/dynamic/dynamic_rolelobby_ygx_jkr_lv0.mp4
 ```
 - **Interpretation**: This pack is the extracted first-download / frontend tree for Garena 1.6.59.3, not a match-map bundle and not a share-code store. It does include startup splash video and stills, plus lobby/frontend scene and video names, and a post-effect profile name (`CODPostEffectProfile`). The baked `StartVideo` would not run the engine auto-exposure pass seen as a hypothesis in E-0147. Whether that pass runs on a live `GameFrontEnd_Root_Team_City4K` render is not shown here, because the paks were not unpacked. The owner's 2026-11-24 statement that colour filters apply only in MP, BR and DMZ matches, not in the lobby or menus, is consistent with the absence of codec fields and share codes in this pack, and it argues against treating the frontend scene as the Graphic Style filter path. `CODPostEffectProfile` remains a named lead only. H-3 already notes that GameFrontEnd colour-pack values can differ from other profiles.
 - **Relates to**: Q-0; A-2; issue #55; E-0145; E-0147; H-3
+
+### E-0149: E-0061's page predicate holds over the whole `il2cpp` section — 43,823 of 43,826 pages decode better under their predicted key, the three exceptions are the section's non-code prefix, and the decode pipeline reproduces E-0062's two published literal indices exactly
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2, Q-3
+- **Artifact**: A-1 (split A-1.2: `lib/arm64-v8a/libunity.so`, section `il2cpp` VA `0x450d0dc` size `0xab32554`)
+- **Method**: Full-section census instead of a sample. For every 4 KiB page in `il2cpp` (43,826 pages) the stored page was decoded twice with Capstone 5.0.7 (`CS_ARCH_ARM64`) — as stored, and after XOR `0x9E` — and the two linear-sweep lengths compared. A page agrees with E-0061 when the XOR form sweeps further iff `(VA & 0xF000) ∈ {0x0000, 0x1000, 0x2000, 0xF000}`. Reproduce with `python3 scripts/verify_il2cpp_pages.py` (~100 s; the committed script also runs the anchor check below, so the next agent can confirm their own decoder before trusting an address). VA→file offset is identity in this section: `il2cpp`'s `sh_offset` `0x450d0dc` equals its `sh_addr`, and the covering `PT_LOAD` starts at VA 0 with `p_offset` 0. As an end-to-end check of the same pipeline, the `mov w0,#imm` word before each method's first `bl #0x446695c` was decoded at `GetPlanProfileCode` (`0xbbb088c`) and `ApplyPlanProfileCode` (`0xbbb17d8`) and compared with the list indices E-0062 publishes for them.
+- **Observation**: `10,956` pages fall in the XOR class and `10,953` of them sweep further after XOR; `32,870` pages fall in the plain class and `32,866` of them sweep further as stored. The three pages that contradict the predicate are `0x450f0dc`, `0x45100dc` and `0x45120dc` — all inside the section's first `0x2000` bytes, where neither key yields code (sweeps of 0–1 words). No page outside that prefix contradicts the rule. The anchor check matched exactly: `0xbbb08b8` decodes as `mov w0,#0x76f5` and `0xbbb180c` as `mov w0,#0x76eb`, the two indices E-0062 reports for those methods. Separately, the words at `0x9982f80`/`0x9982f84`/`0x9982f88` are stored `ffc4de23`/`9ebebf80`/`3b8b9eca`; after XOR `0x9E` they decode as `ldr s1,[x19,#0x58]`, `fcmp s0,s1`, `b.pl #0x998323c` — a compare-and-branch landing on the address that `CalculateShaderUniformData` calls at `0x9983550`.
+- **Excerpt**:
+  ```
+  census over 43,826 pages of il2cpp
+    XOR-class pages          10,956   predicted-key sweep longer: 10,953
+    plain-class pages        32,870   predicted-key sweep longer: 32,866
+    contradicting pages           3   (0x450f0dc, 0x45100dc, 0x45120dc — section prefix)
+  ---
+  0x0bbb08b8  528edea0  mov w0, #0x76f5      (E-0062's index for GetPlanProfileCode)
+  0x0bbb180c  528edd60  mov w0, #0x76eb      (E-0062's index for ApplyPlanProfileCode)
+  0x09982f80  615a40bd  ldr s1, [x19, #0x58]
+  0x09982f84  0020211e  fcmp s0, s1
+  0x09982f88  a5150054  b.pl #0x998323c
+  0x09983550  bl   #0x9982f88        (inside CalculateShaderUniformData)
+  ```
+- **Location**: `libunity.so` `il2cpp` section `0x450d0dc`–`0xf03f630`; prefix pages `0x450f0dc`, `0x45100dc`, `0x45120dc`; `0x9982f80`–`0x9982f88`; caller `0x9983550`
+- **Interpretation**: E-0061's rule generalises from its two sample regions to the whole section, so later entries that lean on it are not exposed to the objection that the sample happened to be easy. The three outliers are a boundary artefact rather than a counter-example: they sit in the first `0x2000` bytes (the partial leading page E-0131 also flagged), and no entry cites code there. The second observation is bookkeeping, not maths: `0x9982f88` is a genuine `bl` target, but the two instructions before it are a `ldr`/`fcmp` on the same registers, so it reads as an **in-function label** rather than a body entry. E-0127's note that the head of this code "carries a page relocation beyond E-0061's XOR" is **not supported**: that page is XOR-class, decodes 1,024/1,024 words, and its words are legible under the same rule as everything else — so nothing here needs a second transform. Nothing in this entry changes a colour constant. It exists so the page rule, the VA mapping and the method map can be re-checked together instead of assumed; the anchor check above is the cheapest way for the next agent to confirm their own pipeline before trusting an address.
+- **Relates to**: E-0043, E-0061, E-0062, E-0123, E-0127, E-0131, E-0150; Q-2, Q-3; issue #93, T-28
+
+### E-0150: `CaculateRuntimeKeyLerpValue` builds `keyLerp` from two *disjoint* pairs — `(1/(midMin−darkMax), −darkMax/(midMin−darkMax))` and `(1/(brightMin−midMax), −midMax/(brightMin−midMax))` — so `keyLerp.xy` ramps over the dark→mid gap and `keyLerp.zw` over the mid→bright gap
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-3, Q-2
+- **Artifact**: A-1 (split A-1.2: `lib/arm64-v8a/libunity.so`: `BCGSColorGradingSetting.CaculateRuntimeKeyLerpValue` `0x998320c`, `CalculateShaderUniformData` `0x9983504`, `GameEngine.SceneSetting.SetBCGSParam` `0x9965324`)
+- **Method**: Disassembled the three methods with Capstone 5.0.7 after applying E-0061's page rule (verified in E-0149), read the eleven float instructions of `CaculateRuntimeKeyLerpValue` and the slot plumbing in its caller, and evaluated the resulting expressions at the shipped default Range (`Range0..3 = 30/300/1000/1500`, i.e. `darkMax = 0.03`, `midMin = 0.30`, `midMax = 1.00`, `brightMin = 1.50`). Reproduce with `workspace/tools/lerp.py`.
+- **Observation**: `CaculateRuntimeKeyLerpValue` loads `middleKey+0x28` (`midMin`) and `middleKey+0x2c` (`midMax`) as `s1`,`s3`, `darkKey+0x2c` (`darkMax`) as `s0`, and `brightKey+0x28` (`brightMin`) as `s4`. It then emits, in register order `s1`,`s0`,`s2`,`s3` at `0x99836c`: `s1 = −darkMax/(midMin−darkMax)`, `s0 = 1/(midMin−darkMax)`, `s2 = 1/(brightMin−midMax)`, `s3 = −midMax/(brightMin−midMax)`, and `stp s0,s1,[x19]` / `stp s2,s3,[x19,#8]` writes the vec4 out-slot. `CalculateShaderUniformData` passes out-slots as `x1=key0`, `x2=Δ1`, `x3=Δ2`, `x4=keyLerp`; its caller `SetBCGSParam` at `0x996543c`–`0x996544c` sets those to `sp+0x50`, `sp+0x40`, `sp+0x30`, `sp+0x20` and uploads them in that order. At the default Range the four components are `(3.7037, −0.1111, 2.0000, −2.0000)`, i.e. one ramp is 0 at luma `0.030` and 1 at `0.300`, the other 0 at `1.000` and 1 at `1.500`.
+- **Excerpt**:
+  ```
+  0x0998323c  ldp   s1, s3, [x8, #0x28]   ; midMin, midMax
+  0x09983240  ldr   s0, [x10, #0x2c]      ; darkMax
+  0x09983244  ldr   s4, [x9, #0x28]       ; brightMin
+  0x0998324c  fsub  s0, s1, s0            ; midMin - darkMax
+  0x09983250  fsub  s4, s4, s3            ; brightMin - midMax
+  0x09983258  fdiv  s1, s2, s0            ; -darkMax/(midMin-darkMax)
+  0x09983260  fdiv  s0, s2, s0            ;  1/(midMin-darkMax)
+  0x09983264  fdiv  s2, s2, s4            ;  1/(brightMin-midMax)
+  0x09983268  fdiv  s3, s3, s4            ; -midMax/(brightMin-midMax)
+  0x09983668  stp   s0, s1, [x19]         ; keyLerp.xy
+  0x09983670  stp   s2, s3, [x19, #8]     ; keyLerp.zw
+  ```
+- **Location**: `libunity.so` VAs `0x998323c`–`0x9983268`, `0x9983664`–`0x9983670`, `0x996543c`–`0x9965454`
+- **Interpretation**: This fixes the denominator of each ramp, which nothing on `main` stated at instruction level. `keyLerp.xy` is normalised over `midMin − darkMax`, i.e. the **gap between the Shadows falloff and the Midtones handle**; `keyLerp.zw` over `brightMin − midMax`, i.e. the **gap between the Midtones falloff and the Highlights handle**. The value coincidence that made the earlier table look right — `midMin` and `brightMin/5` are both `0.30` at the default Range — is not evidence for the other grouping: the two pairs use different pairs of fields, so a code that moved only the Midtones handles would move `keyLerp.xy` and leave `keyLerp.zw` alone. This is the CPU half only: which of the two weights multiplies `key1Delta` and which multiplies `key2Delta` is decided by the shader's `t.xy = clamp(L*keyLerpData.xz + keyLerpData.yw, 0, 1)` and is not re-derived here. Docs/FILTERLAB_MODEL.md §3 H-8's statement that the ramps are `saturate(L·x+y)` on linear luma is unchanged; what changes is that the *first* ramp's upper end is the Midtones **handle** (`midMin`), not its falloff.
+- **Relates to**: E-0045, E-0047, E-0050, E-0127, E-0131, E-0149; H-8; Q-2, Q-3; issue #93, T-28
