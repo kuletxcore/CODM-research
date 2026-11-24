@@ -129,13 +129,12 @@ def fl_grade(rgb, groups, rng, white=0.999):
         if tint == 0 and s_ == 50 and bri == 50: continue
         col = fl_swatch(hue)
         L = luma709(v)
-        sg = fl_sat_gain(s_)
-        v = [L + (v[i]-L)*sg for i in range(3)]              # luma-preserving sat scale
-        tw = fl_tint_weight(tint)
-        g = fl_bri_gain(bri, 3.3 if zone == 'shadows' else 2.4)
-        if zone != 'simple' and k < 1.0:
-            # the zone's darkening has to be weighted like the pass itself, or k=0 stops being a no-op
-            g = g * (1.0 - k*(1.0 - fl_zone_dim(col, tint)))
+        sg = 1.0 + (fl_sat_gain(s_) - 1.0) * k
+        v = [max(L + (v[i]-L)*sg, 0.0) for i in range(3)]   # luma-preserving sat scale
+        tw = fl_tint_weight(tint) * k
+        gb = 1.0 + (fl_bri_gain(bri, 3.3 if zone == 'shadows' else 2.4) - 1.0) * k
+        zd = 1.0 if zone == 'simple' else 1.0 - k*(1.0 - fl_zone_dim(col, tint))
+        g = gb * zd
         for i in range(3):
             v[i] = lerp(v[i], v[i]*col[i], tw) * g
     disp = tuple((max(c,0.0)/(1+max(c,0.0)))**(1/2.2) for c in v)
@@ -161,6 +160,7 @@ def fl_grade_with(px, g, fixes=()):
     """Model B, but with any of these fitted pieces replaced by the shader's version.
 
     sat  - saturation is A's plane 0..2 instead of the fitted gain with a 1.75 top
+    sat1 - saturate once before any zone colour/brightness pass instead of inside each pass
     band - band weights are read on scene-linear luma with linear handles (A) instead
            of display luma with inverse-gamma thresholds + smoothstep (B)
     bri  - brightness is A's 1+bri (0..2, no zone top) instead of the fitted ^1.56 / 2.4 / 3.3
@@ -181,25 +181,33 @@ def fl_grade_with(px, g, fixes=()):
     else:
         ws = 1 - fl_smoothstep(s0, s1, luma); wh = fl_smoothstep(h0, h1, luma) * (1-ws)
     wm = max(0.0, 1-ws-wh)
-    for zone, k in (('shadows', ws), ('midtones', wm), ('highlights', wh), ('simple', 1.0)):
+    zones = (('shadows', ws), ('midtones', wm), ('highlights', wh), ('simple', 1.0))
+    if 'sat1' in fixes:
+        L = luma709(v)
+        sg_tot = 1.0
+        for zone, k in zones:
+            _, _, _, s_ = g[zone]
+            if k <= 0.001: continue
+            base_sg = 2.0*(s_/100.0) if 'sat' in fixes else fl_sat_gain(s_)
+            sg_tot *= 1.0 + (base_sg - 1.0) * k
+        v = [max(L + (v[i]-L)*sg_tot, 0.0) for i in range(3)]
+    for zone, k in zones:
         hue, tint, bri, s_ = g[zone]
         if k <= 0.001: continue
         if tint == 0 and s_ == 50 and bri == 50: continue
-        col = fl_swatch(hue); L = luma709(v)
-        if 'sat' in fixes:
-            sg = 2.0*(s_/100.0)
-        else:
-            sg = fl_sat_gain(s_)
-        v = [L + (v[i]-L)*sg for i in range(3)]
-        tw = fl_tint_weight(tint)
-        if 'bri' in fixes:
-            gg = 1.0 + (bri/50.0 - 1.0)
-        else:
-            gg = fl_bri_gain(bri, 3.3 if zone == 'shadows' else 2.4)
+        col = fl_swatch(hue)
+        if 'sat1' not in fixes:
+            L = luma709(v)
+            base_sg = 2.0*(s_/100.0) if 'sat' in fixes else fl_sat_gain(s_)
+            sg = 1.0 + (base_sg - 1.0) * k
+            v = [max(L + (v[i]-L)*sg, 0.0) for i in range(3)]
+        tw = fl_tint_weight(tint) * k
+        base_bri = 1.0 + (bri/50.0 - 1.0) if 'bri' in fixes else fl_bri_gain(bri, 3.3 if zone == 'shadows' else 2.4)
+        gg = 1.0 + (base_bri - 1.0) * k
         if 'dim' in fixes:
-            gg *= luma601(col)**k
-        elif zone != 'simple' and k < 1.0:
-            gg *= (1.0 - k*(1.0 - fl_zone_dim(col, tint)))
+            gg *= 1.0 if zone == 'simple' else 1.0 - k*(1.0 - luma601(col))
+        else:
+            gg *= 1.0 if zone == 'simple' else 1.0 - k*(1.0 - fl_zone_dim(col, tint))
         for i in range(3):
             v[i] = lerp(v[i], v[i]*col[i], tw) * gg
     return tuple((max(c, 0.0)/(1+max(c, 0.0)))**(1/2.2) for c in v)
@@ -214,8 +222,8 @@ def ablate(g, label):
     print("== %s: delta vs model A with one mechanism at a time swapped for the shader's" % label)
     print("   %-28s %6s %7s %s" % ("fixes", "mean", "worst", "worst patch"))
     rows = []
-    for n in range(0, 5):
-        for combo in itertools.combinations(('sat', 'band', 'bri', 'dim'), n):
+    for n in range(0, 6):
+        for combo in itertools.combinations(('sat', 'sat1', 'band', 'bri', 'dim'), n):
             tot = worst = 0.0; wn = None
             for name, px in patches():
                 A, _ = grade_A(px, g)
@@ -320,8 +328,14 @@ def run(g, label):
 
 
 def main(argv):
-    mode = argv[1] if len(argv) > 1 else '--mode=all'
-    mode = mode.split('=', 1)[1] if '=' in mode else mode
+    import argparse
+    p = argparse.ArgumentParser(description="Compare code-derived model A with Filter Lab model B.")
+    p.add_argument('pos_mode', nargs='?', choices=('all', 'probe', 'ablate', 'check'),
+                   help="positional alias for --mode")
+    p.add_argument('--mode', default=None, choices=('all', 'probe', 'ablate', 'check'),
+                   help="mode to run (default: all)")
+    args = p.parse_args(argv[1:])
+    mode = args.mode or args.pos_mode or 'all'
     if mode in ('all', 'probe', 'ablate') and not check():
         return 1
     if mode == 'check':
