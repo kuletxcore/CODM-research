@@ -2100,7 +2100,7 @@ metadata type rows (pair 19):  19539 BaseSetting fields 131555–131556
 - **Question**: Q-6, Q-1
 - **Artifact**: A-1.4 decoded Main stream (as E-0104)
 - **Method**: `workspace/decode_profiles.py` seeks each name string, steps to the 4-aligned BCGS block and reads, per E-0105's layout: `masterKey`/`darkKey`/`middleKey`/`brightKey` as `tintColor[4], brightnessOffset, saturation, minEffectiveLumaRange, maxEffectiveLumaRange`, then `masterTemperature` (after the master key), then the ACES block at +308. `workspace/preset_codes2.py` does the panel-side decomposition (below). No decoder outside the approved OOZ lineage was used, and no record was recompressed.
-- **Observation**: floats as stored; tint is linear RGB, not panel HSV.
+- **Observation**: floats as stored; tint is linear RGB, not panel HSV. Per key the order is `tintColor` (4 floats), `brightnessOffset`, `saturation`, `minEffectiveLumaRange`, `maxEffectiveLumaRange`; `masterTemperature` is the single Kelvin-valued float sitting between the master key and the dark key, and the `1.6` immediately before it is the master key's `maxEffectiveLumaRange` (re-checked at `+32`/`+36`: `1.6`, then `6200`).
   ```
   01BO_  master (1,1,1) bri +.10 sat 1.00 | dark (0.767,0.883,1.000) bri +.15 sat 1.15 rng 0.000-0.100
          middle (0.900,1.000,0.921) bri +.20 | bright (1,1,1) bri +.20 sat 0.90 rng 0.900-1.000
@@ -2113,13 +2113,13 @@ metadata type rows (pair 19):  19539 BaseSetting fields 131555–131556
   01AW_  all keys neutral (temp 7000); ranges 0.50-0.816 and 0.980-1.000
   ```
   Full per-field numbers (all four keys, all four floats each) are in `docs/PRESET_CODES.md` §2.
-  All six carry the same ACES block: `aces = 17.9285, 0.214285, 17.3571, 4.21428` (i.e. Narkowicz `2.51, 0.03, 2.43, 0.59` ÷ 0.14, E-0089) and `whitePoint = 50.0`. `masterTemperature` is 1.6 for every one of them; the Kelvin-like number (6200/6800/5800/7000) is the first float of `darkKey.tintColor`.
+  All six carry the same ACES block: `aces = 17.9285, 0.214285, 17.3571, 4.21428` (i.e. Narkowicz `2.51, 0.03, 2.43, 0.59` ÷ 0.14, E-0089) and `whitePoint = 50.0`. `masterTemperature` carries the Kelvin value (6200 for `01BO_`, 6800 for `01WZ_`, 6200 for `02MW_`, 5800 for `03RH_`, 6200 for `4kBR_`, 7000 for `01AW_`, 6500 for `01AlchemyStars_`) and is the only field in the block that is neither in [0,2] nor a luma range.
 - **Location**: BCGS blocks at `0x12126b75` (01BO), `0x12126f4d` (01WZ), `0x12127325` (02MW), `0x121276fd` (03RH), `0x12127ae1` (GreyColor), `0x121263b5` (01AW), all inside the same `scenes$map$br$br_desert4k#other.pak` bundle
 - **Excerpt**: 01BO's first 12 floats after its name.
   ```
   0x12126b75  1.40130e-45  1  1  1 | 1  0.1  1  0 | 1.6  6200  0.767  0.882525
   ```
-- **Interpretation**: These are real, authored grades, not placeholders, and they read as the kind of look the five preset names describe (Black Ops cool shadows, WarZone warm and flattened, Modern Warfare green-teal, a softer cyan-shifted "RH", and a dedicated BR greyscale). **No preset is stored as a 22-integer share code**, so a "preset share code" can only be an *encoding* of these floats into the 22-int panel domain, and that encoding is lossy in two places by construction: `masterTemperature` (1.6 everywhere) and each key's own luma range have no field in E-0064's key list (`{plan}_Range0..3`, `Master0..3`, `Dark0..3`, `Middle0..3`, `Bright0..3`), so a code reproduces hue/tint/brightness/saturation per group and at best a re-mapped Range. Dropping the ranges matters for the shader: with the shipped ranges, `keyLerp` would be computed from e.g. BO's `(0, 0.1, 0.3, 0.4, 0.9, 1.0)`; with a code's Range fields it is whatever the code says. The measured consequence is quantified in E-0107.
+- **Interpretation**: These are real, authored grades, not placeholders, and they read as the kind of look the five preset names describe (Black Ops cool shadows, WarZone warm and flattened, Modern Warfare green-teal, a softer cyan-shifted "RH", and a dedicated BR greyscale). **No preset is stored as a 22-integer share code**, so a "preset share code" can only be an *encoding* of these floats into the 22-int panel domain, and that encoding is lossy in two places by construction: `masterTemperature` (a 5800–7000 K white point per profile) and each key's own luma range have no field in E-0064's key list (`{plan}_Range0..3`, `Master0..3`, `Dark0..3`, `Middle0..3`, `Bright0..3`), so a code reproduces hue/tint/brightness/saturation per group and at best a re-mapped Range. Dropping the ranges matters for the shader: with the shipped ranges, `keyLerp` would be computed from e.g. BO's `(0, 0.1, 0.3, 0.4, 0.9, 1.0)`; with a code's Range fields it is whatever the code says. The measured consequence is quantified in E-0107.
 - **Relates to**: E-0029, E-0035, E-0044 to E-0047, E-0089, E-0104, E-0105; H-11; issue #70, T-23
 
 ### E-0107: A panel encoder built from E-0044/E-0045/E-0046 reproduces the owner-confirmed Apex code's four uniforms exactly, so the 22-int domain can be converted both ways; the shipped profile keys map to plausible panel values (e.g. `01BO_` dark = 187°, tint 0.23, sat 1.15), and the candidate codes are in docs/PRESET_CODES.md
@@ -2140,5 +2140,36 @@ metadata type rows (pair 19):  19539 BaseSetting fields 131555–131556
   key2Delta (-0.159, -0.068, 0.238, -0.020) doc (-0.159, -0.068, 0.238, -0.020)
   keyLerp   (3.704, -0.111, 2.000, -2.000) doc (3.704, -0.111, 2.000, -2.000)
   ```
-- **Interpretation**: The conversion is checkable in one direction (22 ints → uniforms) against an owner-confirmed code, and it is exact, which is why the candidate codes in `docs/PRESET_CODES.md` are reproducible rather than fitted. The reverse direction (shipped floats → 22 ints) has two levels of confidence that must not be merged: the *arithmetic* is L3 (it is the same verified machinery), while **which profile belongs to which of the five style presets is L0**, inferred from name prefixes (`BO`, `WZ`, `MW`) and the toggle names in E-0104, not read from a link. Two further caveats are structural: `01RH_` fits the "Realistic" prefix, but no file distinguishes Realistic from Standard or Dynamic; and Dynamic/Standard could equally be the neutral `01AW_` profile or a scene-bound one. A user can settle this in one minute per preset by opening Customize Color after selecting each preset and reading the slider values (issue #70 has the checklist).
+- **Interpretation**: The conversion is checkable in one direction (22 ints → uniforms) against an owner-confirmed code, and it is exact, which is why the candidate codes in `docs/PRESET_CODES.md` are reproducible rather than fitted. The reverse direction (shipped floats → 22 ints) has two levels of confidence that must not be merged: the *arithmetic* is L3 (it is the same verified machinery), while **which profile belongs to which of the five style presets is L0**, inferred from name prefixes (`BO`, `WZ`, `MW`) and the toggle names in E-0104, not read from a link. Two further caveats are structural: `03RH_` fits the "Realistic" prefix, but no file distinguishes Realistic from Standard or Dynamic; and Dynamic/Standard could equally be the neutral `01AW_` profile or a scene-bound one. A user can settle this in one minute per preset by opening Customize Color after selecting each preset and reading the slider values (issue #70 has the checklist).
 - **Relates to**: E-0040, E-0044 to E-0047, E-0063, E-0064, E-0106; H-1, H-2, H-11; issue #70, T-23
+
+### E-0108: Only one collab-named grade profile ships (`01AlchemyStars_`, and it is near-neutral); every other collab trace in A-1.4 is content (HUD, icons, camos, a BR scene variant), Persona and Honkai have no collab presence, and `01AW_` is not Advanced Warfare
+
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: A-1.4 decoded Main stream (as E-0104); A-1.1 `global-metadata.dat`
+- **Method**: `mmap.find` over the full 2,423,635,968-byte decoded stream for brand strings (`Honkai`, `Persona`, `Street Fighter`, `AlchemyStars`, `Advanced Warfare`, `Gundam`, `Fallout`, `Terminator`, `Overwatch`, `Cyberpunk`, `Rambo`, `Chainsaw`, `Sledgehammer`, `Vanguard`), with 160 B of printable context printed per hit so names could be classified; then the same for the metadata. Every profile hit was decoded with E-0105's layout.
+- **Observation**: Grade profiles: exactly one collab-named one, `01AlchemyStars_Post-EffectProfile` at `0x12126799` — 6500 K, all four keys `(1.000,1.000,1.000)`, `brightnessOffset` 0, saturation 1.00, ranges `0.00-1.60 / 0.00-0.05 / 0.30-1.00 / 1.50-1.60` — i.e. functionally neutral. Its neighbours are materials `BR_4K_AlchemyStars_Flyragon` (`0xa2917a0`, `_DYNAMIC_EMISSION`) and `P_BR_4K_AlchemyStars_Flyragon` (`0x1d023532`). Other brands resolve to content names, never profiles:
+  ```
+  StreetFighter    BRStartGameHUD_StreetFighter | BREventNoticeHUD_StreetFighter        (HUD skins)
+  Gundam           Sprite_SkillBg | VFW_Hall_Base_Icon_Gundam                          (UI icons)
+  Fallout          Hall_Luckydraw_Icon_Fallout_Spear | GoliathGlassItem_BRFallout      (icon, item)
+  Terminator       DZD_LotterySystem_Icon_Terminator2                                  (lottery icon)
+  Overwatch        KillStreaks_OverwatchHelo_1..3_mtl                                   (killstreak vehicle)
+  Cyberpunk        HBRa3_Cyberpunk | Hud_Kill_MainWeapon_10115063_HBRa3_Cyberpunk       (weapon camo)
+  Vanguard         MP_HUD_RougeBrawl_Icon_EternalVanguard                              (ability icon)
+  Rambo/Chainsaw   KNIFE_Rambo | KACChainsaw                                           (weapon items)
+  Honkai, "Advanced Warfare", "Black Ops", "Modern Warfare", "Warzone"   0 hits
+  ```
+  Metadata `Persona` hits are `PersonalShow`, `PersonalInfoHighlightsView…`; the collab machinery that does exist is generic: `IPCollabSpName`, `IPCollabTitleLOC`, `IPCollabCdnPath`, `IsIPCollabed`, `CDropSeasonResourceConfig`, `IPCollabBannerItemView`/`IPCollabController`. BR desert ships named scene variants including `BuildPlayer-BR_Desert4K_Light_AlchemyStars` (169,724 B node with a `SceneInfo` object and a `graphicStyles` type tree).
+- **Location**: `0x12126799` (Alchemy Stars grade); `0xa2917a0`, `0x1d023532` (its materials); metadata strings near `0xded23`–`0x5e1413`; scene variant node at `0x8501db12`
+- **Excerpt**:
+  ```
+  01AlchemyStars_Post-EffectProfile @0x12126799   master (1,1,1) bri 0 sat 1.00  K 6500
+    dark (1,1,1) rng 0.00-0.05   middle (1,1,1) rng 0.30-1.00   bright (1,1,1) rng 1.50-1.60
+  ```
+- **Interpretation**: Collabs in this build bring **content** (HUD skins, icons, camos, weapons, event scenes), and the collab identity is loaded as data through a generic IP-collab framework, not compiled per brand. Colour-wise the collab footprint is a **material/emission** variant on event geometry, not a 22-int colour grade: the only collab-named profile is neutral, so "the collab colour profile" is not a thing in A-1 except as that neutral placeholder. Two traps worth recording: **Persona is a false positive** (`Personal…`), and **`01AW_` is not Advanced Warfare** — it is the neutral member of the numbered style family, and the blue grade in that family is `01BO_`; "AW" is unexplained by the files and "Advanced Warfare" appears in no split. Honkai Impact 3rd has no presence at all in this build. Separately, the existence of per-event `SceneInfo` variants (`…_Light_AlchemyStars` beside `…_Light`) raises a real Q-6 question — whether an event playlist grades the map differently — that is testable in game, not here.
+- **Relates to**: E-0018, E-0028, E-0104, E-0106; Q-6; issue #70, T-23
