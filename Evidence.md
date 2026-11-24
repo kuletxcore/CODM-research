@@ -2146,20 +2146,31 @@ metadata type rows (pair 19):  19539 BaseSetting fields 131555–131556
 - **Interpretation**: The stored keys are mode-scoped as well as slot-scoped, so the same 22 integers imported in MP and in BR/DMZ land under different key sets. This is the code-side counterpart of E-0076's identifier-table find (`SettingsGraphicStyleBR|DMZ|PVP|PVE`, `*GraphicStylePlanIndex`), and it means the 22-field order itself is mode-independent while the storage namespace is not.
 - **Relates to**: E-0063, E-0064, E-0076; H-1
 
-### E-0123: The page XOR is keyed on the low four bits of the page *address* — `(VA & 0xF000) ∈ {0x0000, 0x1000, 0x2000, 0xF000}` — and under it the four E-0075 methods decode in full (0% before, 100% after)
+### E-0123: Under E-0061's page XOR all four share-code methods decode in full; E-0075's "partly readable" words are chance decodes of uniformly transformed bytes, not interleaved genuine instructions
 - **Date**: 2026-11-24
 - **Contributor**: Arena Agent Mode (Arena coding agent)
 - **Level**: L2
 - **Status**: open
 - **Question**: Q-0
-- **Artifact**: A-1.2 `lib/arm64-v8a/libunity.so`, `il2cpp` section VA `0x450d0dc` size `0xab32554`: `GetPlanProfileCode` `0xbbb088c`, `ApplyPlanProfileCode` `0xbbb17d8`, `ConstrainKeys` `0x9982f88`, `op_Multiply` `0xaac08d4`
-- **Method**: Applied the XOR to the whole section with NumPy in 4 MiB chunks (`workspace/tools/so.py`), then disassembled each of the four method ranges with Capstone 5.0.7 and counted the words that decode, with and without the XOR.
-- **Observation**: Decode coverage, with the XOR applied / on the raw bytes: `GetPlanProfileCode` 979/979 (100%) / 0 (0%); `ApplyPlanProfileCode` 1410/1410 (100%) / 0 (0%); `ConstrainKeys` 98/98 (100%) / 2 (2%); `op_Multiply` 5/5 (100%) / 0 (0%). The XOR has to be applied where `(VA & 0xF000)` is `0x0000`, `0x1000`, `0x2000` or `0xF000`: testing the page *number* instead (as "page & 0xFFFF" reads) leaves `0xbbb17d8` (page `0xbbb1000`) un-XORed and reproduces the 0%-decodable result.
-- **Location**: `il2cpp` section; page predicate on `(VA & 0xF000)`
+- **Artifact**: A-1.2 `lib/arm64-v8a/libunity.so`, `il2cpp` section VA `0x450d0dc` size `0xab32554`: `GetPlanProfileCode` `0xbbb088c`, `ApplyPlanProfileCode` `0xbbb17d8`, `ConstrainKeys` `0x9982f88`, `op_Multiply` `0xaac08d4`; readable controls `GetMasterColorKey` `0x8ce67f0`, `CalculateShaderUniformData` `0x9983504`
+- **Method**: Two decode counts per window, both Capstone 5.0.7 `CS_MODE_ARM`, run on the raw bytes and again on the bytes after applying E-0061's rule (XOR `0x9E` where `(VA & 0xF000)` is `0x0000`, `0x1000`, `0x2000` or `0xF000`; applied to the whole section with NumPy in `workspace/tools/so.py`). (a) *Word-wise*: every 4-byte word disassembled on its own — E-0075's method, in E-0075's windows (256 words for the two large bodies, 64 for the two small ones). (b) *Linear*: one `disasm` call over the whole body, which stops at the first undecodable word. Chance level for (a) from 4,096 words of `os.urandom`. VA → file offset through the ELF `PT_LOAD` map. Scope: these four colour-filter methods only.
+- **Observation**: Decode counts per window (words decodable / words in window):
+  | Function | Window | Raw, word-wise | XOR, word-wise | Raw, linear | XOR, linear |
+  | --- | --- | --- | --- | --- | --- |
+  | `0xbbb088c` `GetPlanProfileCode` | 256 w | 115 (44%) | 256 (100%) | 0 | 256 |
+  | `0xbbb17d8` `ApplyPlanProfileCode` | 256 w | 101 (39%) | 256 (100%) | 0 | 256 |
+  | `0x9982f88` `ConstrainKeys` | 64 w | 43 (67%) | 64 (100%) | 2 | 64 |
+  | `0xaac08d4` `op_Multiply` | 64 w | 17 (26%) | 64 (100%) | 0 | 64 |
+  | `0x8ce67f0` `GetMasterColorKey` (control) | 128 w | 128 (100%) | 128 (100%) | 128 | 128 |
+  | `0x9983504` `CalculateShaderUniformData` (control) | 128 w | 128 (100%) | 128 (100%) | 128 | 128 |
+  | random bytes | 4,096 w | 1,488 (36%) | — | — | — |
+  Over the full bodies, linear after the XOR: `GetPlanProfileCode` 979/979, `ApplyPlanProfileCode` 1410/1410, `ConstrainKeys` 98/98, `op_Multiply` 5/5 (raw: 0/979, 0/1410, 2/98, 0/5). The raw word-wise column reproduces E-0075's table exactly (115/256, 101/256, 43/64, 17/64). After the XOR no word in any of the four bodies fails to decode under either count.
+- **Location**: VAs in the table. Raw bytes at `0xbbb17d8`: `61 5d 9f 4f 60 95 9e 67`; XOR `0x9E`: `ff c3 01 d1 fe 0b 00 f9`.
 - **Excerpt**:
   ```
-  VA 0xbbb17d8 raw:      61 5d 9f 4f 60 95 9e 67   (decodes to nothing)
-  VA 0xbbb17d8 XOR 0x9E: ff c3 01 d1 fe 0b 00 f9   (sub sp, sp, #0x70 ...)
+  VA 0xbbb17d8 raw:   61 5d 9f 4f 60 95 9e 67   word 0 <invalid>, word 1 <invalid>; linear sweep stops at word 0
+  VA 0xbbb17d8 XOR:   ff c3 01 d1 fe 0b 00 f9   sub sp, sp, #0x70 ; str x30, [sp, #0x10]
+  VA 0xbbb088c XOR:   ff 43 04 d1 fd 7b 0c a9   sub sp, sp, #0x110 ; stp x29, x30, [sp, #0xc0]
   ```
-- **Interpretation**: E-0075's "the four methods are stored transformed in place and only part of each body is affected" is refuted: its 39%/45%/67%/27% figures were measured on the un-XORed bytes, which is what a page-number reading of E-0061's predicate produces. E-0061's rule and addresses stand, with its wording tightened: four 4 KiB pages in every 64 KiB are XOR `0x9E`, selected by the low four bits of the page address. With that, all four bodies are fully readable, and the interleaved-bad-words picture in E-0075 does not exist. Scope unchanged: this was used only on these colour-filter methods.
+- **Interpretation**: E-0075's counts are correct and reproducible, but its reading of them is not. Its raw figures sit in the same band as random bytes (36%), so the "good" words are chance decodes of words that are uniformly XORed — not genuine instructions interleaved with transformed ones — and once E-0061's rule is applied, every word of all four bodies decodes in one uninterrupted linear sweep. The transform on these bodies is therefore page-wide and total, as E-0061 described; E-0075's "per-instruction and position-dependent" protection and its "no page-granularity trick will expose these bodies" are refuted. What remains true from E-0075 is that the raw bytes are not readable as code. The generality of the rule over the rest of `il2cpp` is E-0061's census and is not re-measured here.
 - **Relates to**: E-0061, E-0075, E-0091, E-0049, E-0052; H-9
