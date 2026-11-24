@@ -2137,3 +2137,16 @@ metadata type rows (pair 19):  19539 BaseSetting fields 131555–131556
 - **Location**: 00:00–11:39, especially the Graphic Style rows listed above and the 07:20–10:35 overlay
 - **Interpretation**: Issues #52 and #72's remaining in-game tests (bad field, out-of-range, negatives, whitespace, and a real exported 22-int code checked against field order) are not covered by this video. The same gap leaves the #53 re-export half (Save then Share after a 1-unit Tint drag) untested here.
 - **Relates to**: E-0065, E-0068, E-0136; Q-1, Q-5; H-1; issues #52, #72, #53
+
+### E-0141: The owner states that named Graphic Style presets are baked in and cannot be exported as share codes
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: n/a (external): owner statement, 2026-11-24, Asia/Manila
+- **Method**: The owner wrote, about issue #70, that it "cannot be retrieved by usual means since they are baked in and is not exportable."
+- **Observation**: Per the owner, the named Graphic Style presets are built in and cannot be exported as share codes in game.
+- **Location**: owner chat, 2026-11-24
+- **Interpretation**: Issue #70 cannot be finished by an in-game Share export of a named preset. The remaining routes are a file-based decode of the shipped `CODPostEffectProfile` data (E-0029, E-0072) or a visual calibration against the owner's preset screenshots (the BR help-carousel stills recorded as E-0119 on PR #71), not a Share-code export from the preset row.
+- **Relates to**: E-0029, E-0072, E-0139; Q-6; issue #70
