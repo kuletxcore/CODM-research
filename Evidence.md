@@ -72,7 +72,7 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 | --- | --- | --- | --- |
 | H-1 | The share code is 22 integers: preset slot, enabled, 4 Range values (shadows handle, shadows falloff, highlights handle, highlights falloff), then 4 groups (Simple, Shadows, Midtones, Highlights) of `hue_tint_brightness_saturation`. | L3 in shape, count and order: 22 decimal ints joined by `_` (E-0063, E-0064). Field 1 is stored per profile slot (`{0}{1}_Profile{2}`), not a global "enabled" bit, and the groups are Master/Dark/Middle/Bright. | E-0002, E-0042, E-0044, E-0045, E-0049, E-0061 to E-0064 |
 | H-2 | Hue is stored as `swatch × 125 + slider × 1.25` over 8 swatches 45° apart. | L3 (8 swatches × 45°, hue key `(swatch+slider)×45/360`) | E-0002, E-0044 |
-| H-3 | Grading runs in linear HDR light **before** a Reinhard-style tone map (`v = l / (1 − l)` undoes it). | L3 refuted as written (Reinhard): grade runs in linear light before an ACES-family tone map + `pow(1/2.2)` (E-0050, E-0051). The `+0.14` denominator is multiplied into the four settings fields on upload (`_aces_pack = (a,b,c,d)×0.14`, E-0056). The Narkowicz literals `2.51/0.03/2.43/0.59` are absent from the binary (E-0057, E-0077), but many profiles *store* those values divided by 0.14, so the uploaded pack for those profiles *is* the Narkowicz reference (E-0072, E-0089); WinnerCircle and GameFrontEnd differ. Linear-before-tonemap half stands. | E-0003, E-0022, E-0034, E-0050, E-0051, E-0056, E-0057, E-0072, E-0077, E-0089 |
+| H-3 | Grading runs in linear HDR light **before** a Reinhard-style tone map (`v = l / (1 − l)` undoes it). | L3 refuted as written (Reinhard): grade runs in linear light before an ACES-family tone map + `pow(1/2.2)` (E-0050, E-0051). The `+0.14` denominator is multiplied into the four settings fields on upload (`_aces_pack = (a,b,c,d)×0.14`, E-0056). The Narkowicz literals `2.51/0.03/2.43/0.59` are absent from the binary (E-0057, E-0077), but many profiles *store* those values divided by 0.14, so the uploaded pack for those profiles *is* the Narkowicz reference (E-0072, E-0089); WinnerCircle and GameFrontEnd differ. Linear-before-tonemap half stands. | E-0003, E-0022, E-0034, E-0050, E-0051, E-0056, E-0057, E-0072, E-0077, E-0089, E-0148 |
 | H-4 | Tint multiplies by a per-swatch colour with weight `1 − (1 − tint/100)^1.5`; the swatch colours are not a plain hue wheel. | L3 refuted as written: colour is `HSVToRGB(hue, tint, 1)`, linear in tint (E-0046) | E-0003, E-0046 |
 | H-5 | A Shadows/Midtones/Highlights tint also darkens, by an amount that depends on the swatch's luminance. | L3 supported: zone key × Rec.601 luma of its colour; master not scaled | E-0003, E-0046 |
 | H-6 | Saturation is applied before tint; Saturation 100 ≈ 1.75× chroma. | L3 order supported (sat before colour multiply, E-0050); 1.75× top refuted (key 0–2, ×2 at panel 100, E-0046) | E-0003, E-0046, E-0050 |
@@ -2046,3 +2046,76 @@ metadata type rows (pair 19):  19539 BaseSetting fields 131555–131556
 - **Location**: `Android/data/com.garena.game.codm/files` as shown in ZArchiver; `PufferQts/Shader` access-denied messages at 01:26 and 01:59
 - **Interpretation**: These are hypotheses, not confirmed from file contents. `PufferQts/Shader` is likely a downloaded (hot-update) shader pack or a GPU program cache, and the access denial is probably Android scoped-storage or ownership rather than encryption of the folder itself. The Garena build appears to keep most of its content in downloaded PufferQts `.pak` files on the device, rather than only in the APK. `ConfigCache/<account-id>/1.6.59.0/` may hold synced settings, but that is unverified; this entry does not open those files. Further Garena file analysis is reserved for the owner's Claude session (issue #55, A-2); this entry is layout only. Open question: does the global build (`com.activision.callofduty.shooter`) have the same on-device `PufferQts/Shader` layout?
 - **Relates to**: Q-0; A-2; issue #55; E-0009
+
+### E-0146: The Garena `files/Config` tree is a server-synced config cache plus opaque HUD and joystick files, and it holds no Graphic Style share codes or codec fields
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-0
+- **Artifact**: owner-provided private copy of Garena files/Config (2026-11-24, kept privately)
+- **Method**: Extracted the owner-provided 7z with `py7zr` 1.1.4 into a private, git-ignored workspace. Classified every file by size, magic bytes and Shannon entropy with Python 3. For `ConfigCache/<account-id>/1.6.59.0/` numbered files, stripped a leading `0xFF` byte and decompressed the remainder as gzip, then `json.loads` of the UTF-8 object, then standard Base64 decoding of `configCacheResult` and each `configData` payload. Read the JSON `type` field (C# assembly-qualified protobuf message names) and extracted printable strings from the decoded payloads. Searched the provided tree (and the decoded payloads) for the 22-integer `_`-joined share-code pattern and for the known defaults `0_1_30_300_1000_1500_…`, `0_1_50_300_1000_1500` and `0_24_0_1000`. HUD and joystick `*.json` files and the two loose opaque files were typed by magic and entropy only; they were not decrypted.
+- **Observation**: The copy contains 42 files under `Config/`. `ConfigCache/<account-id>/1.6.59.0/` has 19 extensionless numbered files (present: 1–3, 5–12, 16–18, 20, 22, 29–31; absent from this copy: 4, 13–15, 19, 21, 23–28). Each cache file starts with `ff 1f 8b 08` (a one-byte `0xFF` prefix, then gzip) and decompresses to a JSON object with keys `configCacheResult`, `configPropertyMD5` and `configData`. Each `configData` item has `configData` (Base64 protobuf), `configMD5` and `type`. The `type` values are `msg.CS*Res,Assembly-CSharp-firstpass,…` names: slot 1 `CSGsp_GetSeasonInfoRes`; 2 `CSGetArsenalWeaponConfRes`; 3 `CSGetConfCommonRes`; 5 `CSBRMatchConfigRes`; 6 `CSPVEMatchConfigRes`; 7 `CSGetPlaywithFriendRes`; 8–12 `CSGetGameFriendListRes`; 16 `CSDMZMatchConfigRes`; 17 `CSDMZCollectiblesBackSeasonConfigRes`; 18 `CSGsp_GetDMZSeasonInfoRes`; 20 and 22 `CSDMZGetStaticShopConfRes`; 29 `CSDMZGetStaticBoxConfRes`; 30 `CSActvGetDescRes`; 31 `CSActvGetDmzDescRes`. Decoded strings in those payloads are season, arsenal, crate/draw, playlist, shop, activity and social-config names, not Graphic Style fields. The 10 `hud/HUDLayoutConfig_*.json` and 11 `joystick/JoySticksConfig_*.json` files are not plaintext JSON: entropy is about 7.95–7.97, and all but one share the same 16-byte prefix. A loose ~981 KiB dotfile has entropy about 8.0 and no gzip/zip/sqlite/Unity magic. A second loose 16-byte file is a non-text blob. No 22-integer share code and none of the known default codes appear, and no ProfileIdx, Range, Master, Dark, Middle or Bright filter fields were found.
+- **Location**: `Android/data/com.garena.game.codm/files/Config`; cache slots under `Config/ConfigCache/<account-id>/1.6.59.0/`
+- **Excerpt**:
+```
+{
+  "configCacheResult": "<base64>",
+  "configPropertyMD5": "<32-hex>",
+  "configData": [{
+    "configData": "<base64 protobuf>",
+    "configMD5": "<32-hex>",
+    "type": "msg.CSGetConfCommonRes,Assembly-CSharp-firstpass,..."
+  }]
+}
+```
+- **Interpretation**: These ConfigCache files look like client-side caches of server config RPC responses (season, shop, match playlists, social lists), not local Graphic Style settings. The HUD and joystick files are labelled `.json` but appear encrypted or obfuscated; they were not unwrapped. This folder, as provided, does not hold the colour-filter codec or issue #70 preset values.
+- **Relates to**: Q-0; A-2; issue #55; E-0145
+
+### E-0147: The Garena `files/cache` tree is mostly image and log data plus a Vulkan PSO cache that names auto-exposure uniforms, and it holds no Graphic Style share codes
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-0
+- **Artifact**: owner-provided private copy of Garena files/cache (2026-11-24, kept privately)
+- **Method**: Extracted the owner-provided 7z with `py7zr` 1.1.4 into a private, git-ignored workspace. Classified the tree by subfolder, size, extension and magic bytes with Python 3. Searched all files for the 22-integer share-code pattern, the known default codes, and names such as ColorGrading, Tonemap, ACES, LUT, PostProcess, GraphicStyle and Filter. For `cache/vulkan_pso_cache.bin`, counted SPIR-V magic (`03 02 23 07` / `07 23 02 03`), recorded leading integers and FourCC tags, and extracted ASCII identifier strings. Game `.log` files were inspected only as obfuscated binaries (shared header `28 3f 1c 14 2e 28`) and were not decrypted. Two small framed `.config` files were typed by magic and entropy only.
+- **Observation**: The copy has 1108 files, about 149 MiB uncompressed. `cache/vulkan_pso_cache.bin` is 20,782,917 bytes, entropy about 5.08. It is not a standard `VkPipelineCache` header and contains no SPIR-V magic (count 0). Recurring FourCCs include `MBS2`, `VLKN`, `VEHW`, `CMMN`, `VELA` and `UBUF` (951 times each) plus `SYMB`/`STRI`/`TYPE`. Readable strings include Unity hlslcc names (`hlslcc_mtx4x4unity_MatrixVP`) and `gl_mali_ViewportTransform`. No identifiers named ColorGrading, Tonemap, ACES, LUT, PostProcess, GraphicStyle or Filter were found. These identifier names are present: `brightnessParams`, `_ExposureParams2`, `_autoexposureHistogramBufferParams`, `_HistogramBuffer_origX0X_buf`, `ExposureCurveTexture`, `_86_sceneColor`, `_608_lumaDiffImage_origX0X` and `_ImageParams`. `cache/Cache/NetworkResources/` holds 1045 hashed blobs (927 ASTC, 61 JPEG, 56 PNG, and one Wwise `BKHD` audio bank). `cache/Cache/Log/` holds 13 obfuscated game `.log` files and small binary `.ldl`/`.lss` files with no readable strings. GCloud SDK logs are also present and were not used as graphics-settings evidence. No 22-integer share code and none of the known default codes appear.
+- **Location**: `Android/data/com.garena.game.codm/files/cache`; `cache/vulkan_pso_cache.bin` for the identifier names
+- **Excerpt**:
+```
+brightnessParams
+_ExposureParams2
+_autoexposureHistogramBufferParams
+_HistogramBuffer_origX0X_buf
+ExposureCurveTexture
+_86_sceneColor
+_608_lumaDiffImage_origX0X
+_ImageParams
+```
+- **Interpretation**: Most of this folder is cached images, obfuscated game logs and SDK noise, and it does not hold Graphic Style share codes or #70 presets. The PSO file is consistent with a Unity/Mali Vulkan pipeline-state cache of compiled programs, not with a sealed blob. **Hypothesis (not confirmed):** the listed uniforms belong to a Unity auto-exposure / histogram pass. That is a lead only. It is not the Graphic Style key-blend, saturation, ACES and gamma model, and this entry does not show which scenes use that pass.
+- **Relates to**: Q-0; A-2; issue #55; E-0145; H-7 (separate camera-exposure stage, as a lead only)
+
+### E-0148: The Garena `files/ExtractQts/59` pack is a 1.6.59.3 frontend/first-download tree that names `StartVideo`, `GameFrontEnd_Root_Team_City4K` and `CODPostEffectProfile`, and it holds no codec or #70 values
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-0
+- **Artifact**: owner-provided private copy of Garena files/ExtractQts/59 (2026-11-24, kept privately)
+- **Method**: Extracted the owner-provided 7z with `py7zr` 1.1.4 into a private, git-ignored workspace. Recorded the tree, sizes and magic bytes. Read `filelist.json` and printable path strings from `apollo_reslist.flist`. Listed pak names and headers only (no unpacking of records). Extracted printable path and type strings from `AssetBundle_0.pak` and `DynamicBaseDB.pak`. Ran `ffprobe` on `Videos/StartVideo.mp4` and read the PNG IHDR plus XMP dates on the `Image/` still; compared sampled video frames to that still visually. Decompressed `LanguageBytes/*.bytes` with `zstandard` 0.25.0 (they start with the zstd magic `28 b5 2f fd`) and searched locale keys and the rest of the tree for share codes, codec field names and Graphic Style terms. `TextJson/` and `js/` files were typed as opaque binary and were not decrypted.
+- **Observation**: The copy has 294 files, about 202.5 MiB uncompressed, under `ExtractQts/59/`. `filelist.json` identifies a 1.6.59.3 cures pack (CDN URLs not recorded here). `Videos/StartVideo.mp4` is a 9-second 1920×1080 30 fps H.264 clip (created 2026-10-30 15:00:04 Asia/Manila). `Image/` holds a 1530×852 RGB PNG of the same promotional key art (XMP create date 2026-10-30 16:16:31 Asia/Manila). Sampled frames of `StartVideo.mp4` are a slight camera move on that still, not a live 3D scene. `AssetBundle.pak` (196,560 bytes, header `ed ff 34 01`) is byte-identical to `[QTCVFSDB]`. `AssetBundle_0.pak` (49.3 MiB) and `AssetBundle_1.pak` (640 KiB) share a custom header starting `1c 00 00 00 e9 03 00 00 98 3e 34 01`; `AssetBundle_0.pak` also contains embedded `UnityFS` markers and plaintext names including `CODPostEffectProfile`, `GameFrontEnd_Root_Team_City4K` scene/animation paths, an HDRI sky name `nomipmaphdri_skies_06_custom.hdr`, and `PREFABGAME_LOGIN_LOADING_QUIT`. `DynamicBaseDB.pak` (61.1 MiB) contains plaintext paths under `videos/dynamic/`, including `rankedlobbybg_s23.mp4`, `rankedlobbybg_s28.mp4`, `dynamic_rolelobby_ygx_jkr_lv0.mp4` and `dynamic_kuijikz_lobbyentry_lv0.mp4`. No ColorGrading, Tonemap, ACES, LUT or GraphicStyle asset names, no 22-integer share codes, and none of the known default codes were found. Locale files include keys `LOC_LOADINGTIPSCONF_DESC_BR_NEW_GRAPHIC_STYLE` and `LOC_SSV_GRAPHIC_QUALITY_STANDARD` (the latter with the value `MEDIA` in one locale), which are UI strings, not filter values. Owner-reported observation (2026-11-24): colour filters apply only in MP, BR and DMZ matches, not in the lobby or menus.
+- **Location**: `Android/data/com.garena.game.codm/files/ExtractQts/59`; frontend names from strings in `AssetBundle_0.pak` and `DynamicBaseDB.pak`
+- **Excerpt**:
+```
+CODPostEffectProfile
+Assets/Scenes/Map/GameFrontEnd_Root_Team_City4K/Anim/Camera/BR_Avatar_Idle_Resume_Mid2_Mid1_Fov27.anim
+assets/scenes/map/gamefrontend_root_team_city4k/anim/br_controller_ac130_b.
+nomipmaphdri_skies_06_custom.hdr
+PREFABGAME_LOGIN_LOADING_QUIT
+Videos\StartVideo.mp4
+videos/dynamic/rankedlobbybg_s28.mp4
+videos/dynamic/dynamic_rolelobby_ygx_jkr_lv0.mp4
+```
+- **Interpretation**: This pack is the extracted first-download / frontend tree for Garena 1.6.59.3, not a match-map bundle and not a share-code store. It does include startup splash video and stills, plus lobby/frontend scene and video names, and a post-effect profile name (`CODPostEffectProfile`). The baked `StartVideo` would not run the engine auto-exposure pass seen as a hypothesis in E-0147. Whether that pass runs on a live `GameFrontEnd_Root_Team_City4K` render is not shown here, because the paks were not unpacked. The owner's 2026-11-24 statement that colour filters apply only in MP, BR and DMZ matches, not in the lobby or menus, is consistent with the absence of codec fields and share codes in this pack, and it argues against treating the frontend scene as the Graphic Style filter path. `CODPostEffectProfile` remains a named lead only. H-3 already notes that GameFrontEnd colour-pack values can differ from other profiles.
+- **Relates to**: Q-0; A-2; issue #55; E-0145; E-0147; H-3
