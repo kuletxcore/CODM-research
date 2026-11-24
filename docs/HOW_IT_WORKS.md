@@ -14,36 +14,37 @@ A share code is twenty-two integers. The Customize Color panel turns those into 
 
 | Index | Key template | Group (Filter Lab name) |
 | --- | --- | --- |
-| 0 | `{0}_ProfileIdx` | profile slot (Custom 1–5) |
-| 1 | `{0}{1}_Profile{2}` | per-profile value, keyed by field 0 — **not** a global enabled bit |
+| 0 | `{0}_ProfileIdx` | base preset index `0..4` (Dynamic / Realistic / Standard / WarZone / Soft; must be `0..4`, E-0125) |
+| 1 | `{0}{1}_Profile{2}` | key-existence marker keyed by field 0 (`HasCurrentPlayerKey` only; int value ignored, E-0125) |
 | 2–5 | `{0}_Range0` … `Range3` | Range (shadows handle/falloff, highlights handle/falloff) |
 | 6–9 | `{0}_Master0` … `Master3` | Simple: hue, tint, brightness, saturation |
 | 10–13 | `{0}_Dark0` … `Dark3` | Shadows |
 | 14–17 | `{0}_Middle0` … `Middle3` | Midtones |
 | 18–21 | `{0}_Bright0` … `Bright3` | Highlights |
 
-Every key is `keyPrefix + planIndex + '_' + name`, and `keyPrefix` is chosen by mode inside the Apply handler: `MP_PlanProfiles` for mode `1`, `DMZ_PlanProfiles` for mode `10`, otherwise `PlanProfiles` (E-0122). Field 1 is stored under a key that includes field 0's *value*, so a codec that writes a global on/off flag in slot 1 stores that flag under a different key than the game uses. Typical exported codes still write `0` or `1` there (the default is `0_1_…`).
+Every key is `keyPrefix + planIndex + '_' + name`, where `planIndex` (`1..5`) is the selected `Custom 1–5` slot and `keyPrefix` is chosen by game mode inside the Apply handler: `MP_PlanProfiles` for mode `1`, `PlanProfiles` for BR (mode `2`), `DMZ_PlanProfiles` for mode `10` (E-0122, E-0124). Field 1 is stored under a key that includes field 0's *value*, so a codec that writes a global on/off flag in slot 1 stores that flag under a different key than the game uses, and the game never reads that integer back: when saving from Customize Color, `SaveToLocal_New` writes `mCurProfileIdx` (`0..4`) to field 0 and `1` to field 1, and when loading, `GetOnePlanProfileFromLocal_New` only tests `HasCurrentPlayerKey` on `{prefix}{slot}_Profile{field0}` (`0`, `1` or `-99` all enable the profile identically). `CheckSinglePlanProfile` and `ApplyCustomColor` do require `0 <= field0 < 5`, and fall back to unmodified scene defaults when field 0 is outside `0..4` (E-0125).
 
 **What the parser accepts and rejects (L3, E-0118 to E-0120).** The 22 blocks are unrolled and chained: each block is `ok = ok && TryParse(split[i], out v)` followed by `SetCurrentPlayerInt(key_i, v, true)`, and a failed parse has its own stub that sets `v = 0` before the store. So:
 
 - **Wrong part count** (not exactly 22): returns `false` before any store. Nothing is imported.
 - **A field that does not parse**: the method still writes **all 22 keys** — the fields before the bad one with their parsed values, the bad one and every field after it as `0` — and then returns `false`. A rejected 22-part import is therefore *not* a no-op.
 - **Field grammar**: `[whitespace][+|-]digits[whitespace]`, at least one digit, inside Int32. A decimal point, exponent, thousands separator, `NaN`, an empty part or a trailing `_` (23 parts) fails. Leading zeros are fine (`007` → `7`).
-- **No range checks at all**: the only immediate compares in the parser are the 22 `split[i]` bounds checks, and `SetCurrentPlayerInt` → `SetInt` stores the value unchanged. A saturation of `2001` or a falloff of `99999` imports as-is (E-0119).
+- **No range checks at all**: the only immediate compares in the parser are the 22 `split[i]` bounds checks, and `SetCurrentPlayerInt` → `SetInt` stores the value unchanged. A saturation of `2001` or a falloff of `99999` imports as-is (E-0119). The caps sit on the *read* path, not the import: `ConstrainValue` caps `(bri, sat, minLuma, maxLuma)` at `(1000, 2000, 5000, 5000)` raw and `ConstrainKeys` repairs inverted Range splits, while Customize Color clamps the Range handles to `[0, 1000]` when it opens (E-0127, E-0128).
 
-The toast is `LOC_SSV_SYSTEM_GRAPHIC_STYLE_APPLY_TIP1` on the false branch and `..._TIP2` on the true one, and the success branch also calls `NotifyRefreshSettingData` (E-0121).
+The toast is `LOC_SSV_SYSTEM_GRAPHIC_STYLE_APPLY_TIP1` on the false branch and `..._TIP2` on the true one, and the success branch also calls `NotifyRefreshSettingData` (E-0121). A second pass on a fresh rebuild of A-1 reproduced this block from the disassembly — 22 `Parse` calls, 22 `SetCurrentPlayerInt` calls, 21 immediate compares and two call sites for `ApplyPlanProfileCode` — and re-derived the decode table behind E-0123 (E-0131).
 
-Per-field raw ↔ panel (E-0044, E-0045; slider domain confirmed 0–1 by the panel `.ctor`'s `0.125 = 1/8` swatch width, E-0052):
+Per-field raw ↔ panel (E-0044, E-0045, E-0128 to E-0130; slider domain confirmed 0–1 by the panel `.ctor`'s `0.125 = 1/8` swatch width, E-0052):
 
-- **Hue:** 8 swatches 45° apart. `hue_key = (swatch + slider) × 45/360`. Raw ≈ `swatch×125 + slider×1.25`.
-- **Tint:** slider 0–1 → raw ×10 (0–1000).
+- **Hue:** 8 swatches 45° apart. `hue_key = (swatch + slider) × 45/360`. Raw = `trunc(swatch×125 + slider×1.25)` via `fcvtzs(hue_key × 1000f)` when saved from Customize Color (E-0130). Swatch boundary `125×k` (`k = 1..7`, e.g. Red@100 = Orange@0 = `125`) always reopens as `(swatch k, slider 0)`; `Hue = 1000` (`Tint > 0`) and `Tint = 0` both reopen as Red@0 via `Color.RGBToHSV` (E-0129).
+- **Tint:** slider `0..1` → raw `×10` (`0..1000`), except `OnColorProfileChange` clamps `TintBar` / `AdvancedTintBar` to `[0.01, 1.0]` (`1%` / `10` raw floor when reopened in Customize Color, E-0129).
 - **Brightness:** `bri_key = lerp(−1, 1, slider)` → raw `(panel−50)×20` (−1000…1000). Neutral 50 → 0.
 - **Saturation:** `sat_key = 2 × slider` → raw ×20 (0–2000). Neutral 50 → 1000 → key 1.
-- **Range:** panel returns `(shadowEnd, shadowEnd+0.1, highlightStart, highlightStart+0.1)`. That is the "falloff = handle + 100" rule.
+- **Range:** panel returns `(shadowEnd, shadowEnd+0.1, highlightStart, highlightStart+0.1)` ("falloff = handle + 100", E-0045). Opening Customize Color clamps both Range handles to `[0, 1]` (`[0, 1000]` raw) via `UIProgressBar.Set`, snapping any `Range2 > 1000` back to the default `1000` (E-0128).
+- **UI sliders (`UIRichSlider`, E-0130):** Bar tap and drag use the identical `ScreenToValue` → `set_value` path; `+`/`-` buttons step by `1` display unit every `0.1 s`; `OnDigitChange` rounds only the text `UILabel` (`fcvtzs` when `DigitValueStep == 1`, else `RoundToInt`), while `SaveToLocal_New` / `SaveColorKeyToPrefs` truncate `float32 × 1000f` toward zero (`fcvtzs`). Tapping **Share** (`OnShareBtnClick`) copies `GetPlanProfileCode`'s 22 ints verbatim to the clipboard with no `"1-"` prefix (E-0124).
 
 **Defaults.** `0_1_30_300_1000_1500` then four neutral groups `0_0_0_1000`.
 
-The page transform that had hidden these methods is a fixed XOR `0x9E` on four pages per 64 KiB, selected by `(VA & 0xF000) ∈ {0x0000, 0x1000, 0x2000, 0xF000}` (E-0061, superseding E-0049 and E-0052). Under it the four share-code methods decode in full — every word, in one linear sweep. E-0075's 26–67% "good words" on the raw bytes are reproduced exactly and are chance-level decodes (random bytes decode 36% word-wise), so its "only part of each body is affected" reading is refuted (E-0123). The accepted colour-filter-scoped conclusion is that those named methods, and `op_Multiply` (E-0091), decode under that same fixed XOR; the broader `il2cpp` page census is not extended. `GetPlanProfileCode` / `ApplyPlanProfileCode` belong to the Customize Color panel; `PvpGraphicStyleValue` is a slot index, not the code string (E-0073). A different, readable codec (`ParseShareCodeSegments`, 3 segments on `-`) is the vehicle-settings path, not the 22-integer filter code (E-0074). In game (L1): a malformed code such as `NaN`, or the wrong number of parts, shows the toast **Invalid Share code** (E-0065); the import box is free text and the check runs on Apply (E-0068). The owner recalls that out-of-range values fall back to defaults rather than clamping (E-0066, tentative); the parser cannot produce that (E-0119), so if it is real it happens when the panel reads the key through `ConstrainValue` (E-0053), and it is one of the predictions to check in game (issue #72).
+The page transform that had hidden these methods is a fixed XOR `0x9E` on four pages per 64 KiB, selected by `(VA & 0xF000) ∈ {0x0000, 0x1000, 0x2000, 0xF000}` (E-0061, superseding E-0049 and E-0052). Under it the four share-code methods decode in full — every word, in one linear sweep. E-0075's 26–67% "good words" on the raw bytes are reproduced exactly and are chance-level decodes (random bytes decode 36% word-wise), so its "only part of each body is affected" reading is refuted (E-0123). The accepted colour-filter-scoped conclusion is that those named methods, and `op_Multiply` (E-0091), decode under that same fixed XOR; the broader `il2cpp` page census is not extended. `GetPlanProfileCode` / `ApplyPlanProfileCode` belong to the Customize Color panel; `PvpGraphicStyleValue` is a slot index, not the code string (E-0073). A different, readable codec (`ParseShareCodeSegments`, 3 segments on `-`) is the vehicle-settings path, not the 22-integer filter code (E-0074). In game (L1): a malformed code such as `NaN`, or the wrong number of parts, shows the toast **Invalid Share code** (E-0065); the import box is free text and the check runs on Apply, after the `COVER_TIPS` overwrite prompt when the slot already has a `_ProfileIdx` key (E-0068, E-0124). The owner recalls that out-of-range values fall back to defaults rather than clamping (E-0066, tentative); the parser cannot produce that (E-0119), so if it is real it happens when the panel reads the key — `ConstrainValue` caps `(bri, sat, minLuma, maxLuma)` at `(1000, 2000, 5000, 5000)` raw and `ConstrainKeys` enforces `+10` raw monotonic separation across the four Range splits (E-0127), and Customize Color clamps the sliders to `[0, 1]` on open (E-0128). An out-of-range field 0 is the one case read directly: import still succeeds and re-exports, but `CheckSinglePlanProfile` / `ApplyCustomColor` reject the index and leave unmodified scene defaults (E-0125). It is one of the predictions to check in game (issue #72).
 
 **Worked example — Apex (Cranked)** (owner-confirmed, E-0040):
 
@@ -51,23 +52,23 @@ The page transform that had hidden these methods is a fixed XOR `0x9E` on four p
 0_1_30_300_1000_1500_176_130_240_1000_190_130_-40_980_131_310_220_1020_0_0_0_1000
 ```
 
-That is: Custom 1, per-profile value 1; default Range; Simple ≈ Lime 0 / tint 13 / bri 62 / sat 50; Shadows ≈ Red 15 / tint 13 / bri 48 / sat 49; Midtones ≈ Orange 10 / tint 31 / bri 61 / sat 51; Highlights neutral.
+That is: base preset `0`, key-existence marker `1`; default Range; Simple ≈ Orange 41 (`176 = 125 + 40.8×1.25`) / tint 13 / bri 62 / sat 50; Shadows ≈ Orange 52 (`190 = 125 + 52×1.25`) / tint 13 / bri 48 / sat 49; Midtones ≈ Orange 5 (`131 = 125 + 4.8×1.25`) / tint 31 / bri 61 / sat 51; Highlights neutral.
 
 ## 2. Panel → BCGS colour keys (CPU)
 
-For each group the game builds a runtime key (E-0046):
+For each group the game builds a runtime key (E-0046, E-0126, E-0127):
 
-1. `colour = HSVToRGB(hue_key, tint_key, 1)` — a plain HSV wheel, linear in tint.
+1. `colour = HSVToRGB(hue_key, tint_key, 1, hdr: true)` — a plain HSV wheel, linear in tint. When `tint_key == 0` it returns `(1, 1, 1)` whatever `hue_key` is; when `tint_key != 0`, `hue_key` wraps across `[-0.166, 1.166]` (`1000` raw → pure Red) and collapses to `(0, 0, 0)` outside `[-166, 1166]`, while `hdr: true` leaves `tint_key < 0` or `> 1` unclamped (E-0126).
 2. Zone (Shadows/Midtones/Highlights) only: multiply RGB by that colour's own **Rec.601** luma (`0.299R+0.587G+0.114B`). This is the "tint also darkens" behaviour (H-5). Simple skips this.
-3. Multiply RGB by `(1 + bri_key)` — so brightness is a 0×…2× gain, same rule for every zone (H-7's 2.4/3.3 split is not in the key maths).
-4. Saturation stays as the key's `.w` channel (0…2, 1 neutral).
+3. `ConstrainKeys` caps `bri_key <= 1`, `sat_key <= 2` and all four Range thresholds `<= 5` (`5000` raw), then repairs any inverted Range split (`Range1 < Range0`, `Range2 < Range1`, `Range3 < Range2`) to `predecessor + 0.01` (`+10` raw; E-0127). Multiply RGB by `(1 + bri_key)` — so brightness is a `<= 2×` gain, same rule for every zone (H-7's 2.4/3.3 split is not in the key maths).
+4. Saturation stays as the key's `.w` channel (`<= 2`, 1 neutral).
 
 Then Simple is folded into each zone (E-0046):
 
 - RGB × Simple's colour × `(1 + Simple.bri)` × (white-balance RGB / its Rec.601 luma). Default white balance is 6500 K → neutral.
 - `.w = zone.sat + Simple.sat − 1` (saturations add around the neutral 1).
 
-A per-key clamp caps `(bri, sat, minLuma, maxLuma)` at most `(1, 2, 5, 5)` (E-0052). The full `ConstrainKeys` pass over all keys was not read.
+The per-key upper clamp is `(bri, sat, minLuma, maxLuma) <= (1, 2, 5, 5)` (E-0052), now read end to end as `ColorKey.ConstrainValue` plus `ConstrainKeys`'s monotonic-repair tail (E-0127). Only the 30-instruction head of `ConstrainKeys` is stored on a relocated page and its lower bounds stay unread (issue #52).
 
 ## 3. BCGS keys → shader uniforms
 
@@ -151,6 +152,7 @@ Filter Lab (and any web preview) grades **already-tonemapped LDR screenshots**. 
 | No LUT on this path | L3 | E-0050 (updates H-10) |
 | Share-code parse/build in code | L3 (supersedes E-0049, E-0052) | E-0061 to E-0064 |
 | Import rejection rules | L3: one bad field rejects the code and zeros that field onward; no range checks; `[ws][+|-]digits[ws]` per field | E-0118 to E-0120 |
+| Share export, slot gating, runtime clamps | L3 (prefab slider step count still L1) | E-0124, E-0125, E-0127 to E-0130 |
 | Exact `_aces_pack` / white point | L2 field identity confirmed (`aces_a..d`, `aces_pack`, `whitePoint`); type-name tree absent (format 18) | E-0051, E-0056, E-0057, E-0072, E-0088, E-0093 |
 | Bloom vs grade order | L3: bloom added before grade | E-0071 |
 | HUD coverage | L1: scene only, not HUD | E-0067 |
@@ -160,7 +162,7 @@ Filter Lab (and any web preview) grades **already-tonemapped LDR screenshots**. 
 
 ## 7. What's still unknown
 
-1. The parser's rules are now read (E-0118 to E-0120); what remains is their **in-game confirmation** (issue #72): that a 22-part code with one bad field toasts *and* leaves the earlier fields stored, and whether an out-of-range value really resets to defaults (E-0066) or is stored as the code says. Field 1's runtime meaning is settled at L3: it is stored under `{prefix}{plan}_Profile{field0}`, i.e. per profile slot (E-0064, E-0063). `ConstrainKeys` (the panel-side reader) is still unread.
+1. The parser's rules are now read (E-0118 to E-0120); what remains is their **in-game confirmation** (issue #72): that a 22-part code with one bad field toasts *and* leaves the earlier fields stored, and whether an out-of-range value really resets to defaults (E-0066) or is stored as the code says. Field 1's runtime meaning is settled at L3: it is a key-existence marker stored under `{prefix}{plan}_Profile{field0}`, read only with `HasCurrentPlayerKey` (E-0063, E-0064, E-0125). Two smaller items stay open: the relocated 30-instruction head of `ConstrainKeys` (`0x09982f88`–`0x09982ffc`; its plain tail and `ConstrainValue`'s upper bounds are E-0127), and the serialized prefab inspector values of `UIProgressBar.numberOfSteps` / `UIRichSlider.DigitValueStep` on `BRColorLabView`, which decide whether the sliders are continuous or stepped in game (E-0130, issue #53).
 2. The profile 4-float group is `aces_a..d`, the second copy is `aces_pack`, and the trailing float is `whitePoint` (E-0088, E-0093, L2). Format 18 has no field-name type tree (E-0093). Fourteen *inline* profiles ship in Main; twelve are Narkowicz/0.14 with `whitePoint` 50.0 (E-0089, census is inline-only). Whether a downloaded hot-fix replaces those values is still open: Patch1's successfully decoded records re-ship no profile asset (E-0094), and Config's names show a dynamic-download route that is one possible path, not the only one (E-0092).
 3. Whether a downloaded hot fix can replace any of the above (the per-method guard in E-0049 allows it); findings describe what 1.0.60 ships.
 4. Pixel-exact L4 confirmation against in-game screenshots.
@@ -168,6 +170,6 @@ Filter Lab (and any web preview) grades **already-tonemapped LDR screenshots**. 
 
 ## See also
 
-- [Evidence.md](../Evidence.md) — E-0042 to E-0123
+- [Evidence.md](../Evidence.md) — E-0042 to E-0130
 - [FILTERLAB_MODEL.md](FILTERLAB_MODEL.md) — confirm/refute worksheet
 - [IMPORT_FLOW.md](IMPORT_FLOW.md) — pasting a code into Custom 1–5
