@@ -2432,3 +2432,98 @@ metadata type rows (pair 19):  19539 BaseSetting fields 131555–131556
   (3) **`SOFT` is not new after all.** E-0104 already records the metadata's five style toggles as `brGraphicStyle{BlackOps,ModernWarfare,Realistic,Soft,WarZone}Toggle`, so `Soft` was in the shipped files all along. What *is* new is that the live UI offers **six** items — `Dynamic`, `Realistic`, `STANDARD\\VERDANSK CLASSIC`, `Nostalgia`, `SOFT`, plus `Custom 1..5` — where the metadata has only five toggles and `Dynamic`, `Nostalgia` and `STANDARD\\VERDANSK CLASSIC` appear in neither. That is a live-list-versus-metadata mismatch to resolve, not a discovery of a sixth enum member.
   This measurement **cannot** name which source profile each preset uses. It yields only a *relative* ordering of rendered grades, while A-1 yields absolute source profiles with nothing to render them onto. An earlier draft of this entry guessed `STANDARD\\VERDANSK CLASSIC` = `01WZ_` because both were the dimmest; that guess had no evidence behind it and is **withdrawn before it propagates** — a rendered output mean and a profile's internal integers are not comparable quantities.
   This measurement **cannot** name which source profile each preset uses. It yields only a *relative* ordering of rendered grades, while A-1 yields absolute source profiles with nothing to render them onto. An earlier draft of this entry guessed `STANDARD\\VERDANSK CLASSIC` = `01WZ_` because both were the dimmest; that guess had no evidence behind it and is **withdrawn before it propagates** — a rendered output mean and a profile's internal integers are not comparable quantities.
+
+### E-0118: Named Graphic Style preset lists differ by mode — MP shows only DEFAULT and CUSTOM 1–5; BR and DMZ: Recon show different named sets
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: n/a (external): owner-supplied in-game screenshots `evidence/media/owner-preset-dropdown-mp.jpg`, `owner-preset-dropdown-br.jpg`, `owner-preset-dropdown-dmz-recon.jpg` (committed in d288162)
+- **Method**: The owner sent three landscape-phone screenshots of Settings > Audio and Graphics, one per mode tab (MP MODE, BR MODE, DMZ: RECON), and described the visible dropdown rows. The lists below are taken from that description. The image files were not opened or measured for this entry.
+- **Observation**: All three screenshots show the in-game Settings > Audio and Graphics screen in landscape phone UI. The mode tabs visible across the top are MP MODE, BR MODE, ZOMBIES CLASSIC, UNDEAD SIEGE and DMZ: RECON. The Graphic Style dropdown contents differ by the selected tab:
+  ```
+  MP MODE GRAPHIC STYLE : DEFAULT, CUSTOM 1-5
+  BR MODE GRAPHIC STYLE : Dynamic, Realistic, STANDARD\VERDANSK CLASSIC (selected), Nostalgia, CUSTOM 1-5
+  DMZ: RECON            : Dynamic (selected), Nostalgia, CUSTOM 1-5
+  ```
+  Soft is not among the visible BR dropdown rows. The top bar of at least one of these screens shows a red client icon; that icon is recorded as seen and was not investigated. ZOMBIES CLASSIC and UNDEAD SIEGE tabs are visible but were not captured.
+- **Location**: `evidence/media/owner-preset-dropdown-mp.jpg`, `evidence/media/owner-preset-dropdown-br.jpg`, `evidence/media/owner-preset-dropdown-dmz-recon.jpg`
+- **Excerpt**:
+  ```
+  MP MODE GRAPHIC STYLE : DEFAULT, CUSTOM 1-5
+  BR MODE GRAPHIC STYLE : Dynamic, Realistic, STANDARD\VERDANSK CLASSIC (selected), Nostalgia, CUSTOM 1-5
+  DMZ: RECON            : Dynamic (selected), Nostalgia, CUSTOM 1-5
+  mode tabs             : MP MODE, BR MODE, ZOMBIES CLASSIC, UNDEAD SIEGE, DMZ: RECON
+  ```
+- **Interpretation**: The named-preset family is mode-specific, not a single global list. On this client, MP exposes no named styles in the dropdown, only DEFAULT and the five Custom slots; BR exposes four named styles in the visible list plus Custom 1–5; DMZ: Recon exposes a shorter named set (Dynamic and Nostalgia) plus Custom 1–5. The Zombies Classic and Undead Siege lists are unknown. Soft's presence in the BR help carousel, despite its absence from the visible BR dropdown, is covered in E-0122 and is not treated here as a missing row. This is a Q-6 UI observation from the live client; it does not assign a shipped `CODPostEffectProfile` to any name (E-0111, E-0117).
+- **Relates to**: E-0111, E-0115, E-0117, E-0122; H-11; Q-6
+
+### E-0119: The BR MODE GRAPHIC STYLE help dialog grades one fixed reference scene per named preset, so the pages are a same-scene comparison and a candidate calibration target
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-2, Q-6
+- **Artifact**: n/a (external): owner-supplied in-game screenshots `evidence/media/owner-preset-br-preview-dynamic.jpg`, `owner-preset-br-preview-realistic.jpg`, `owner-preset-br-preview-standard-verdansk-classic.jpg`, `owner-preset-br-preview-nostalgia.jpg`, `owner-preset-br-preview-soft.jpg` (committed in d288162)
+- **Method**: The owner sent five screenshots of the "BR MODE GRAPHIC STYLE" help/preview dialog, opened with the `?` control next to the setting, and described each carousel page. The notes below are taken from that description. The image files were not opened or measured for this entry. E-0117 already measured an earlier capture of the same dialog.
+- **Observation**: Each page of the left/right carousel shows the same fixed reference image (a BR map scene with a domed brick church, a Ferris wheel, pines, and an operator in the foreground), graded by that preset, with the preset name as the caption. The five pages are Dynamic, Realistic, `STANDARD\VERDANSK CLASSIC`, Nostalgia and Soft. Dynamic is the first page (no left arrow). The owner described the visible differences as: Soft lower contrast / hazier; Nostalgia warmer / desaturated; `STANDARD\VERDANSK CLASSIC` flatter / greyer with a muted sky; Realistic and Dynamic more saturated / contrasty with deeper blue skies. The committed files are UI-downscaled JPEGs.
+- **Location**: `evidence/media/owner-preset-br-preview-dynamic.jpg`, `owner-preset-br-preview-realistic.jpg`, `owner-preset-br-preview-standard-verdansk-classic.jpg`, `owner-preset-br-preview-nostalgia.jpg`, `owner-preset-br-preview-soft.jpg`
+- **Excerpt**:
+  ```
+  BR MODE GRAPHIC STYLE help dialog, left/right carousel
+  captions: Dynamic | Realistic | STANDARD\VERDANSK CLASSIC | Nostalgia | Soft
+  Dynamic is the first page (no left arrow)
+  ```
+- **Interpretation**: Because the underlying scene is fixed, differences between pages are grade differences, which is why E-0117 could treat this dialog as a motion-free comparison. The stills committed here are therefore a candidate calibration target for the named-preset profiles (H-11). Precision is limited: the files are UI-downscaled JPEGs, not linear or lossless captures of the grade, so they are not sufficient on their own for an L4 numeric match. This entry does not assign a shipped profile to any caption; that link remains unproven (E-0117). The owner's qualitative notes are not a new measurement and do not replace E-0117's regional means (there Nostalgia was the warmest sample and Soft the desaturated one). Soft's carousel page, despite its absence from the visible BR dropdown, is E-0122.
+- **Relates to**: E-0114, E-0117, E-0118, E-0122; H-11
+
+### E-0120: On the MP MODE tab, CUSTOMIZE COLOR is a separate row from the Graphic Style dropdown, with SHARE / IMPORT under a HIDE toggle
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-5, Q-6
+- **Artifact**: n/a (external): owner-supplied in-game screenshot `evidence/media/owner-preset-dropdown-mp.jpg` (committed in d288162)
+- **Method**: The owner described the MP MODE tab in Settings > Audio and Graphics from `owner-preset-dropdown-mp.jpg`. The layout below is taken from that description. The image file was not opened or measured for this entry.
+- **Observation**: On the MP MODE tab, a separate `CUSTOMIZE COLOR > GO` row sits above the MP MODE GRAPHIC STYLE dropdown. SHARE / IMPORT (GO) rows sit under a HIDE toggle.
+- **Location**: `evidence/media/owner-preset-dropdown-mp.jpg`
+- **Excerpt**:
+  ```
+  CUSTOMIZE COLOR > GO
+  MP MODE GRAPHIC STYLE : DEFAULT, CUSTOM 1-5
+  SHARE / IMPORT (GO) under a HIDE toggle
+  ```
+- **Interpretation**: The Customize Color editor is reached from its own entry point, not by selecting a style in the Graphic Style dropdown. That fits E-0116's finding that the colour panel is a Custom editor which does not load named-preset values, and it is consistent with E-0111 (only Custom slots carry Share/Apply) and with E-0109's Share / Apply-Code entry points. This entry does not claim the same layout for the BR or DMZ: Recon tabs.
+- **Relates to**: E-0109, E-0111, E-0115, E-0116, E-0118; Q-5
+
+### E-0121: Hypothesis only: the per-mode named presets may map to share-code field 0 (`ProfileIdx`) and the per-profile field 1 (E-0063, E-0064)
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L0
+- **Status**: open
+- **Question**: Q-1, Q-6
+- **Artifact**: n/a (external): hypothesis drawn from E-0118's per-mode lists and the field names in E-0063 / E-0064; no new artifact
+- **Method**: Compared the mode-specific named lists in E-0118 with the share-code field layout already read in E-0063 and E-0064 (field 0 `{0}_ProfileIdx`, field 1 a per-profile-slot value). No screenshot, exported code or decompiled path was used to test the link.
+- **Observation**: E-0118 shows that each mode tab presents a different list of named styles plus Custom 1–5. E-0063 / E-0064 already established that share-code field 0 is `{0}_ProfileIdx` and that field 1 is stored per profile slot (`{0}{1}_Profile{2}`), not as a global enabled bit. These screenshots show names in a dropdown; they do not show a share code or a profile index.
+- **Interpretation**: One untested possibility is that each named preset (DEFAULT, Dynamic, Realistic, `STANDARD\VERDANSK CLASSIC`, Nostalgia, and historically Soft) corresponds to a profile index in field 0, perhaps with a different index set or default per mode, and that field 1 holds a per-profile value for that index. This is a hypothesis only. E-0111 already found that named presets are copy-only and are not exported as share codes on the live UI, and E-0117 could not name which source profile each preset uses. Confirming or rejecting the mapping would need a per-preset readout or a code-level name-to-index table, neither of which these screenshots provide.
+- **Relates to**: E-0063, E-0064, E-0111, E-0117, E-0118; H-1, H-11
+
+### E-0122: The owner states that Soft was removed from the BR dropdown in a later build, and that its help-carousel page is a leftover of the old build
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: n/a (external): owner statement, 2026-11-24, Asia/Manila, plus owner-supplied screenshots `evidence/media/owner-preset-br-preview-soft.jpg` and `evidence/media/owner-preset-dropdown-br.jpg` (committed in d288162)
+- **Method**: The owner wrote that "the 'soft' preset got cut after some time and it is an artifact of an old build." That statement was compared with the same screenshot set used in E-0118 and E-0119, in which Soft appears as a page of the BR MODE GRAPHIC STYLE help carousel but is not among the visible BR dropdown rows. The image files were not opened or measured for this entry.
+- **Observation**: The owner stated that the Soft preset was cut from the live BR dropdown after some time and that it is an artifact of an old build. In the same screenshot set, Soft is present as a captioned page of the BR help/preview carousel (`owner-preset-br-preview-soft.jpg`) and is not among the visible BR dropdown rows (Dynamic, Realistic, `STANDARD\VERDANSK CLASSIC`, Nostalgia, CUSTOM 1–5 in `owner-preset-dropdown-br.jpg`).
+- **Location**: owner chat, 2026-11-24, Asia/Manila; `evidence/media/owner-preset-br-preview-soft.jpg`; `evidence/media/owner-preset-dropdown-br.jpg`
+- **Excerpt**:
+  ```
+  owner: the 'soft' preset got cut after some time and it is an artifact of an old build
+  carousel page present : Soft (owner-preset-br-preview-soft.jpg)
+  visible BR dropdown   : Dynamic, Realistic, STANDARD\VERDANSK CLASSIC, Nostalgia, CUSTOM 1-5
+  ```
+- **Interpretation**: On the owner's account, Soft's carousel page is a stale leftover, not evidence that Soft is still a selectable BR style on this client. That qualifies E-0117's remark that "the live UI offers six items" including SOFT: Soft remains visible in the help dialog, but the owner says it was removed from the dropdown in a later build. This is L1 owner testimony plus the list mismatch in the screenshots; it is not a file-level finding about when Soft was removed, and no other client build was consulted. The Soft toggle string already recorded in A-1 metadata (E-0104) can remain as a historical name without implying that the current dropdown still lists it.
+- **Relates to**: E-0104, E-0111, E-0117, E-0118, E-0119; H-11
