@@ -21,6 +21,7 @@ This is the companion to [CODM Filter Lab](https://github.com/kuletxcore/CODM-sh
 | [docs/sources/videos.md](docs/sources/videos.md) | Notes from the two REA videos that started this project. |
 | [docs/AGENT_PROMPT.md](docs/AGENT_PROMPT.md) | A copy-paste prompt that onboards any coding agent. |
 | [SECURITY.md](SECURITY.md) | How to report a leak, and security review guidelines for every PR. |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Practical contributor guide: setup, claiming a task, evidence format, in-game media, and the PR flow. [AGENTS.md](AGENTS.md) remains binding. |
 | [AGENTS.md](AGENTS.md) | Instructions for any AI agent (Claude Code, Codex, Gemini, Cursor, Copilot, Aider, …), including the hard rules and critical tool exceptions. |
 | [.mcp.json](.mcp.json) | Project-scoped REA MCP server, pinned to `rea-agents@6.10.1`. |
 
@@ -80,7 +81,7 @@ This repository is **private**. So that sandboxed agents (Arena and others) can 
 
 ## Contributing
 
-Humans and agents follow the same rules: read [AGENTS.md](AGENTS.md), pick a task from [docs/PROGRESS.md](docs/PROGRESS.md) and claim it in its GitHub issue, and record results in [Evidence.md](Evidence.md) using its entry format. Run `python3 scripts/check_evidence.py` before you push; CI runs the same check.
+Humans and agents follow the same rules. The practical guide is [CONTRIBUTING.md](CONTRIBUTING.md); the hard rules in [AGENTS.md](AGENTS.md) are binding. Pick a task from [docs/PROGRESS.md](docs/PROGRESS.md) and claim it in its GitHub issue, and record results in [Evidence.md](Evidence.md) using its entry format. Run `python3 scripts/check_evidence.py` before you push; CI runs the same check.
 
 ## Disclaimer
 
