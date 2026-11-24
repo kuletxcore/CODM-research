@@ -2033,3 +2033,107 @@ metadata type rows (pair 19):  19539 BaseSetting fields 131555–131556
   ```
 - **Interpretation**: Directly answers the game-mode half of **Q-6** (`MP`, `BR`, `DMZ: Recon`, and special modes): standard MP, BR, and DMZ modes do **not** alter `mDeviceLevel` (though each scene/mode still supplies its own `CODPostEffectProfile` exposure/white-balance/ACES defaults, `E-0029`, `E-0072`, and BR's distant `VistaStandard` terrain skips BCGS when one-pass is on, `E-0100`). However, in the three night modes (`PVP_NIGHT_TDM`, `PVP_NIGHT_INF`, `PVP_BR_CAT`), even `VeryHigh` (`5`) and `Extreme/Max` (`6`) players have `mDeviceLevel` clamped to `4` (`High`), which causes `CheckShouldUseHDR` (`E-0096`, `InLobby == false`) and `CheckSupport` (`E-0102`) to disable HDR `Uber` + bloom and switch into `LOD 500/700` one-pass forward tone mapping (`ACES + exact sRGB`, `E-0099`). Note that `SystemSetting`'s `Shader.globalMaximumLOD` (`E-0097`) is still `500`/`700`, which shares the identical `LOD 700`/`500` one-pass fragment formula.
 - **Relates to**: E-0029, E-0072, E-0096, E-0097, E-0099, E-0100, E-0102; Q-6; issue #59, #50, T-19
+
+### E-0133: The owner's 11-minute video never shows the same Practice Range scene at Low and at Max with the same colour filter, and it contains no night-mode match
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: n/a (external): owner video on branch `arena/64e333cf-codm-research` at `evidence/media/owner-video-extended-S0LBDqFiWmM-3152x1440p54.583/` (joined file SHA-256 `9b26b0ac91aac9a3805e8df84c031349a8662fa73cd552e1446c461685793451`, 11:39.761, 3152×1440, 54.58 fps)
+- **Method**: Joined the eight `.mkv.part*` blobs with `cat` and checked `sha256sum` against `SHA256SUMS`. Extracted a 1280-wide frame every 5 s (`ffmpeg` `fps=1/5`) plus a `select='gt(scene,0.25)'` pass, then a 2 fps accurate window around 02:24–02:32 (`-i` then `-ss`). Inspected Settings > Audio and Graphics, Customize Color, lobby, and gameplay frames. No frames or video derivatives were committed.
+- **Observation**: The footage is set in Practice Range (loading card at 00:05: "You can switch attachments instantly in Practice Range") under the BR MODE settings tab. Daytime throughout; there is no Night TDM, Night Infected, or BR Cat match, and no paused replay/killcam/spectator view of a fixed camera. Graphic Quality is changed once (E-0134), after which the owner quits the current match (02:30 confirm dialog, 02:35 loading art, 02:40 BR lobby). Later Practice Range sessions are therefore not the same in-match camera as the earlier Max-quality play. Named Graphic Style and Customize Color values also change between the Max-quality play (00:25–02:24) and the later sessions (E-0136, E-0139).
+- **Location**: timestamps 00:00–11:39.761 in the joined `.mkv`
+- **Interpretation**: This does not satisfy the remaining in-game acceptance criterion of issues #50 / #59 (same scene, ideally a paused replay frame, at Low and at Max with the same colour filter). The quality change itself and the rematch toast are recorded in E-0134. A later Low-vs-Max pair still needs to be captured on one map, one camera, one filter.
+- **Relates to**: E-0134, E-0135, E-0097, E-0102, E-0103; Q-6; issues #59, #50; T-19
+
+### E-0134: At 02:28 the BR MODE Graphic Quality dropdown is set from Max to Low, and a toast says the change takes effect the next time you enter a match
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: n/a (external): same owner video as E-0133, SHA-256 `9b26b0ac91aac9a3805e8df84c031349a8662fa73cd552e1446c461685793451`
+- **Method**: 2 fps frames from 02:24–02:32 extracted with `ffmpeg -i <mkv> -ss 00:02:24 -to 00:02:32` (output seek, so the burned `pts` matches the source). Also compared the 5 s interval frames at 00:15, 01:50, 02:25–02:35.
+- **Observation**: At 02:27 the GRAPHIC QUALITY dropdown is open on the BR MODE Audio and Graphics page. The listed values are LOW, MEDIUM, HIGH, VERY HIGH, MAX, with MAX highlighted, and FRAME RATE still reads MAX. At 02:28 and 02:29 GRAPHIC QUALITY reads LOW, FRAME RATE still MAX, and a tooltip/toast over the quality row says "The changes will take effect the next time you enter a match." At 02:30 the dropdown is closed, GRAPHIC QUALITY still reads LOW, and the toast is gone. The owner then leaves the match (quit confirm shortly after; 02:35 loading screen; 02:40 BR lobby with Isolated / Verdansk / FPP Classless Royale tiles). The same rematch toast is also visible in gameplay at 10:50 after a later settings visit; that later visit shows Bloom still ON and Vulkan Rendering still ON, and does not re-show the GRAPHIC QUALITY row in the captured frames, so the control that triggered the second toast is not identified.
+- **Location**: 02:27–02:30 and 10:50
+- **Interpretation**: The game defers a Graphic Quality change until the next match entry, so the remainder of the 00:05–02:30 Practice Range session should still be running at Max. Later Practice Range entries in this video should be the first sessions that can run at Low, but this footage never re-opens the GRAPHIC QUALITY row after 02:30 to confirm the stored value, and it does not pair a Low session with a Max session on the same camera and filter (E-0133).
+- **Relates to**: E-0133, E-0135, E-0097, E-0102; Q-6; issues #59, #50; T-19
+
+### E-0135: Before the Low change, BR MODE Graphic Quality and Frame Rate both read Max, with Bloom, anti-aliasing, real-time shadows and Vulkan rendering on
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: n/a (external): same owner video as E-0133, SHA-256 `9b26b0ac91aac9a3805e8df84c031349a8662fa73cd552e1446c461685793451`
+- **Method**: Same interval-frame pass as E-0133, reading the Audio and Graphics pages at 00:15, 01:20, 01:50, 03:30 and 07:10–07:15.
+- **Observation**: At 00:15 and again at 01:50, on BR MODE > AUDIO AND GRAPHICS > GRAPHIC QUALITY, GRAPHIC QUALITY is MAX and FRAME RATE is MAX. ANTI-ALIASING, REAL-TIME SHADOWS, BLOOM and WATER REFLECTION are all ON. At 01:20 the same page also shows GODRAY ON, RAGDOLL ON, REALISTIC SCOPE ON, and ADJUST SCREEN on Auto adjust. At 03:30 and 07:10–07:15 the EXPERIMENTAL FEATURE section shows SUPER RESOLUTION ON, VARIABLE RATE SHADING ON, PERFORMANCE SELF-ADAPTIVE ON, OPTICAL PERFORMANCE OF SCOPE ON, and VULKAN RENDERING ON (SSAO is present but greyed).
+- **Location**: 00:15, 01:20, 01:50, 03:30, 07:10–07:15
+- **Interpretation**: The Max-quality portion of the video is a Vulkan + Bloom-on path, which is the combination E-0069 / E-0102 associate with the HDR Uber grade rather than one-pass. The video does not include a GLES path or a Bloom-off screenshot at the same quality.
+- **Relates to**: E-0134, E-0069, E-0071, E-0102; Q-6; issues #59, #50, #51
+
+### E-0136: In Customize Color, the 0–100 slider labels take 1-unit values, including figures that are not multiples of 5 or 10
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-5
+- **Artifact**: n/a (external): same owner video as E-0133, SHA-256 `9b26b0ac91aac9a3805e8df84c031349a8662fa73cd552e1446c461685793451`
+- **Method**: Same 5 s interval frames, concentrating on the live Customize Color overlay at 07:20–10:35. Slider numbers were read from 1280-wide stills; labels that were sharp enough to read are quoted below. A similar 8-swatch panel at 00:10 sits on a weapon-customize screen (`RPD - Road Mongrel`, loadout slots 1–8, CONFIRM) and is not treated as the scene filter.
+- **Observation**: From 07:20 the Customize Color panel is overlaid on live Practice Range gameplay as `Config #1` (later `Config #1*` once values change), with eight swatches, HUE / TINT / SATURATION / BRIGHTNESS sliders, Preset #1–#5, ADVANCED, RESET and SAVE. At 07:20 the simple view has the red (top-left) swatch checked and reads HUE 0, TINT 1, SATURATION 50, BRIGHTNESS 50. At 07:25 ADVANCED shows a RANGE bar (SHADOWS–HIGHLIGHTS) and VIEW DETAILS with SHADOWS checked, MIDTONES and HIGHLIGHTS unchecked, same 0 / 1 / 50 / 50. Later readable labels on this panel include: 08:15 red swatch, HUE 1, TINT 1, SATURATION 50, BRIGHTNESS 50; 08:20 red swatch, HUE 0, TINT 98, SATURATION 50, BRIGHTNESS 50, with the 3D scene washed red; 08:40 red swatch, HUE 0, TINT 1, SATURATION 100, BRIGHTNESS 50; 09:35 ADVANCED, SHADOWS only, red swatch, HUE 0, TINT 88, SATURATION 50, BRIGHTNESS 50; 09:55 ADVANCED, MIDTONES only, cyan swatch, HUE 51, TINT 96, SATURATION 26, BRIGHTNESS 97; 10:25 ADVANCED, HIGHLIGHTS only, green (top-right) swatch, HUE 43, TINT 91, SATURATION 100, BRIGHTNESS 50. No 22-integer share code, Share/Import dialog, or Apply Code box appears on this overlay. The video does not show Red with HUE at 100 next to Orange with HUE at 0, and it does not import a raw in-between code and re-export it.
+- **Location**: 07:20–10:35 (and the 00:10 weapon panel, excluded from the slider claim)
+- **Interpretation**: The displayed labels are not restricted to steps of 5 or 10: TINT 98 / 91 / 88 / 96, SATURATION 26, HUE 1 / 43 / 51 and BRIGHTNESS 97 are all visible. That matches the remaining L1 check on issue #53 that `numberOfSteps <= 1` (continuous, then labelled as integers) or a 1-unit step would allow non-multiples of 10, and it rules out a 10-point (or 5-point) snapped bar as the only possible input. It does not by itself give the rounding rule for an imported raw value (tint 77, saturation 1013, brightness 21) or the hue-wrap test (Red@100 vs Orange@0), and no Share after Save is shown, so those #53 / #72 items stay open.
+- **Relates to**: E-0044, E-0068, E-0137, E-0138; H-2; Q-5; issues #53, #72
+
+### E-0137: Highlights-only Customize Color settings grade the bright sky, while darker mid-ground is less affected
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-3, Q-6
+- **Artifact**: n/a (external): same owner video as E-0133, SHA-256 `9b26b0ac91aac9a3805e8df84c031349a8662fa73cd552e1446c461685793451`
+- **Method**: Same interval frames as E-0136. Compared the 10:25 Highlights-only overlay with the 09:35 Shadows-only and 09:55 Midtones-only overlays, on a similar shelter-and-sky view. Bloom was ON in the settings pages of E-0135.
+- **Observation**: At 10:25 VIEW DETAILS has only HIGHLIGHTS checked (SHADOWS and MIDTONES unchecked). The green swatch is selected, and the sliders read HUE 43, TINT 91, SATURATION 100, BRIGHTNESS 50. The bright sky and clouds are a strong cyan/teal, while the darker wooden roof and shaded mid-ground stay closer to their usual colours. At 09:35, with only SHADOWS checked, red swatch, TINT 88, the scene including brighter areas is washed red. At 09:55, with only MIDTONES checked, cyan swatch, HUE 51, TINT 96, SATURATION 26, BRIGHTNESS 97, mid-tones and sky go cyan-blue. The RANGE bar is visible in these advanced views; whether both handles were left at the default ends is not verified from the 1280-wide stills (the exact handle positions were not sharp enough to transcribe). The video never toggles BLOOM off for a paired comparison, and it does not isolate Highlights at Red 100 versus 0 on an unmodified default Range while looking at the sun.
+- **Location**: 09:35, 09:55, 10:25
+- **Interpretation**: A Highlights-only edit can visibly colour bright sky pixels, which is consistent with E-0071 (bloom added before the grade, no clamp, so default-Range Highlights can fire on scene+bloom luma > 1) and with H-8's qualification, but this is not yet a controlled default-Range test: the Range handles were not confirmed to be at the shipped 30/300/1000/1500 ends, Bloom stays ON, and there is no Highlights-off / Bloom-off pair. Issue #51 therefore remains open.
+- **Relates to**: E-0050, E-0054, E-0071, E-0135, E-0136; H-8; Q-3, Q-6; issue #51
+
+### E-0138: During extreme Customize Color grades, HUD buttons, the health/ammo cluster and the timer keep their usual colours
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-2, Q-4, Q-6
+- **Artifact**: n/a (external): same owner video as E-0133, SHA-256 `9b26b0ac91aac9a3805e8df84c031349a8662fa73cd552e1446c461685793451`
+- **Method**: Same interval frames as E-0136, comparing the 3D scene to the on-screen controls at 08:20 (red wash), 09:35 (Shadows-only red), 09:55 (Midtones-only cyan) and 10:25 (Highlights-only cyan sky).
+- **Observation**: When the world is washed red (08:20, 09:35) or cyan (09:55, 10:25), the virtual joystick rings, fire/aim/reload buttons, the health and ammo cluster, and the top-left timer/score badge stay in their usual white, grey, yellow and blue, and are not tinted to match the scene. The Customize Color panel itself is also ungraded. The video shows the BR lobby's 3D operator view (02:40, 05:05, 06:10) and 2D settings menus, but not with an extreme custom grade applied in those views. No killcam, spectator, or replay overlay appears. Some frames show an on-screen weapon with a reticle (possible ADS/hip-fire); a dedicated scope/ADS overlay comparison was not isolated.
+- **Location**: 08:20, 09:35, 09:55, 10:25; lobby 02:40, 05:05, 06:10
+- **Interpretation**: This is in-video support for E-0067 (the grade does not include the HUD) on an extreme red/cyan custom grade, not only as an owner statement. It does not answer issue #54's remaining questions about killcam, spectate, replay, menus/lobby under a known grade, or a scope/ADS overlay.
+- **Relates to**: E-0067, E-0136, E-0137; Q-2, Q-4, Q-6; issue #54
+
+### E-0139: Mid-session, BR MODE Graphic Style is switched from STANDARD|VERDANSK CLASSIC to Nostalgia; the Customize Color panel that later opens is Config #1, not a readout of that named preset
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: n/a (external): same owner video as E-0133, SHA-256 `9b26b0ac91aac9a3805e8df84c031349a8662fa73cd552e1446c461685793451`
+- **Method**: Same interval frames, reading the BR MODE GRAPHIC STYLE row at 00:00, 00:20, 01:10, 05:55 and 07:05.
+- **Observation**: At 00:00 the BR MODE GRAPHIC STYLE dropdown is open and lists Dynamic, Realistic, STANDARD|VERDANSK CLASSIC (highlighted), Nostalgia, CUSTOM 1 and CUSTOM 2 (further custom slots are cut off). CUSTOMIZE COLOR, SHARE and IMPORT are present, the last two under a HIDE disclosure. At 00:20 the closed dropdown still reads STANDARD|VERDANSK CLASSIC. At 01:10, still in the same Practice Range visit, the closed dropdown reads Nostalgia, with CUSTOMIZE COLOR / SHARE / IMPORT each showing a yellow GO. At 05:55 (lobby-side settings, after the first quit) and 07:05 the dropdown still reads Nostalgia; at 07:05 it is open and lists Dynamic, Realistic, STANDARD|VERDANSK CLASSIC, Nostalgia (highlighted), CUSTOM 1–4 (CUSTOM 5 is partly cut off). The live Customize Color overlay later in the match (E-0136) is titled `Config #1` / `Config #1*` and starts at HUE 0, TINT 1, SATURATION 50, BRIGHTNESS 50; it is not a slider readout of Nostalgia or of STANDARD|VERDANSK CLASSIC. The video does not show the BR help-carousel stills, and it does not paste a candidate share code into a Custom slot to compare against a named preset.
+- **Location**: 00:00, 00:20, 01:10, 05:55, 07:05, and 07:20
+- **Interpretation**: Confirms, in this video, the BR named-preset list and a mid-match switch from STANDARD|VERDANSK CLASSIC to Nostalgia (already described from screenshots in E-0118 on PR #71). It does not decode those presets into share-code slider values, so the remaining in-game step of issue #70 (paste each candidate code and/or screenshot the named-preset grade) is still open.
+- **Relates to**: E-0136; Q-6; issue #70
+
+### E-0140: The video does not show an Import/Apply Code box, a 22-integer exported share code, or an Invalid Share code toast
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-1, Q-5
+- **Artifact**: n/a (external): same owner video as E-0133, SHA-256 `9b26b0ac91aac9a3805e8df84c031349a8662fa73cd552e1446c461685793451`
+- **Method**: Same full-video interval and scene-change pass as E-0133, plus a keyword scan of Settings pages (SHARE / IMPORT GO rows) and of the Customize Color overlay (RESET / SAVE only).
+- **Observation**: SHARE and IMPORT appear as GO buttons under BR MODE GRAPHIC STYLE (00:00, 00:20, 01:10, 05:55, 07:05), but the owner does not open either dialog in this video. No 22-integer `_`-joined code is legible on screen. No import text box, Apply Code button, or "Invalid Share code" toast is shown. The Customize Color overlay offers RESET and SAVE, not Share.
+- **Location**: 00:00–11:39, especially the Graphic Style rows listed above and the 07:20–10:35 overlay
+- **Interpretation**: Issues #52 and #72's remaining in-game tests (bad field, out-of-range, negatives, whitespace, and a real exported 22-int code checked against field order) are not covered by this video. The same gap leaves the #53 re-export half (Save then Share after a 1-unit Tint drag) untested here.
+- **Relates to**: E-0065, E-0068, E-0136; Q-1, Q-5; H-1; issues #52, #72, #53
