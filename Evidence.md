@@ -2033,3 +2033,23 @@ metadata type rows (pair 19):  19539 BaseSetting fields 131555–131556
   ```
 - **Interpretation**: Directly answers the game-mode half of **Q-6** (`MP`, `BR`, `DMZ: Recon`, and special modes): standard MP, BR, and DMZ modes do **not** alter `mDeviceLevel` (though each scene/mode still supplies its own `CODPostEffectProfile` exposure/white-balance/ACES defaults, `E-0029`, `E-0072`, and BR's distant `VistaStandard` terrain skips BCGS when one-pass is on, `E-0100`). However, in the three night modes (`PVP_NIGHT_TDM`, `PVP_NIGHT_INF`, `PVP_BR_CAT`), even `VeryHigh` (`5`) and `Extreme/Max` (`6`) players have `mDeviceLevel` clamped to `4` (`High`), which causes `CheckShouldUseHDR` (`E-0096`, `InLobby == false`) and `CheckSupport` (`E-0102`) to disable HDR `Uber` + bloom and switch into `LOD 500/700` one-pass forward tone mapping (`ACES + exact sRGB`, `E-0099`). Note that `SystemSetting`'s `Shader.globalMaximumLOD` (`E-0097`) is still `500`/`700`, which shares the identical `LOD 700`/`500` one-pass fragment formula.
 - **Relates to**: E-0029, E-0072, E-0096, E-0097, E-0099, E-0100, E-0102; Q-6; issue #59, #50, T-19
+
+### E-0132: Post-process command-buffer setup has a final `SetupCopyDeviceCommand` tail call
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: supported
+- **Question**: Q-2, Q-4
+- **Artifact**: A-1.1 `assets/bin/Data/Managed/Metadata/global-metadata.dat`; A-1.2 `lib/arm64-v8a/libunity.so`
+- **Method**: Reassembled and hash-verified the splits; inspected the plain AArch64 page at VA `0x9a2d37c` with Capstone 5.0.7. Independently resolved each direct target through A-1.2's dynamic relocation addends, the E-0043 method-pointer table and A-1.1's 42-byte method rows and string table. This cross-check identifies the callees by metadata rather than guessing from the disassembly.
+- **Observation**: On the direct path past two early-return guards (`ldrb` at object offsets `0x330` and `0x358`, each followed by `cbnz` to return), `SetupCommandBuffer` calls `HasWorldEffect` (`0x9a2d3b0`), `SetupCameraRT` (`0x9a2d40c`), `ClearCommandBuffers` (`0x9a2d414`), `UpdatePPCameraDepth` (`0x9a2d41c`), `SetupWorldCommandBuffer` (`0x9a2d42c`), `SetupUICommandBuffer` (`0x9a2d434`) and `SetupPostAllCommandBuffer` (`0x9a2d43c`), then restores its frame and branches to `SetupCopyDeviceCommand` (`0x9a2d44c`). `HasWorldEffect`'s result is masked to one bit and passed to both `SetupCameraRT` and `SetupWorldCommandBuffer`; the latter also receives zero in `w2`. An additional branch at the method entry can select an alternate path, which was not analysed. Intermediate runtime helper calls can occur between the named calls.
+- **Location**: `libunity.so` VAs `0x9a2d37c`–`0x9a2d490`; pointer table `0xf4c9848`; metadata method table `0xc9f148`.
+- **Excerpt**:
+  ```
+  0x9a2d42c: bl  #0x9a22110    ; SetupWorldCommandBuffer
+  0x9a2d434: bl  #0x9a2c3fc    ; SetupUICommandBuffer
+  0x9a2d43c: bl  #0x9a2d494    ; SetupPostAllCommandBuffer
+  0x9a2d44c: b   #0x9a2db64    ; SetupCopyDeviceCommand
+  ```
+- **Interpretation**: This is the order in which setup functions are invoked on that direct path, including the easily missed final tail call. It is not evidence that the GPU executes those buffers in that order, nor does it establish bloom/DoF/sharpen/AA order, screen coverage, or whether a UI or ADS overlay is graded. Those questions remain in #54; E-0067's owner observation and E-0071's shader-level bloom result remain separate evidence.
+- **Relates to**: E-0043, E-0067, E-0071; issue #54, #77; T-26
