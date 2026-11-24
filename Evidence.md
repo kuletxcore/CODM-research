@@ -2119,3 +2119,77 @@ videos/dynamic/dynamic_rolelobby_ygx_jkr_lv0.mp4
 ```
 - **Interpretation**: This pack is the extracted first-download / frontend tree for Garena 1.6.59.3, not a match-map bundle and not a share-code store. It does include startup splash video and stills, plus lobby/frontend scene and video names, and a post-effect profile name (`CODPostEffectProfile`). The baked `StartVideo` would not run the engine auto-exposure pass seen as a hypothesis in E-0147. Whether that pass runs on a live `GameFrontEnd_Root_Team_City4K` render is not shown here, because the paks were not unpacked. The owner's 2026-11-24 statement that colour filters apply only in MP, BR and DMZ matches, not in the lobby or menus, is consistent with the absence of codec fields and share codes in this pack, and it argues against treating the frontend scene as the Graphic Style filter path. `CODPostEffectProfile` remains a named lead only. H-3 already notes that GameFrontEnd colour-pack values can differ from other profiles.
 - **Relates to**: Q-0; A-2; issue #55; E-0145; E-0147; H-3
+
+### E-0149: A-1.1 ships no literal neutral/default 22-integer share code and no literal "Invalid Share code" toast text; both are produced at runtime
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: A-1.1 (`base.apk`, SHA-256 `938708201bc48bbb1279a66e88a3b00d7cb216109c5d4f380bd36fa412466300`), inner file `assets/bin/Data/Managed/Metadata/global-metadata.dat` (63,951,972 bytes, SHA-256 `4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4`)
+- **Method**: `scripts/assemble_apk.sh` (code splits only, hash-checked), `unzip -p` for the metadata file, then `python3 scripts/il2cpp_string_census.py <metadata>`, a standard-library IL2CPP v23 header parser (sanity `0xFAB11BAF`, version 23, literal rows `0x108`/`0x82508`, literal data `0x82610`/`0x2478EC`, 66,721 8-byte rows of `uint32 length, int32 dataIndex`). Regexes `^-?\d{1,6}(?:_-?\d{1,6}){21}$` and `^-?\d+(?:_-?\d+)+$` over every decoded literal, plus whole-file byte counts for `Invalid Share`, `share code` and `0_1_30_300_1000_1500`. Cross-check: `strings -n 4 <metadata> | grep -E '^[0-9]+(_[0-9]+){15,}$'` returns 0 hits. REA 6.10.1 `inspect-il2cpp-metadata` refuses this file (`unsupported-version: metadata version 23 is not supported; versions 24, 27, 29, 31, 39 are decoded`), so the census is stdlib Python 3.11.2 rather than REA (E-0020). `python3 scripts/il2cpp_string_census.py --selftest` passes.
+- **Observation**: All 66,721 decoded literals were examined; 0 match a 22-part numeric `_` string and 0 contain `Invalid Share`. Whole-file byte counts: `Invalid Share` 0, `0_1_30_300_1000_1500` 0, `share code` 2 (both diagnostic log strings, not a toast), and 0 runs of 22 `_`-joined integers anywhere in the 63,951,972 bytes. Only 10 literals are any numeric `_` string, the longest 3 parts (`0_0_0`, `02_04_01`, `5_110`). What is present instead is the 22 per-field `PlayerPrefs` key templates and the two Apply-toast localization keys:
+```
+{0}_ProfileIdx
+{0}{1}_Profile{2}
+{0}_Range0
+{0}_Range3
+{0}_Master0
+{0}_Master3
+{0}_Dark0
+{0}_Dark3
+{0}_Middle0
+{0}_Bright3
+LOC_SSV_SYSTEM_GRAPHIC_STYLE_APPLY_TIP1
+LOC_SSV_SYSTEM_GRAPHIC_STYLE_APPLY_TIP2
+```
+- **Location**: literal rows 7391–7412 (text offsets `0x0bfb9d`–`0x0bfc81`) and rows 52010–52011 (`0x246712`, `0x246739`); IL2CPP header at file offset `0x0`.
+- **Interpretation**: The neutral/default code is not shipped as data; it is assembled at runtime from the 22 per-field defaults (E-0125) through the key templates above (E-0063), so a generator cannot read a "default code" out of A-1.1 — it must use the documented per-field defaults. The L1 toast (E-0065) is a localized string resolved from `LOC_SSV_SYSTEM_GRAPHIC_STYLE_APPLY_TIP1` (E-0121), not a metadata literal. This is a negative finding about A-1.1 only; it says nothing about downloaded locale or config assets. Falsifier: any literal matching the 22-part regex, or containing the toast text.
+- **Relates to**: H-1; E-0063, E-0065, E-0121, E-0125; issue #52
+
+### E-0150: A-1.1's nine `PlanProfiles` literals form three key-template families with only `MP_` and `DMZ_` prefixes; no PvE or BR prefix ships
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-1, Q-6
+- **Artifact**: A-1.1 (`base.apk`, SHA-256 `938708201bc48bbb1279a66e88a3b00d7cb216109c5d4f380bd36fa412466300`), inner file `assets/bin/Data/Managed/Metadata/global-metadata.dat` (SHA-256 `4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4`)
+- **Method**: `python3 scripts/il2cpp_string_census.py <metadata>` (the E-0149 v23 literal census), plus whole-file byte counts for `PVE_PlanProfiles`, `BR_PlanProfiles` and `PlanProfiles`. Row indices and text offsets come from the literal row table (`uint32 length, int32 dataIndex`).
+- **Observation**: Exactly 9 literals contain `PlanProfiles`, in three disjoint row groups: rows 7413/7417/7430 (text `0x0bfc8c`, `0x0bfcf1`, `0x0bfd8d`), rows 52007–52009 (`0x2466e7`–`0x246702`), and rows 52309–52311 (`0x248836`–`0x24886d`). The raw metadata contains `PlanProfiles` 11 times, `PVE_PlanProfiles` 0 times and `BR_PlanProfiles` 0 times. The only mode-qualified forms are `MP_` and `DMZ_`.
+- **Location**: IL2CPP v23 string-literal data, offsets listed above.
+- **Excerpt**:
+```
+{0}PlanProfiles
+{0}PlanProfiles{1}
+{0}PlanProfiles{1}_ProfileIdx
+MP_PlanProfiles
+PlanProfiles
+DMZ_PlanProfiles
+PlanProfiles{0}_ProfileIdx
+MP_PlanProfiles{0}_ProfileIdx
+DMZ_PlanProfiles{0}_ProfileIdx
+```
+- **Interpretation**: Extends E-0122 (which read three prefixes from one Apply call site) to a whole-metadata census: the same two mode prefixes plus the bare key are the only ones shipped, so PvE and BR share the bare `PlanProfiles` namespace and there is no fourth prefix for a generator to look for. Which controller owns each of the three template families was not traced (L2 only); that remains a cheap follow-up. Falsifier: any `PVE_`/`BR_`/other-prefixed `PlanProfiles` literal in A-1.1.
+- **Relates to**: H-1; E-0063, E-0122, E-0124; issue #52
+
+### E-0151: All four shipped `SetACESParam` copies load the `0.14` ACES scale and the `0.001` white-point offset from `.rodata`, not from compiled immediates, and the pool holds no default coefficient quadruple
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.2 (`split_config.arm64_v8a.apk`, SHA-256 `121eb9b7e64c2103bdc6cb7a932e08b6f58406cac95ca20479f13a080cffafef`), inner file `lib/arm64-v8a/libunity.so` (274,610,392 bytes, SHA-256 `7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`)
+- **Method**: `scripts/assemble_apk.sh`, `unzip -p` for `libunity.so`; `lief` 1.0.0 ELF section table (`.rodata` VA=offset `0x30e0e0`, size `0x8ce5e0`; `il2cpp` VA=offset `0x450d0dc`, size `0xab32554`, so VA equals file offset). `python3 scripts/arm64_page_disasm.py <so> 0x99631ec 0x100` (Capstone 5.0.9, `CS_ARCH_ARM64`), repeated at `0x9966c68`, `0xb8146fc`, `0xb815454`; `--float 0x3bdd84` etc. reads the float32s. E-0061's published page rule (`(VA>>12)&0xF` in `{0,1,2,15}` means stored XOR `0x9E`) was calibrated on `op_Multiply` `0xaac08d4`, which decodes to `fmul s2, s2, s4` … `ret` only under the XOR (E-0091); the four setter bodies sit on plain pages and need no XOR. `python3 scripts/arm64_page_disasm.py --selftest` passes. Cross-check: four independent setter bodies, the `Vector4 × float` callee, the `.rodata` bytes, and E-0051's shader read.
+- **Observation**: Each body loads the settings' four floats from `[xN+0x50]`/`[xN+0x58]`, then in copy A:
+```
+09963230  c852fbd0     adrp      x8, #0x3bd000
+0996323c  04854dbd     ldr       s4, [x8, #0xd84]
+09963244  a4754594     bl        #0xaac08d4
+09963290  c852fbf0     adrp      x8, #0x3be000
+09963298  01794bbd     ldr       s1, [x8, #0xb78]
+099632a4  0828211e     fadd      s8, s0, s1
+```
+`0x3bdd84` holds `0x3e0f5c29` = `0.14f`; `0x3beb78` holds `0x3a83126f` = `0.001f`; callee `0xaac08d4` is `Vector4 × float` (E-0091). The identical `ldr s4, [x8,#0xd84]` / `ldr s1, [x8,#0xb78]` / `fadd` sequence is at `0x9966cc8`/`0x9966cf4`/`0x9966d08` (copy B), `0xb814754`/`0xb814780`/`0xb814794` (variant C) and `0xb8154b0`/`0xb8154e0`/`0xb8154f4` (variant D). A `.rodata` census finds `0.14f` at 9 addresses and `0.001f` at 10; the window `0x3bdd60`–`0x3bdd9c` holds unrelated scalars (`0.134`, `0.12`, `0.4196`, `-10.6`, `0.7722`, `352.18`, `-0.236`, `1.2055`) and no `(a,b,c,d)` quadruple. Context only, not traced to a call site here: `1/2.2` as float32 `0x3ee8ba2f` occurs at `0x3bdd38`, while the rounded `0.4545f` (`0x3ee8b439`) occurs 0 times.
+- **Location**: VAs `0x99631ec`, `0x9966c68`, `0xb8146fc`, `0xb815454`; `.rodata` `0x3bdd84`, `0x3beb78`, `0x3bdd38`.
+- **Interpretation**: Confirms E-0056's algebra at instruction level and settles E-0132's immediate-vs-`.rodata` question for this path: the tone-map scale and white-point offset are authored `.rodata` float32s, not compiled immediates. A code-derived preview should therefore not treat `0.14` as a fitted parameter, and should use `pow(1/2.2)` rather than a rounded `0.4545` (E-0051). No default `(a,b,c,d)` is co-located with them, consistent with the coefficients being settings data (E-0056, E-0089). The `1/2.2` constant's consumer was not traced, so that clause is L2 context, not an L3 claim. No new encryption work: the only XOR applied was E-0061's already-published page rule on an already-documented body.
+- **Relates to**: H-3; E-0051, E-0056, E-0091, E-0132; Q-2
