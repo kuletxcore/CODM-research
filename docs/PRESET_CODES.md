@@ -74,7 +74,7 @@ Range is mapped here as `(dark.max, mid.min, mid.max, bright.min) × 1000`, whic
 
 Reading `01WZ_` as an example: master hue 59° (warm, tint 0.15) +20 % brightness; shadows hue 247° (blue-violet) tint 0.18, −30 % brightness, sat 0.80; midtones hue 220° (blue) tint 0.24, +30 %, sat 0.80; highlights hue 97° (yellow-green) tint 0.08, +30 %.
 
-**The Range numbers in these codes are the weakest part of them.** Pasted in game, `01WZ_` and `02MW_` both put the shadow handle **hard against the left end of the bar** and the highlight handle a third-to-a-fifth from the right — positions that match neither `-10/500/816/980` nor `123/322/662/819` (E-0113). The fit that explains both is that the shadow handle is the profile's `dark.min` (0.000 for both) rather than its `dark.max`, and the highlight handle sits past `bright.min` by roughly the 100 the game adds as a falloff (E-0053), but that is a fit to two panels, not a decode. Treat Range as **carried, not decoded**: the four group quadruples in these codes are correct and verified on every slider; the Range quartet is an estimate. E-0110 explains what the profile's band bounds do: the quartet is a set of four ramp boundaries where a key whose bounds are equal-or-inverted is a **disabled band**, and the shipped profiles mix the two conventions (e.g. `02MW_`'s `0.123` dark max against `0.662` mid max is a genuine gap, while `01AW_`'s `0.000` dark max is a switched-off band). Treat Range as "approximately where the bands sit" and the four group quadruples as decodes. The two live reference codes in §6.3 are the calibration point: `30/300/1000/1500` is the neutral ladder, `50/300/...` is MP's.
+**The Range numbers in these codes are the weakest part of them, and nobody has successfully read the bar yet.** Two attempts to measure pasted `01WZ_` and `02MW_` off screenshots gave contradictory answers and have been retracted (E-0113). What is clear: the shadow handle does **not** sit where `Range0` says it should (500 and 322 respectively), and on the game's own **BR `DEFAULT`** panel — the one clean, unobstructed bar — the handles sit at about **11 % and 86 %** of the travel, not at the ends, where the neutral code's `30 / 1500` would put them (E-0114). Two possibilities and no evidence to choose between them: the code's Range is not the panel's Range, or the panel's bar is not a 0–1500 scale. Treat Range as **carried, not decoded**; the four group quadruples are correct and verified on every slider. E-0110 explains what the profile's band bounds do: the quartet is a set of four ramp boundaries where a key whose bounds are equal-or-inverted is a **disabled band**, and the shipped profiles mix the two conventions (e.g. `02MW_`'s `0.123` dark max against `0.662` mid max is a genuine gap, while `01AW_`'s `0.000` dark max is a switched-off band). Treat Range as "approximately where the bands sit" and the four group quadruples as decodes. The two live reference codes in §6.3 are the calibration point: `30/300/1000/1500` is the neutral ladder, `50/300/...` is MP's.
 
 If the intended use is Filter Lab previews, the neutral `01AW_` code is exactly the game's neutral default and is a safe baseline; the other five change the look.
 
@@ -110,6 +110,16 @@ Caveat that will waste your time: **a code drops the white point and the band ed
 ### 6.2 What the panel itself is worth (and is not)
 
 The on-screen lists are **per mode and different from each other**: MP shows `DEFAULT` + `CUSTOM 1..5` with no style names at all, BR shows `Dynamic / Realistic / STANDARD\VERDANSK CLASSIC / Nostalgia / Custom 1..5`, and DMZ: Recon shows `Dynamic / Nostalgia / Custom 1..5` with `SHARE` and `IMPORT` rows under it. Nothing in the 1.0.60 enum can express a per-mode preset list (four styles, no mode, no such names, E-0111) — so A-1 **predates** the current style set, and the mode-specific lists are the strongest single argument for that.
+
+The two mode panels are also **structurally** different, which matters for any instructions written from one of them (E-0115):
+
+| | MP | BR |
+| --- | --- | --- |
+| Settings row | `MP MODEGRAPHIC STYLE` | `BR MODE GRAPHIC STYLE`, with `COPY` / `DEFAULT` buttons |
+| Panel header | — | `Config #1` dropdown |
+| Custom slots inside | none visible | `Preset #1` … `Preset #5` + `ADVANCED »` |
+
+That `Preset #1..#5` row is the first direct UI-to-struct match found for the Custom slots: `SettingsSystemGraphicBrGraphicStyleArea` has exactly five `PlanIndex` fields (E-0104). It also means "the five shareable Custom slots" is a **BR** statement — do not carry it to MP without checking.
 
 Customize Color is still readable and still useful as a *description* of a Custom slot; the predicted panel values for the shipped profiles are the table below. What it cannot do is rank presets, because a preset has no editable readout to open — the `GO` on `CUSTOMIZE COLOR` opens the editor for the **current slot**, not for a preset.
 

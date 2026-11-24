@@ -2287,12 +2287,64 @@ metadata type rows (pair 19):  19539 BaseSetting fields 131555–131556
   01WZ_ shadows, in game: HUE 48 (Blue)  TINT 18  SATURATION 40  BRIGHTNESS 35
         code 685 176 -300 800 ->  48.3 deg    17.6     40          35     MATCH
   ```
-  Range handles, measured on the same captures (track x 1857→2422, handle width 60 px): **in both panels the shadow handle is hard against the left end of the bar**, and the highlight handle sits roughly 2/3 and 4/5 of the way along. Neither position corresponds to the code's `Range` quartet (`-10/500/816/980` for `01WZ_`, `123/322/662/819` for `02MW_`): a handle at position 0.2–0.3 or 0.33 is not in either pair. The reading that fits both panels is that the shadow handle is the profile's `dark.min` (**0.000** for both profiles, hence "at the left end") rather than its `dark.max`, with the highlight handle somewhere past `bright.min`; the "falloff = handle + 100" rule (E-0053) would put the second handle exactly 100 past its edge, and the measured gap is the right order of magnitude for that. **This is a fit to two panels, not a decode**: the exact integers were not readable from these captures, so treat the mapping as a lead. A `03RH_` midtones screenshot reads `Lime+95 · 10 · 50 · 60` where the code's `369 106 0 900` predicts `Lime+95 · 10.6 · 50 · 45`; hue, tint and brightness match but **saturation reads 60 against a predicted 45**, which no rounding explains. All nine screenshots show the HUD (compass, health, ammo, kill feed, timer) in unchanged colours while the 3D scene is graded, confirming the pass is a scene-only post effect (E-0050).
+  **Retracted 2026-11-24: the Range measurements below are not usable.** Two different auto-measurement passes over the same two captures returned `-0.001 / 1.001` and then `0.214 / 0.667`, so the pixel method was locking onto the wrong structures and the numbers cannot be quoted. All that survives is the qualitative observation that **the shadow handle sits well left of where `Range0` (500 and 322) would put it**, which is consistent with E-0114's finding that the shadow handle is tied to a band minimum rather than to the code's `Range0`. The exact Range mapping is **unresolved**; see E-0114 for the one clean calibration bar and do not build on the numbers here. A `03RH_` midtones screenshot reads `Lime+95 · 10 · 50 · 60` where the code's `369 106 0 900` predicts `Lime+95 · 10.6 · 50 · 45`; hue, tint and brightness match but **saturation reads 60 against a predicted 45**, which no rounding explains. All nine screenshots show the HUD (compass, health, ammo, kill feed, timer) in unchanged colours while the 3D scene is graded, confirming the pass is a scene-only post effect (E-0050).
 - **Location**: screenshots `workspace/shots/`; candidate source `docs/PRESET_CODES.md` §4; profile luma floats at +64/+68 (dark), +96/+100 (mid), +128/+132 (bright)
 - **Excerpt**:
   ```
   code quad 512_190_300_900  ->  Cyan+10 · 19 · 65 · 45     in game: Cyan+10 · 19 · 45 · 65   (TINT 19, SAT 45, BRI 65)
   code quad 685_176_-300_800 ->  Blue+48 · 18 · 35 · 40     in game: Blue+48 · 18 · 40 · 35
   ```
-- **Interpretation**: The four-slider match is the first **in-game** confirmation that a profile's stored grade survives the trip into the panel, and it is stronger than the Apex code check (E-0044) because here the *source numbers* are the game's own profile floats, not a measurement of a reference image. It also means the panel's per-group integers are read back verbatim, so the conversion in §3 of `docs/PRESET_CODES.md` needs no correction. Two things do need correcting. (1) **The panel's field order is HUE, TINT, SATURATION, BRIGHTNESS** — brightness is last on the panel but third in the code quadruple, which is why the earlier §6 table printed the right digits in the wrong columns; it is regenerated. (2) **The Range mapping in §4 is wrong**: the bar's shadow handle is the profile's `dark.min` (a luma fraction), not its `dark.max`, and the highlight handle sits at `bright.min` + 100, so `-10/500/816/980` and `123/322/662/819` are not what the panel shows. A corrected Range is still not derivable from the profile alone (the middle band has no handle), so Range should be treated as **carried, not decoded** — which is the honest reason a pasted code cannot reproduce a preset bit-exactly.
+- **Interpretation**: The four-slider match is the first **in-game** confirmation that a profile's stored grade survives the trip into the panel, and it is stronger than the Apex code check (E-0044) because here the *source numbers* are the game's own profile floats, not a measurement of a reference image. It also means the panel's per-group integers are read back verbatim, so the conversion in §3 of `docs/PRESET_CODES.md` needs no correction. Two things do need correcting. (1) **The panel's field order is HUE, TINT, SATURATION, BRIGHTNESS** — brightness is last on the panel but third in the code quadruple, which is why the earlier §6 table printed the right digits in the wrong columns; it is regenerated. (2) **The Range mapping in §4 is not readable from these captures** (retracted above), though the shadow handle demonstrably does not sit where `Range0` says it should. Range stays **carried, not decoded**, which is the honest reason a pasted code cannot reproduce a preset bit-exactly.
 - **Relates to**: E-0044, E-0050, E-0053, E-0063, E-0064, E-0105, E-0106, E-0107, E-0110, E-0111, E-0112; H-11; issue #70, T-23
+
+### E-0114: The five uploaded screenshots are not five presets — they are two camera positions of one grade; the BR default panel reads HUE 0 / TINT 1 / SAT 50 / BRI 50 and its Range bar starts about 11 % along, not at the end
+
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-1, Q-6
+- **Artifact**: owner-supplied `evidence/media/owner-screenshot-1..5.jpg` and `evidence/media/owner-video-VyoKQwZLPV0-2160p.mkv` (2160p VP9, 69 s, 3152×1440); A-1.4 profiles
+- **Method**: the five stills compared pairwise over a fixed scene box (x 100–1620, y 180–820) as mean absolute channel difference; the video decoded at 1 fps and the BR settings and Customize Color screens read frame by frame; the RANGE bar measured on the frame where both handles are clear of the panel edge, track located as the grey ramp between black margins and handles as 71 px near-white blocks.
+- **Observation**: The five screenshots fall into **two groups, not five**:
+  ```
+  pairwise mean |diff|      1      2      3      4      5
+        1                 0.00   3.98   2.49  30.93  30.96
+        2                 3.98   0.00   1.92  30.27  30.29
+        3                 2.49   1.92   0.00  30.45  30.45
+        4                30.93  30.27  30.45   0.00   0.39
+        5                30.96  30.29  30.45   0.39   0.00
+  ```
+  Shots 1–3 differ by 2–4 units and 4–5 are effectively identical (0.39); the step between the groups is ~30. That is **two camera positions of one grade**, not four different presets — the composition, not the colour, is what changes. Supporting that, the BR settings screen in the video reads `CUSTOMIZE COLOR  GO`, **`BR MODE GRAPHIC STYLE = CUSTOM 1`**, with `COPY` and `DEFAULT` buttons at the bottom of the screen, and the in-game panel it opens reads `Config #1` (a config dropdown) with **`Preset #1`…`Preset #5`** buttons and an `ADVANCED »` link. The advanced view's values on a `DEFAULT` press are unchanged **HUE 0, TINT 1, SATURATION 50, BRIGHTNESS 50** with `SHADOWS` ticked. The one clean RANGE bar (that frame) measures **0.109 / 0.856** of the travel, i.e. about **163 / 1284** on a 1.0–1500 scale, against the neutral code's nominal `30 / 1500`.
+- **Location**: `evidence/media/owner-screenshot-1..5.jpg`; video frames 3 s (BR settings), 11 s (Config #1 / Preset #1–5), 13–14 s (advanced, SHADOWS)
+- **Excerpt**:
+  ```
+  BR MODE GRAPHIC STYLE : CUSTOM 1        panel: Config #1 | Preset #1..#5 | ADVANCED
+  DEFAULT press         : HUE 0  TINT 1  SAT 50  BRI 50   (SHADOWS ticked)
+  RANGE bar             : 0.109 / 0.856  ->  ~163 / ~1284 on a 1.0-1500 scale
+  ```
+- **Interpretation**: Three corrections to earlier readings. (1) **A screenshot set that "looks like" several presets is not evidence of several presets** — this is the trap E-0112 warns about from the other side, and it is why §6 asks for a *fixed* scene. (2) The BR panel is a **different UI from MP's**: it has a `Config #1` dropdown, five `Preset #` buttons *inside* the Custom editor, and an `ADVANCED` level, none of which appear on the MP panel in E-0113. "The MP and BR defaults differ by one integer" (E-0110) therefore compares two different panels' *values*, which remains valid, but the BR screen reaches them by a different route. (3) **The `DEFAULT` press left the values at neutral and did not move the Range bar to the right end**, where the neutral code's `Range = 30 / 1500` would put it: 0.109 is 11 % along and 0.856 is not 100 %. Either the neutral code is not the BR panel's reset state, or the bar's scale is not 0–1500. That is the open question, and it is the same one E-0113 raised about the shadow handle.
+- **Relates to**: E-0053, E-0063, E-0109, E-0110, E-0111, E-0112, E-0113; H-11; issue #70, T-23
+
+### E-0115: The mode-default labels are wrong in the brief — the artboards read `MP MODEGRAPHIC STYLE` and `BR MODE GRAPHIC STYLE`, and the BR panel exposes five Custom configs (`Preset #1..#5`) to the MP panel's three
+
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-5, Q-6
+- **Artifact**: `docs/PRESET_CODES.md` §6.2; owner-supplied video (E-0114) and MP screenshots (E-0113)
+- **Method**: the labels in the brief were compared against what the video's settings screen and the MP panel actually show, character for character.
+- **Observation**: The strings are `CUSTOMIZE COLOR`, `BR MODE GRAPHIC STYLE` (two words, `MODE` and `GRAPHIC`), `MP MODEGRAPHIC STYLE` (one token), `HIT EFFECTS`, `Effects Style`, `Effects Color`. The panel's per-mode differences are real and structural:
+  ```
+  MP  : one panel, RANGE + VIEW DETAILS + swatches + 4 sliders + RESET/SAVE
+  BR  : same panel plus  Config #1  dropdown,  Preset #1..#5  buttons,  ADVANCED »  link
+  ```
+  `SettingsSystemGraphicBrGraphicStyleArea` in 1.0.60 has exactly **five** plan slots (`PlanIndex1..5`), matching the BR panel's `Preset #1..#5`; the MP panel shows no preset row at all in the captures supplied.
+- **Location**: video 3 s and 11 s; MP capture `game_Screenshot_20261124-102819.jpg`
+- **Excerpt**:
+  ```
+  MP MODEGRAPHIC STYLE     BR MODE GRAPHIC STYLE     Config #1   Preset #1..#5
+  ```
+- **Interpretation**: §6.2 has been quoting `MP MODEGRAPHIC STYLE` and `BR MODE GRAPHIC STYLE` as if they were consistent labels; they are not, and a reader searching the files for them will miss `BR MODE GRAPHIC STYLE`'s spacing. More usefully, **the BR panel's five `Preset #` buttons line up with the five `PlanIndex` fields in the metadata**, which is the first direct UI-to-struct correspondence found for the Custom slots — and it means the "five slots" seen in the strings and the type tree is a *BR* feature, so any claim about "the five shareable Custom slots" should say which mode.
+- **Relates to**: E-0104, E-0111, E-0113, E-0114; H-11; issue #70, T-23

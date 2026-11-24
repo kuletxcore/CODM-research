@@ -30,8 +30,9 @@ The game ships per-style colour grades as `CODPostEffectProfile` assets inside i
 
 1. **The name→profile link.** `01BO_`/`01WZ_`/`02MW_` are matched by name prefix to Black Ops / WarZone / Modern Warfare, and that vocabulary is from a **different build** than the one on players' phones. WarZone and Realistic are the only two names that exist in both vocabularies. Treat the labels as labels.
 2. **The Range quartet in every candidate code.** The eight group values are verified; the four Range values are an estimate. In both panels measured, the shadow handle sat at the far left, which the code's `Range0` does not predict (E-0113). **Range is carried, not decoded.**
-3. **`03RH_`'s saturation.** A midtones panel matching this code read saturation 60 where the code predicts 45. Either that panel was not `03RH_`, or brightness `0` behaves differently from the model. Unresolved (E-0113).
-4. **Exposure.** Every style profile stores `exposure = 0.0`; the one profile with a live exposure (2.8) is the event-minigame profile, and no code field exists for it either way.
+3. **The Range bar.** Two measurement attempts were retracted (E-0113). The game's own BR `DEFAULT` panel puts the handles at ~11 % and ~86 % of the travel, where the neutral code's `30 / 1500` would put them at the ends (E-0114). Whether the code's Range or the bar's scale is the thing that is wrong is **open**.
+4. **`03RH_`'s saturation.** A midtones panel matching this code read saturation 60 where the code predicts 45. Either that panel was not `03RH_`, or brightness `0` behaves differently from the model. Unresolved (E-0113).
+5. **Exposure.** Every style profile stores `exposure = 0.0`; the one profile with a live exposure (2.8) is the event-minigame profile, and no code field exists for it either way.
 
 ## 4. Where the files are
 
@@ -40,7 +41,9 @@ The game ships per-style colour grades as `CODPostEffectProfile` assets inside i
 | `Evidence.md` E-0110 | The two live mode-default codes decoded; what the BR default matches in the files |
 | `Evidence.md` E-0111 | Four-member enum, copy-only preset row, absent names |
 | `Evidence.md` E-0112 | The seven grades' discriminators; MP-vs-BR default gap is one panel point |
-| `Evidence.md` E-0113 | **The in-game readback** and the Range correction |
+| `Evidence.md` E-0113 | **The in-game readback**; its Range section is **retracted** |
+| `Evidence.md` E-0114 | The five uploaded stills are two camera positions of one grade; the BR `DEFAULT` bar |
+| `Evidence.md` E-0115 | MP and BR panels are structurally different; `Preset #1..#5` = the five `PlanIndex` fields |
 | `docs/PRESET_CODES.md` | §2 raw fields, §3 conversion, §4 candidate codes, §5 what a code cannot carry, §6 the behavioural test |
 | `workspace/final_codes.py` | Regenerates every candidate code from `Main.bin` |
 | `workspace/shots/` | Panel crops used for the readback (git-ignored) |
@@ -49,7 +52,7 @@ The game ships per-style colour grades as `CODPostEffectProfile` assets inside i
 
 `docs/PRESET_CODES.md` §6.1. Short version: screenshot each preset on a fixed scene, paste each candidate into a **Custom** slot on the same scene, and compare. Four outcomes are tabulated in §6.4. The cheapest decisive run is **BR mode**, because BR is the only mode that lists named presets.
 
-If you only do one thing: **settle `03RH_`'s saturation** (§3.3 above). Re-shoot its midtones panel at a moment when the hue is not red — if saturation reads 45 there, the model holds and the earlier panel was something else; if it reads 60 again, brightness `0` needs explaining.
+If you only do one thing: **shoot the RANGE bar at maximum zoom on a pasted code whose Range values are extreme** — e.g. `0_1_0_100_1000_1100_…` (both handles at the ends) next to one with middling values. Nothing else will settle §3.3, and it is currently the largest unknown in the whole mapping. Re-shoot its midtones panel at a moment when the hue is not red — if saturation reads 45 there, the model holds and the earlier panel was something else; if it reads 60 again, brightness `0` needs explaining.
 
 ## 6. The generator patch that was not pushed
 
