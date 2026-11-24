@@ -2119,3 +2119,39 @@ videos/dynamic/dynamic_rolelobby_ygx_jkr_lv0.mp4
 ```
 - **Interpretation**: This pack is the extracted first-download / frontend tree for Garena 1.6.59.3, not a match-map bundle and not a share-code store. It does include startup splash video and stills, plus lobby/frontend scene and video names, and a post-effect profile name (`CODPostEffectProfile`). The baked `StartVideo` would not run the engine auto-exposure pass seen as a hypothesis in E-0147. Whether that pass runs on a live `GameFrontEnd_Root_Team_City4K` render is not shown here, because the paks were not unpacked. The owner's 2026-11-24 statement that colour filters apply only in MP, BR and DMZ matches, not in the lobby or menus, is consistent with the absence of codec fields and share codes in this pack, and it argues against treating the frontend scene as the Graphic Style filter path. `CODPostEffectProfile` remains a named lead only. H-3 already notes that GameFrontEnd colour-pack values can differ from other profiles.
 - **Relates to**: Q-0; A-2; issue #55; E-0145; E-0147; H-3
+
+### E-0149: The closed PR #91 lane tracer preserves values across an unknown call in a synthetic probe
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: supported
+- **Question**: Q-2 (T-24 reproducibility tooling)
+- **Artifact**: n/a (tooling): `scripts/bcgs_uniforms.py` at contributor commit `978e9fdbbeb9efdc50bbd3cb80254db97c85ce81` on closed, unmerged PR #91; not A-1 game evidence
+- **Method**: Python 3.11.2; save that commit's script under `workspace/bcgs_prior.py`, then run `python3 scripts/audit_bcgs_lane_tracer.py workspace/bcgs_prior.py`. The audit compiles only its trusted contributor `trace_lanes` function and supplies synthetic instruction objects; no game bytes or module-level analysis run.
+- **Observation**: Inserting synthetic `bl #0xdead` between the runtime-key stub and output stores leaves the result identical to the baseline, `out1 = raw(dark)[2]`. The audit reports `unknown_call_rejected_or_tainted: false` and exits 1 for failed contracts.
+- **Interpretation**: The tracer is not fail-closed for unknown calls. This limits its claimed safety on changed input, but does not establish that the real A-1 method contains such a call or refute any uniform formula. Native re-derivation remains open.
+- **Relates to**: T-24 / issue #82; closed PR #91
+
+### E-0150: The closed PR #91 lane tracer ignores an unconditional branch in a synthetic probe
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: supported
+- **Question**: Q-2 (T-24 reproducibility tooling)
+- **Artifact**: n/a (tooling): contributor `trace_lanes` at commit `978e9fdbbeb9efdc50bbd3cb80254db97c85ce81`, closed PR #91
+- **Method**: Python 3.11.2; `python3 scripts/audit_bcgs_lane_tracer.py workspace/bcgs_prior.py`, using the source and isolation procedure in E-0149.
+- **Observation**: Inserting synthetic unconditional `b #0xdead` before the stores leaves the result identical to baseline. The audit reports `unsupported_branch_rejected_or_tainted: false`.
+- **Interpretation**: This is a straight-line tracer without a fail-closed control-flow contract, not a general symbolic executor. Any future use must reject unsupported branches or model their reachability. This probe says nothing about actual A-1 control flow.
+- **Relates to**: E-0149; T-24 / issue #82
+
+### E-0151: The closed PR #91 lane tracer's output-slot summary loses the low lane pair
+- **Date**: 2026-11-24
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: supported
+- **Question**: Q-2 (T-24 reproducibility tooling)
+- **Artifact**: n/a (tooling): contributor `trace_lanes` at commit `978e9fdbbeb9efdc50bbd3cb80254db97c85ce81`, closed PR #91
+- **Method**: Python 3.11.2; `python3 scripts/audit_bcgs_lane_tracer.py workspace/bcgs_prior.py`, using E-0149's source. Change only the first synthetic pair stored at output offset 0, leaving the pair at offset 8 unchanged.
+- **Observation**: Both inputs return the same single `out1` expression, `raw(dark)[2]`; the later pair store replaces the earlier slot value. The audit reports `low_output_pair_retained: false`. The harness's five unit tests pass with `python3 -m unittest discover -s scripts -p 'test_audit_bcgs_lane_tracer.py' -v`.
+- **Interpretation**: The old script checks a representative lane, not all four output lanes. A replacement should retain `(output slot, byte offset)` and compare all components. This does not refute its documented representative-lane result or any game maths; no model worksheet change is justified by a synthetic tooling test.
+- **Relates to**: E-0149, E-0150; T-24 / issue #82
