@@ -3639,3 +3639,25 @@ The other three stores are at `0xbbabca0`, `0xbbabcfc` and `0xbbabd54`. dark.min
   `d = clamp(R0/1000, lo, 5)`, `m0 = clamp(R1/1000, lo, 5)`, `m1 = clamp(R2/1000, lo, 5)`, `b0 = clamp(R3/1000, lo, 5)`; repair as above; `keyLerpData = (1/(m0−d), −d/(m0−d), 1/(b0−m1), −m1/(b0−m1))`.
   Without clamp or repair this is `(1000/(R1−R0), −R0/(R1−R0), 1000/(R3−R2), −R2/(R3−R2))`. The defaults 30/300/1000/1500 give `(3.7037, −0.1111, 2, −2)`, which matches E-0186. Equal neighbours are repaired (`≥`, not `>` as E-0158 reads it), so `R1 = R0` jumps to a 0.01 denominator (×100). Repaired values can exceed 5 (5.01–5.03). This corrects two details of E-0158: the repair condition, and its cited addresses (the clamp is the `fcmgt`/`bit` sequence at `0x998317c`–`0x998318c`; `0x9983058`–`0x9983098` hold other code). The map from fields to fields and the ÷1000 are L3. A-1's lower bound and its full repair head are L2, read from A-2 plus A-1's tail. Runtime blending between profiles (`Lerp`) was not checked.
 - **Relates to**: Q-3; E-0045, E-0149, E-0150, E-0158, E-0163, E-0186, E-0205, E-0207; T-28
+
+### E-0213: On the tiers that run the Uber grade, `_MainTex` is scene-linear HDR (R11G11B10F, Linear read/write, Linear colour-space project), so the BCGS grade operates on linear light
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session; trace by a delegated agent, the `CreateScreenRT` call re-read in the main session)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.1 `base.apk` (`938708201bc48bbb1279a66e88a3b00d7cb216109c5d4f380bd36fa412466300`) → `assets/bin/Data/globalgamemanagers` (`PlayerSettings`); A-1.1 `global-metadata.dat` (`4392275d…9ce4`); A-1.2 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); E-0206's extracted Uber GLES3 programs
+- **Method**: `PlayerSettings` was parsed by hand (UnityPy 1.25.4's 5.6.4p4 node list; the file has no embedded type tree). Alignment was checked against neighbouring fields: company string, 1920×1080 and 960×600 defaults, `m_MTRendering` = 1. Code was read with `scripts/bcgs_uniforms.py` `Bin` and Capstone 5.0.7, literals were decoded via E-0062, and constructor overloads were taken from the metadata parameter table. All 1,728 Uber GLES3 programs were grepped for `2.2`, `12.92`, `0.04045`, `1/2.4`, `0.4545` and framebuffer fetch.
+- **Observation**: `PlayerSettings.m_ActiveColorSpace` = `1` (Linear). `CheckRTFormat` (`0x9a16628`) probes formats `0x16` → 8 → 2 → 7 into `mRTFormat` (`+0x1c`). Uber's grade runs only when it is `0x16` (RGB111110Float) (E-0096, E-0102); other formats take the one-pass, no-grade variants. `UpdateRT` (`0x9a193e0`) creates `"MainRT"` (literal slot `0x10574ac8`) through `CreateScreenRT` (`0x9a1a5f4`), with `format = [this+0x1c]`:
+```
+09a1a72c  mov  w1, w27        ; width
+09a1a730  mov  w2, w26        ; height
+09a1a734  mov  w3, wzr        ; depth 0
+09a1a738  mov  w4, w25        ; format = mRTFormat
+09a1a73c  mov  w5, #1         ; RenderTextureReadWrite = 1
+09a1a748  bl   #0xaaa22fc     ; RenderTexture(w,h,depth,format,readWrite)
+```
+`MainCopyRT`, `AfterOpaque_ColorSnapshotRT`, `GrabCameraRT` and the DoF RTs use the same call with `mRTFormat`. In the Uber programs, `_MainTex` is sampled directly (`lowp sampler2D`). None of the programs contains an sRGB decode or a 2.2 power, and `0.4545…` appears only in the 448 grade variants, after ACES.
+- **Location**: `globalgamemanagers` `PlayerSettings` object offset `0x100`; VAs `0x9a16628`, `0x9a193e0`, `0x9a1a5f4`, `0x9a1a73c`
+- **Interpretation**: `RenderTextureReadWrite` value 1 is `Linear` in Unity's API (the enum numbering comes from Unity's API, not from this binary), and R11G11B10F has no sRGB variant in any case. With the project in Linear colour space, and the LOD-500/700 forward shaders skipping their own encode when `_OnePassToggle` = 0 (E-0060, E-0095, E-0099), Uber's `_MainTex` holds scene-linear HDR. The BCGS grade therefore runs on linear light, which settles Q-2's input half and supports H-3's "linear before tonemap" clause at L3. Limits: `SetupCameraRT` (`0x9a1fdac`) and the `RenderTexture` constructor bodies (page `0xaaa2000`) sit on non-plain pages and were not read, so this rests on the call sites and the metadata. `lowp` samplers could clamp values above 2 on strict implementations (common GPUs run them as fp16). Output side: `TonemappingRT` (slot `0x10574c10`) is created as ARGB32 with Default read/write, which is sRGB in a Linear project. Whether Uber's `pow(1/2.2)` output lands there, and so whether it is encoded twice, was not traced.
+- **Relates to**: H-3; Q-2; E-0050, E-0051, E-0060, E-0062, E-0095, E-0096, E-0099, E-0102, E-0168, E-0170, E-0206, E-0208
