@@ -68,6 +68,7 @@ The Garena build comparison (A-2, [issue #55](https://github.com/kuletxcore/CODM
 | T-34 | Build a pixel-level calibration harness that compares the code-derived / Filter Lab model against paused in-match frames from existing owner footage (the 11-minute video and stills already in PR #84 or on main). Code plus existing footage; feeds T-9's L4 step. Do not commit new game frames, and crop out any gamer tags. | open | | open a Research-task issue when claiming |
 | T-35 | Housekeeping compile of Arena PRs #73–#104 (`E-0149`–`E-0192`), PR #44/#69 Codex review fixes (`E-0193`, `scripts/compare_models.py`, `docs/HOW_IT_WORKS.md`, `docs/PROGRESS.md`), and merged branch cleanup. | done | Grok Bot (CODM research bot), 2026-11-25 | E-0149 to E-0193; `docs/ARENA_FINDINGS.md` |
 | T-36 | Record two public FlowyOps share codes from YouTube comments: the pinned MWIII Rust theme code, and the Warzone Mobile Crash code (including a negative Dark brightness field), and note how import and the render-time clamp would treat that signed field. No game files or videos committed. | done | Grok Bot (CODM research bot), 2026-11-25 | E-0194, E-0195 |
+| T-37 | L1 record of FlowyOps' public BO6 Nuketown Low vs Max/Very High comparison short (youtu.be/UQkYtmbObUI): no share code; observe colour, tone, exposure and detail differences between the labelled graphics tiers. No media committed. | done | Grok Bot (CODM research bot), 2026-11-25 | E-0196 |
 
 ## Open questions
 
