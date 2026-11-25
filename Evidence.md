@@ -3299,3 +3299,107 @@ DMZ_PlanProfiles{0}_ProfileIdx
   ```
 - **Interpretation**: This is daytime Nuketown, not one of the three night modes in which E-0103 caps `mDeviceLevel` from VeryHigh/Extreme (`>= 5`) down to High (`4`). That cap therefore would not apply here, which is consistent with the video being able to show a Max/Very High path that remains distinct from Low. The interior lamp glow is consistent with bloom being on for the Max/Very High recording and weak or off on Low; E-0102 disables bloom when one-pass tone mapping is on, so a Low path that is also a one-pass path would be expected to lose that glow, but this footage cannot show which RT format or `mUseOnePass` flag was used. Sharper edges are consistent with the creator-stated Super Resolution and with E-0169's post-`Uber` `SGSR` sharpening (achromatic ±23/255 edge delta), and possibly also with texture LOD or SMAA; a YouTube encode cannot isolate those causes. The car's hue/saturation shift and the contrast change could come from bloom plus a different ACES/one-pass path (E-0102, E-0071), from lighting/shadow quality, or from an unknown Graphic Style; nothing in the video or comments identifies a share code or a BCGS preset, so those colour differences are not attributed to the filter.
 - **Relates to**: Q-6, E-0102, E-0103, E-0169, E-0071
+
+### E-0197: Hachwa's Molotov short compares labelled Low, Medium, High and Very High paths; fire bloom/highlight area increases at High and Very High, and no share code is posted
+- **Date**: 2026-11-25
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: n/a (external): https://youtu.be/rZ94w93-F5U (Hachwa / `@Hachwa`, title "🔥 Molotov Fire Effects on LOW vs MEDIUM vs HIGH vs VERY HIGH Graphics | COD Mobile", uploaded 2026-11-06, duration 11 s / container 10.94 s, 360×640 30 fps, 812,958 bytes, `yt-dlp` format 18). Video and extracted frames were kept only under `workspace/` and are not committed.
+- **Method**: On 2026-11-25, `yt-dlp` 2026.11.23 `--write-comments --write-info-json` for `https://youtu.be/rZ94w93-F5U` (6 comments, none flagged `is_pinned`). SABR-limited clients offered only format 18 (360p) for this short. Scanned the description and every comment with the 22-integer share-code pattern used in E-0194/E-0195. Inspected `ffmpeg` 7.1.5 `fps=2` stills. Each still is a 4-high stack with on-screen labels `LOW`, `MEDIUM`, `HIGH`, `VERY HIGH` and horizontal seams near rows 150, 312 and 476 of 640. Rec.709 luma, a simple saturation `(max−min)/max`, and the share of pixels with luma ≥ 220 were measured on inner panel crops and on sky / mid-fire / grass sub-crops at 5.0 s (`f_10`) and 8.0 s (`f_16`), avoiding the label bars.
+- **Observation**: The title and description name a Low vs Medium vs High vs Very High fire-effects comparison and contain no 22-integer share code. None of the 6 comments contains a share code. In a reply (`UgxEG9onxvzAIlkoveR4AaABAg.Acs60Jrbu4EAcs6854Jw7X`) `@Hachwa` wrote "My device doesn't support 😢 max"; a later reply (`UgwCE_juTIQGRS6h8ft4AaABAg.Acs5wTsNwp-Acx4ihLtNuK`) says "It really looks amazing on the highest settings! 🔥". Every inspected still is a four-panel stack of the same daytime multiplayer grassy-sheds scene (first-person, no BR HUD). The four recordings follow the same Molotov throw but are not pixel-locked (small pose/framing differences, largest on Low). At 5.0 s the mid-fire crop's share of pixels with luma ≥ 220 is 3.59% (Low), 1.24% (Medium), 8.80% (High) and 15.31% (Very High); at 8.0 s it is 2.39%, 1.32%, 4.71% and 10.62%. Whole-panel mean luma is not uniformly higher on the upper tiers (at 8.0 s: Low 134.9, Medium 133.1, High 124.8, Very High 133.3). Grass and sky hue stay similar across the four panels. The 360p encode and ~120-row panel height make a sharpness comparison unreliable, so none is claimed.
+- **Location**: YouTube video `rZ94w93-F5U`; creator replies `UgxEG9onxvzAIlkoveR4AaABAg.Acs60Jrbu4EAcs6854Jw7X`, `UgwCE_juTIQGRS6h8ft4AaABAg.Acs5wTsNwp-Acx4ihLtNuK`
+- **Excerpt**:
+  ```
+  🔥 Molotov Fire Effects on LOW vs MEDIUM vs HIGH vs VERY HIGH Graphics | COD Mobile
+
+  @Hachwa (reply): My device doesn't support 😢 max
+  @Hachwa (reply): It really looks amazing on the highest settings! 🔥
+  ```
+- **Interpretation**: This is a daytime MP map, not one of the three night modes in which E-0103 caps `mDeviceLevel` from VeryHigh/Extreme (`>= 5`) down to High (`4`), so that cap would not apply. The larger, softer fire glow on High and Very High is consistent with bloom being stronger or enabled on those paths and weak or off on Low/Medium; E-0102 disables bloom when one-pass tone mapping is on, so a Low (or Medium) path that is also a one-pass path would be expected to lose that glow, but this footage cannot show which RT format or `mUseOnePass` flag was used. The 360p YouTube encode cannot isolate texture LOD, SMAA or E-0169 `SGSR`. No share code or Graphic Style label appears, so the fire-highlight difference is not attributed to a colour filter.
+- **Relates to**: Q-6, E-0102, E-0103, E-0169, E-0196
+
+### E-0198: GAMErHyNas' Verdansk BR video compares labelled Low and Max paths; Max more often has deeper shadows and stronger contrast, and mean luma is not uniformly higher; no share code is posted
+- **Date**: 2026-11-25
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: n/a (external): https://youtu.be/_GhY3gXh_Jg (GAMErHyNas / `@GAMErHyNas`, title "CODM BR Low vs Max Graphics – Verdansk Map Comparison | Call Of Duty Mobile", uploaded 2026-11-13, duration 8:21 / container 501.20 s, 1920×1080 60 fps, 277,442,123 bytes, `yt-dlp` format 399+140). Video and extracted frames were kept only under `workspace/` and are not committed.
+- **Method**: On 2026-11-25, `yt-dlp` 2026.11.23 `--write-comments --write-info-json` for `https://youtu.be/_GhY3gXh_Jg` (87 comments, none flagged `is_pinned`). Scanned the description and every comment with the 22-integer share-code pattern used in E-0194/E-0195. Inspected `ffmpeg` 7.1.5 `fps=0.2` stills. The video mixes left|right splits (seam near x=960, labels `LOW` / `MAX`), some top|bottom stacks, and occasional full-frame clips with a single `LOW` or `MAX` label. Rec.709 luma, saturation `(max−min)/max`, and Laplacian variance were measured on corresponding centre crops of each half (avoiding the labels), including a red-lit close-up at ~15 s (`f_003`) and a road-running shot at ~75 s (`f_015`).
+- **Observation**: The title and description name a BR Low vs Max Verdansk comparison and contain no 22-integer share code. None of the 87 comments contains a share code. Gameplay is daytime Battle Royale on Verdansk (third-person, compass/minimap, parachute and street scenes). Split halves follow the same route and similar poses but are not pixel-locked (camera and animation differ). On the ~75 s road shot, the Low (left) centre crop has mean luma 93.6 versus 71.6 on Max (right), with Max showing darker asphalt and stronger tree shadows; saturation is 0.130 vs 0.169 and Laplacian variance is similar (128.5 vs 126.9). On the red-lit close-up, Low mean luma is 38.5 versus 16.5 on Max (Max more crushed). Other side-by-side stills also often have a lower 10th-percentile luma on Max. A later split (~5:55, `f_071`) is an exception (Max centre mean luma 122.8 vs 112.9 on Low, and higher Laplacian variance 241 vs 141). Some full-frame Max clips show an on-screen `SD` badge in the lower-left corner. A viewer comment (`UgxRsCaeGllC0a86p5J4AaABAg`, `@chipaulfield4665`, 11 likes) says their games "always show SD (standard definition) at the bottom left corner" after an HD-resources option was removed; that cause is not verified here.
+- **Location**: YouTube video `_GhY3gXh_Jg`
+- **Excerpt**:
+  ```
+  CODM BR Low vs Max Graphics – Verdansk Map Comparison | Call Of Duty Mobile
+  ```
+- **Interpretation**: Daytime Verdansk is not one of the three night modes in E-0103, so that VeryHigh/Extreme-to-High cap would not apply, which is consistent with a Max path remaining distinct from Low. Deeper shadows and stronger contrast on Max can come from lighting/shadow quality, a different tone-mapping path (E-0102 one-pass vs full Uber/ACES), or bloom (E-0071); this footage cannot separate those. Sharper edges on some Max halves are consistent with texture LOD, SMAA or E-0169 `SGSR`, but the halves are not pixel-locked and a YouTube encode cannot isolate the cause. No share code or Graphic Style label appears, so the luma/contrast shift is not attributed to a colour filter. The `SD` badge is recorded as an on-screen mark only.
+- **Relates to**: Q-6, E-0102, E-0103, E-0169, E-0071, E-0196
+
+### E-0199: Raze CODM's 2021 Low vs Very High MP comparison labels Low as darker and mushier; a three-way range shot shows much more bright sun on Very High, and no share code is posted
+- **Date**: 2026-11-25
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: n/a (external): https://youtu.be/XvsAT83gQr4 (Raze CODM / `@RazeCODM`, title "Call of Duty: Mobile - Low vs Very High - Graphics Comparison", uploaded 2021-04-15, duration 2:43 / container 163.49 s, 1920×1080 60 fps, 49,589,873 bytes, `yt-dlp` format 399+140). YouTube chapters include "LOW GRAPHICS IS NOTICABLY DARKER", "SLIGHTLY BETTER TEXTURE", "OVERALL BETTER TEXTURE" and "SMOKE COMING OUT OF THE MUZZLE ON VERY HIGH GRAPHICS". Video and extracted frames were kept only under `workspace/` and are not committed.
+- **Method**: On 2026-11-25, `yt-dlp` 2026.11.23 `--write-comments --write-info-json` for `https://youtu.be/XvsAT83gQr4` (181 comments, none flagged `is_pinned`). Scanned the description and every comment with the 22-integer share-code pattern used in E-0194/E-0195. Inspected `ffmpeg` 7.1.5 `fps=0.5` stills. The video mixes full-frame clips with an on-screen `GRAPHIC QUALITY:` overlay and captions, a four-way `LOW | MEDIUM | HIGH | VERY HIGH` gun-case split, and a three-way `LOW | MEDIUM | VERY HIGH` firing-range split. Rec.709 luma, saturation and the share of pixels with luma ≥ 220 were measured on inner panel crops of those two aligned (but not perfectly pixel-locked) splits.
+- **Observation**: The title and description name a Low vs Very High (Ultra) graphics comparison and contain no 22-integer share code. None of the 181 comments contains a share code. Gameplay is daytime multiplayer (warehouse interiors with wall gun cases, a sunlit firing range, later outdoor streets; score/HUD, no BR map). On-screen captions include "LOW GRAPHICS IS NOTICABLY DARKER", "THE TEXTURES LOOK ALL MUSHY", "SMOKE COMING OUT OF THE MUZZLE ON VERY HIGH GRAPHICS" and "THERE IS NO MAJOR DIFFERENCES FROM MEDIUM - VERY HIGH" (wording as burnt in). In the four-way gun-case split, case-crop mean luma rises from Low to Very High (32.7, 37.3, 38.7, 42.4). In the three-way range split, whole-panel mean luma is 115.8 (Low), 119.3 (Medium) and 124.0 (Very High); a ground/shadow crop has 0.24%, 0.10% and 10.03% of pixels with luma ≥ 220, and Laplacian variance 25.5, 36.1 and 50.3. Low has the lowest 10th-percentile luma on that ground crop (40.7 vs 48.9 vs 53.5). Medium and Very High are closer to each other than either is to Low, matching the later caption, but Very High still shows a clearly larger bright-sun area. Full-frame clips of the same warehouse are sequential retakes, not a locked split.
+- **Location**: YouTube video `XvsAT83gQr4`
+- **Excerpt**:
+  ```
+  Call of Duty: Mobile (CODM) Graphics Comparison - Low vs Very High (Ultra
+
+  On-screen captions (as burnt in):
+  LOW GRAPHICS IS NOTICABLY DARKER
+  THE TEXTURES LOOK ALL MUSHY
+  SMOKE COMING OUT OF THE MUZZLE ON VERY HIGH GRAPHICS
+  THERE IS NO MAJOR DIFFERENCES FROM MEDIUM - VERY HIGH
+  ```
+- **Interpretation**: The footage is daytime MP, so the E-0103 night cap of VeryHigh/Extreme down to High would not apply. The large Very High sun patches and the "muzzle smoke" caption are consistent with higher lighting/particle quality and/or bloom (E-0102 disables bloom on a one-pass path; E-0071 notes bloom can feed Highlights). Sharper ground texture on Very High is consistent with texture LOD, SMAA or E-0169 `SGSR`; a 2021 YouTube encode cannot isolate those. The modest Low-to-Very-High mean-luma rise and the much larger highlight-area jump go together with "Low is darker" as a contrast/highlight change, not a uniform exposure lift. No share code or Graphic Style label appears, so these differences are not attributed to a colour filter.
+- **Relates to**: Q-6, E-0102, E-0103, E-0169, E-0071, E-0196, E-0197, E-0198
+
+### E-0200: Hachwa's BR Graphic Style short stacks labelled Realistic, Standard and Nostalgia on the same scenes; Standard is brighter and warmer, while Realistic and Nostalgia stay close on 360p crops; no share code is posted
+- **Date**: 2026-11-25
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: n/a (external): https://youtu.be/TJrXHLnSAZc (Hachwa / `@Hachwa`, title "BR Graphic Style Comparison: Realistic vs Standard vs Nostalgia | COD Mobile", uploaded 2026-07-27, duration 9 s / container 8.51 s, 360×640 30 fps, 486,087 bytes, `yt-dlp` format 18). Video and extracted frames were kept only under `workspace/` and are not committed.
+- **Method**: On 2026-11-25, `yt-dlp` 2026.11.23 `--write-comments --write-info-json` for `https://youtu.be/TJrXHLnSAZc` (3 comments, none flagged `is_pinned`). SABR-limited clients offered only format 18 (360p) for this short. Scanned the description and every comment with the 22-integer share-code pattern used in E-0194/E-0195. Inspected `ffmpeg` 7.1.5 `fps=2` stills. Each still is a 3-high stack labelled `Realistic`, `Standard` and `Nostalgia`, with seams near rows 203–217 and 421–435 of 640. Rec.709 luma, saturation `(max−min)/max` and Laplacian variance were measured on inner panel crops and centre sub-crops (avoiding labels and side HUD) at the shoreline (~2.5 s, `f_05`), hills (~5.0 s, `f_10`) and dry-hills (~7.0 s, `f_14`) shots.
+- **Observation**: The title and description name a Realistic vs Standard vs Nostalgia BR Graphic Style comparison and contain no 22-integer share code. None of the 3 comments contains a share code. `@SSb-EditYT` wrote they could not find the feature and had already looked at "mp mode graphics style". `@NokhodYt-n2h` wrote "Team nostalgia 👇" / "Bad devices😢"; `@Hachwa` replied (`UgyoOwD_T7Y47DzuF094AaABAg.AZl6fjHKdoaAZq1ODGzXUY`) "It’s a classic look that definitely helps with performance! 😊". Gameplay is daytime Battle Royale (third-person, BR HUD). The three panels of each still show the same camera, pose and scene (well aligned; not a sequential retake). Sharpness is essentially the same across styles (hills-centre Laplacian variance at 5.0 s: 449, 405, 419; dry-hills at 7.0 s: 458, 439, 450). Standard is consistently brighter: panel mean luma 129.2 vs 120.5 / 119.5 (shore), 126.8 vs 116.8 / 116.1 (hills), 135.1 vs 124.9 / 124.6 (dry hills). On land, Standard is also more saturated and warmer/yellow-green (dry-hills centre RGB (152.4, 132.7, 107.7), sat 0.298, luma 135.1) than Realistic (139.4, 120.5, 111.5 / 0.219 / 123.9) or Nostalgia (139.4, 119.8, 110.2 / 0.221 / 123.3). Shore water on Standard reads a brighter turquoise; Realistic and Nostalgia stay a deeper blue and are close to each other on these 360p crops (centre luma 119.1 vs 116.9, sat 0.319 vs 0.321). Dynamic is not shown.
+- **Location**: YouTube video `TJrXHLnSAZc`; creator reply `UgyoOwD_T7Y47DzuF094AaABAg.AZl6fjHKdoaAZq1ODGzXUY`
+- **Excerpt**:
+  ```
+  BR Graphic Style Comparison: Realistic vs Standard vs Nostalgia | COD Mobile
+
+  @Hachwa (reply): It’s a classic look that definitely helps with
+  performance! 😊
+  ```
+- **Interpretation**: Same-scene panels with nearly identical sharpness and a clear colour/tone shift are consistent with a Graphic Style change rather than a quality-tier change. E-0190 found that a built-in Graphic Style swaps `CODPostEffectChain.m_Profile` (all 15 sub-settings, including Exposure, ACES and Bloom, not only BCGS). Standard's ~10-unit luma lift and warmer land could therefore come from profile exposure/ACES/Bloom as well as from BCGS, which is broader than a Custom Color plan that, per E-0192, writes only `m_OverrideBCGS`. The FILTERLAB / share-code model grades BCGS only, so it would not by itself predict a full built-in style swap. Realistic and Nostalgia being close on these 360p crops does not prove the two profiles are identical. The creator's "helps with performance" remark is recorded as a comment, not as an engine measurement. No share code is posted.
+- **Relates to**: Q-6, E-0190, E-0192, E-0201
+
+### E-0201: Malotok's 2019 BR video labels Realistic, Dynamic and Standard on the same Isolated valley viewpoint; Dynamic is the most saturated and Realistic the coolest, and no share code is posted
+- **Date**: 2026-11-25
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: n/a (external): https://youtu.be/ZPKEij4V1us (Malotok / `@malotok1983`, title "Realistic vs Dynamic vs Standard graphics COD Mobile", uploaded 2019-10-05, duration 4:45 / container 285.09 s, 1920×1080 30 fps, 131,323,913 bytes, `yt-dlp` format 137+140). YouTube chapters include "DYNAMIC", "REALISTIC" and "STANDARD". Video and extracted frames were kept only under `workspace/` and are not committed.
+- **Method**: On 2026-11-25, `yt-dlp` 2026.11.23 `--write-comments --write-info-json` for `https://youtu.be/ZPKEij4V1us` (137 comments, none flagged `is_pinned`). Scanned the description and every comment with the 22-integer share-code pattern used in E-0194/E-0195. Inspected `ffmpeg` 7.1.5 `fps=1/3` stills. Most of the video is sequential full-frame BR gameplay with a large centre label (`REALISTIC`, `DYNAMIC` or `STANDARD`), not a locked split. Three stills about 3 s apart (~57 s, 63 s, 69 s; `f_019`, `f_021`, `f_023`) show the same Isolated valley descent (same vehicle pose and landmark layout) labelled Realistic, Dynamic and Standard. Rec.709 luma, saturation `(max−min)/max` and Laplacian variance were measured on HUD-trimmed centre crops and on sky / terrain sub-crops of that triplet.
+- **Observation**: The title and description name Realistic vs Dynamic vs Standard and contain no 22-integer share code. None of the 137 comments contains a share code. Gameplay is daytime Battle Royale on the early Isolated map (minimap labels such as Diner, Killhouse and Bus Station). Nostalgia is not shown. Aside from the valley triplet, style segments are sequential and not camera-matched, so those shots were not used for colour numbers. On the matched valley terrain crop, Realistic is coolest and least saturated (RGB (145.0, 136.4, 136.9), luma 138.2, sat 0.173), Dynamic is warmest and most saturated ((157.2, 144.2, 120.8), 145.3, 0.288), and Standard sits between them but greener than Realistic ((143.9, 144.7, 127.1), 143.2, 0.200). Whole-crop mean luma is 151.9 / 158.0 / 156.7; sky luma stays similar (184.5 / 188.7 / 186.8). Laplacian variance on the whole crop is essentially the same (164.4 / 154.7 / 165.6). In comments, `@malotok1983` wrote "I like dynamic the most" (`UgzMzz6_MR396ywOT_p4AaABAg`, 29 likes); "The color settings (dynamic, standard, realistic) shouldn't affect performance. They are just like filters if I'm not wrong" (`UgxgscRGnI2CvZGfuMp4AaABAg.9E2aUgEChyc9E3gSxzQHrp`); "I need to use medium graphics or higher to use the color settings" (`UgxGiwDNYVFOLYFg2j94AaABAg.96X4vEBvwkG9DY1OhGSV6a`); and that the setting is under "br mode graphic style" (`UgwZcZCxU00s9RtSFOh4AaABAg.9c9hUupokAK9cGfro17Yyk`). `@parthi_sanjay` described a Medium-select-then-return-to-Low workaround (`UgzaIZfvp9SSEorhiZh4AaABAg.95BLJOHhceh9gaBm9Z-e3a`). Those comments are recorded as written; this footage does not test a quality-tier gate.
+- **Location**: YouTube video `ZPKEij4V1us`; comments `UgzMzz6_MR396ywOT_p4AaABAg`, `UgxgscRGnI2CvZGfuMp4AaABAg.9E2aUgEChyc9E3gSxzQHrp`, `UgxGiwDNYVFOLYFg2j94AaABAg.96X4vEBvwkG9DY1OhGSV6a`, `UgwZcZCxU00s9RtSFOh4AaABAg.9c9hUupokAK9cGfro17Yyk`
+- **Excerpt**:
+  ```
+  Realistic vs Dynamic vs Standard graphics cod mobile
+
+  @malotok1983: I like dynamic the most.
+  @malotok1983: The color settings (dynamic, standard, realistic)
+  shouldn't affect performance. They are just like filters if I'm
+  not wrong.
+  @malotok1983: I need to use medium graphics or higher to use the
+  color settings
+  ```
+- **Interpretation**: Same-viewpoint stills with nearly identical sharpness and a large saturation/hue shift are consistent with a Graphic Style (profile) change rather than a quality-tier change, and with the creator's "just like filters" wording as a qualitative description only. E-0190's built-in style path swaps the whole `CODPostEffectChain.m_Profile` (Exposure, ACES and Bloom included). Dynamic's higher saturation and warmer terrain, and Realistic's cooler/more muted grade, can therefore come from any of those sub-settings, not only from the BCGS block that a Custom Color / FILTERLAB share code drives (E-0192). This 2019 clip does not show Nostalgia (later compared with Realistic and Standard in E-0200). Comment claims that Graphic Style is locked behind Medium-or-higher, or that it has no performance cost, are not tested here.
+- **Relates to**: Q-6, E-0190, E-0192, E-0200
