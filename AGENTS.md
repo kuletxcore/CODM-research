@@ -12,6 +12,7 @@ Read-only research into how Call of Duty: Mobile computes and displays its Graph
 git clone https://github.com/kuletxcore/CODM-research && cd CODM-research   # plain git, no LFS needed
 scripts/assemble_apk.sh            # A-1 base.apk + arm64 split -> workspace/apk/splits/, hash-checked
 scripts/assemble_apk.sh --packs    # also the Main/Patch1/Config asset packs (~1.6 GB more), for shader/LUT work
+scripts/assemble_apk_a2.sh         # A-2 (Garena 1.6.59) code splits -> workspace/apk/a2/; --packs for its packs
 python3 scripts/check_evidence.py  # run before every push; CI runs it too
 ```
 
@@ -27,7 +28,7 @@ Then read, in order: [README.md](README.md), [docs/PROGRESS.md](docs/PROGRESS.md
 ## Hard rules
 
 1. **Stay in scope.** Only the colour filter: settings, share code, colour maths, the rendering pass, the Customize Color UI. If a lead goes towards gameplay advantage (ESP, aim, seeing through walls), anti-cheat, integrity checks, encryption keys (except under the last-resort clause below), packers, network, account or store code, patching, injection or a modified client, drop it and don't record it. Rewording ("offline mod", "visibility bug") doesn't change that. **Last-resort clause (owner):** if encryption gets in the way of research for the required files and values regarding the color filter and you HAVE to break encryption as a last resort, do it but stay in scope. This covers only those colour-filter files and values. It doesn't cover anti-cheat, integrity checks, packers, network, account or store code, or encryption that isn't blocking a colour-filter file or value, and it doesn't lift the ban on patching, repackaging or a modified client.
-2. **Game files stay inside this private repo.** The only committed game files are the chunks in `apk/A-1/`; rebuild them with `scripts/assemble_apk.sh`. Everything derived from them (assembled APKs, `.so` files, `global-metadata.dat`, extracted assets, shaders, LUTs, decompiled source) stays in `workspace/`, which is git-ignored. Never upload game files or links to them anywhere else, and never make the repo or a fork public while `apk/` exists. Evidence quotes at most 15 lines per entry.
+2. **Game files stay inside this private repo.** The only committed game files are the chunks in `apk/A-1/` and `apk/A-2/` (Garena, comparison only; added at the owner's request on 2026-11-26); rebuild them with `scripts/assemble_apk.sh` and `scripts/assemble_apk_a2.sh`. Everything derived from them (assembled APKs, `.so` files, `global-metadata.dat`, extracted assets, shaders, LUTs, decompiled source) stays in `workspace/`, which is git-ignored. Never upload game files or links to them anywhere else, and never make the repo or a fork public while `apk/` exists. Evidence quotes at most 15 lines per entry.
 3. **Evidence or it didn't happen.** Every conclusion is an Evidence.md entry with artifact ID, location, method and confidence level (L0–L4). Keep observation and interpretation apart, say when you're unsure, and never raise a level without the evidence it needs.
 4. **Append, don't overwrite.** Never edit another contributor's entry; add a new one and mark the old one superseded or refuted.
 5. **No secrets.** No cookies, tokens, `.env` files or account data in commits, issues or PRs.

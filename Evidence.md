@@ -63,6 +63,9 @@ Every file analysed gets a row before any entry cites it. Hashes come from `sha2
 | A-2 | `Call+of+Duty®_+Mobile+-+Garena_1.6.59_APKPure.xapk` (APKPure XAPK, 2,392,662,682 bytes) | Garena SEA edition `com.garena.game.codm` 1.6.59, versionCode 28100, min SDK 23, target SDK 36, arm64-v8a only | [APKPure](https://apkpure.com/search?q=com.garena.game.codm); a copy came from the owner | `d734e3d5dc9bf1c640fe520e433653ba1bb916c82950222ba8d6eb25f6fa521f` | 2026-11-23 | Secondary, for comparison with A-1 only. Splits: `com.garena.game.codm.apk`, `config.arm64_v8a.apk`, and the same five asset packs as A-1 (Main, Patch1, Config, AudioLQ, Video). Split hashes not yet recorded. |
 | A-2.1 | `com.garena.game.codm.apk` (in A-2) | 1.6.59 | A-2 | `6c819169a2ca9cd01c23285fe52945f93d92abaedb1f7926da68290b150e886c` | 2026-11-23 | 90,281,941 bytes; base APK (holds `global-metadata.dat`) |
 | A-2.2 | `config.arm64_v8a.apk` (in A-2) | 1.6.59 | A-2 | `23766431e05e11d5bb8377b2a888804b6df58af01364988705fe7c40001af4f2` | 2026-11-23 | 117,985,207 bytes; native libraries (`libunity.so` 259,122,456 bytes) |
+| A-2.3 | `AssetPackMain.apk` (in A-2) | 1.6.59 | A-2 | `a2a8637c73dd9a4362f450801b2c6331e62a23dc2f924c4f9a0b2633eba46f73` | 2026-11-26 | 1,029,513,908 bytes; Main asset pack; chunked in `apk/A-2/` |
+| A-2.4 | `AssetPackPatch1.apk` (in A-2) | 1.6.59 | A-2 | `6fcb391d74a3178271fd5393b719c467c1df46b424a7a24db90d4a6bb26e8798` | 2026-11-26 | 854,164,183 bytes; Patch1 asset pack; chunked in `apk/A-2/` |
+| A-2.5 | `AssetPackConfig.apk` (in A-2) | 1.6.59 | A-2 | `01851d6fa6ad0196793f61a4494e682ea8f16d60cb92d53b63b87fc0b7524cb7` | 2026-11-26 | 36,389,338 bytes; Config asset pack; chunked in `apk/A-2/` |
 
 ## Hypotheses under test
 
