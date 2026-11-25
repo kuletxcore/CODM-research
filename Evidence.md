@@ -3527,3 +3527,26 @@ A-2's three readable `SetACESParam` copies (`0x8b7afa8`, `0xaa12f88`, `0xaa13d7c
 - **Location**: A-2 `.rodata` `0x6ab04c`/`0x6ab240`/`0x6ab670` (stored at `+0x60000`), `0x6aa248`; A-2 code `0x8b7df48` (stored at `0x8b5df48`), `0x8b7cde8`, `0x8b7d000` page (stored at `0x8b5d000`); A-1 `0x9965324`.
 - **Interpretation**: With E-0205 and E-0206, nothing found on the share-code → uniform → shader path differs between the Garena and global builds: same CPU maths, same constants (`0.14`, `0.001`, `6500`/`15000`, Rec.601 luma, sRGB `1.055`/`12.92`/`1/2.4`/`1/2.2`), same Uber shader. Filter Lab codes should therefore grade the same in both regions, given the same profile data. The relocation offsets were found per page by content, not derived as a rule. Only the pages these values needed were resolved, and the transform was not studied further. Runtime profile data (per-map ACES coefficients) is still unchecked for A-2.
 - **Relates to**: issue #55; Q-0; Q-2; H-3; E-0061, E-0166, E-0203, E-0204, E-0205, E-0206; T-40
+
+### E-0208: A-1 ships the auto-exposure pass E-0147 hypothesised. Uber multiplies by its result after the Graphic Style key blend and before ACES, either from a scalar or from a 1×1 GPU texture
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.1 `global-metadata.dat` (`4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4`); A-1.2 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); A-1.4 Main pack, decoded as in E-0206 (`CODM/PostEffect/Uber` path ID 26, SHA-256 `c2d0d895…ac68`); A-2.3 Main pack, decoded the same way
+- **Method**: `grep -a -c` for the E-0147 names in the decoded Main streams of both builds, and `grep` over E-0206's 1,728 extracted Uber GLES3 fragment programs. IL2CPP literal → slot → global (E-0062) for `_ExposureParams`, `_ExposureParams2`, `_HistogramBuffer`, `_ExposureTexture`, `_CameraExposure`, `_CameraExposureTexture` and `EXPOSURE_WITH_TEXTURE`. Then an `adrp`+`ldr x` scan of every executable section for the globals, and E-0043 method mapping of the hits (`scripts/bcgs_uniforms.py` `Bin`, Capstone 5.0.7).
+- **Observation**: In the decoded Main streams of both A-1 and A-2: `AutoExposure` 4 hits, `KEyeHistogram` 10, `KAutoExposureAvgLuminance` 4, `_ExposureParams2` 17, `ExposureCurveTexture` 12. None of the E-0147 names appears in Uber's fragment text. All 448 grade programs declare `uniform mediump float _CameraExposure` (or, under keyword `EXPOSURE_WITH_TEXTURE`, `uniform lowp sampler2D _CameraExposureTexture`). No-keyword variant (program 0), and the `EXPOSURE_WITH_TEXTURE` variant (program 1, line 57):
+```
+54  u_xlat16_2.xyz = u_xlat10_0.xyz * u_xlat16_1.www + (-u_xlat16_2.xxx);
+55  u_xlat16_2.xyz = u_xlat16_1.xyz * u_xlat16_2.xyz;
+56  u_xlat16_20 = _ExposueOffsetValue + _CameraExposure;
+57  u_xlat16_20 = max(u_xlat16_20, 0.0);
+58  u_xlat16_2.xyz = vec3(u_xlat16_20) * u_xlat16_2.xyz;
+59  u_xlat16_3.x = _aces_whitePoint_scalar + 0.00100000005;
+57' u_xlat10_3 = textureLod(_CameraExposureTexture, vec2(0.5, 0.5), 0.0).x;
+```
+In code, one static constructor (`.cctor` `0xb227594`) loads the `_ExposureParams`, `_ExposureParams2`, `_HistogramBuffer`, `_ExposureTexture` and `_CameraExposure` IDs together, and loads `_CameraExposureTexture` too. The `EXPOSURE_WITH_TEXTURE` literal is read at `0x9a0c720` and `0x9a0cd5c` inside a large method next to `CODPostEffectChain.get_Instance` (`0x9a0d0c0`); the method map labels it `.ctor` `0x9a0c4b0`. The two read sites are the two arms of a test of `byte [x23+0xb08]` and `word [x22+0xda4]` (`0x9a0c6d4`–`0x9a0c6e4`).
+- **Location**: Uber path ID 26, GLES3 programs 0 and 1, lines 54–59; A-1 `.cctor` `0xb227594`; keyword switch `0x9a0c6d4`–`0x9a0cd5c`
+- **Interpretation**: E-0147's auto-exposure names, first seen only in A-2's PSO cache, are real A-1 content: a histogram compute pass ships in the Main pack of both builds. Its output reaches the grade only through `_CameraExposure`/`_CameraExposureTexture`. The scene exposure scale, `max(_ExposueOffsetValue + exposure, 0)` (spelling as in the shader), is applied after the BCGS key blend and before the ACES tone map. Exposure therefore scales the graded colour going into ACES. The key blend at lines 54–55 works on the `_MainTex` sample before exposure, so band weighting is likely unaffected by exposure; the band-selection lines were not re-read here. When `EXPOSURE_WITH_TEXTURE` is on, the value is the GPU result read at the texture centre, so it can change frame to frame. Without it, the value is a CPU-set scalar (E-0059, E-0187). This answers T-32's position question. What the two gate fields at `+0xb08`/`+0xda4` are, and so whether the texture path is on in MP/BR/DMZ matches, is not resolved. The names `ShouldUseAutoExposureInCurrentQuality`, `EnableAutoExposureInCurrentScene` and `BR_GroupAFixExposureEV100` suggest it depends on quality tier, scene and mode, but that is names only (L2).
+- **Relates to**: H-7; Q-2; E-0059, E-0062, E-0147, E-0168, E-0187, E-0206; T-31, T-32, T-33
