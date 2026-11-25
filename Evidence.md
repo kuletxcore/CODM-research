@@ -3550,3 +3550,47 @@ In code, one static constructor (`.cctor` `0xb227594`) loads the `_ExposureParam
 - **Location**: Uber path ID 26, GLES3 programs 0 and 1, lines 54–59; A-1 `.cctor` `0xb227594`; keyword switch `0x9a0c6d4`–`0x9a0cd5c`
 - **Interpretation**: E-0147's auto-exposure names, first seen only in A-2's PSO cache, are real A-1 content: a histogram compute pass ships in the Main pack of both builds. Its output reaches the grade only through `_CameraExposure`/`_CameraExposureTexture`. The scene exposure scale, `max(_ExposueOffsetValue + exposure, 0)` (spelling as in the shader), is applied after the BCGS key blend and before the ACES tone map. Exposure therefore scales the graded colour going into ACES. The key blend at lines 54–55 works on the `_MainTex` sample before exposure, so band weighting is likely unaffected by exposure; the band-selection lines were not re-read here. When `EXPOSURE_WITH_TEXTURE` is on, the value is the GPU result read at the texture centre, so it can change frame to frame. Without it, the value is a CPU-set scalar (E-0059, E-0187). This answers T-32's position question. What the two gate fields at `+0xb08`/`+0xda4` are, and so whether the texture path is on in MP/BR/DMZ matches, is not resolved. The names `ShouldUseAutoExposureInCurrentQuality`, `EnableAutoExposureInCurrentScene` and `BR_GroupAFixExposureEV100` suggest it depends on quality tier, scene and mode, but that is names only (L2).
 - **Relates to**: H-7; Q-2; E-0059, E-0062, E-0147, E-0168, E-0187, E-0206; T-31, T-32, T-33
+
+### E-0209: A-1's native `CorrelatedColorTemperatureToRGB` is a piecewise rational fit; the shipped master temperatures give non-neutral white-balance vectors, and 6500 K is not neutral either
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.2 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); A-2.7 `libunity.so` (`4e2e723da70deefb2cb986375645ae2fcab47343472cb7fdfcb49077b4919111`) for the cross-build check
+- **Method**: The managed wrapper `0xaa7a5a0` (E-0173) calls `bl 0x3bbf2a0`, which is `adrp x0, #0x3bbe000; add x0, x0, #0x904; ret`: a constant function pointer. `0x3bbe904` stores the four floats returned by `bl 0x348e2b4`. `0x348e2b4` (plain `.text`) was disassembled with Capstone 5.0.7. Its `.rodata` loads all sit on readable page classes (`0x3bd`, `0x3be`). The function was re-implemented in float32 with numpy 2.x and evaluated at E-0172's remapped Kelvin values.
+- **Observation**: `K` is clamped to `≤ 40000`; `t = K/1000`, or `t = 1` when `K < 1000`. If `t < 6.57`: `r = 1`, `g = (−399.809 + 414.271t + 111.543t²)/(2779.24 + 164.143t + 84.7356t²)`. Otherwise `r = (1.35651 + 0.216422t + 0.000633687t²)/(−3.24223 + 0.918711t)` and `g = (1370.38 + 734.616t + 0.689955t²)/(−4625.69 + 1699.87t)`. If `t ≤ 6.57`: `b = (348.963 − 523.53t + 183.62t²)/(2848.82 − 214.52t + 78.8614t²)`; otherwise `b = 1`. Each channel is clamped to `[0,1]`, and alpha = 1. Results; the last column divides by Rec.601 luma, as `ApplyMasterOnRuntimeData` does (E-0205):
+
+| Shipped value | CCT (E-0172) | RGB | RGB / luma |
+| --- | --- | --- | --- |
+| 5800 | 7415.38 | (0.83919, 0.85917, 1.0) | (0.9654, 0.9884, 1.1504) |
+| 6200 | 6892.31 | (0.93153, 0.91200, 1.0) | (1.0039, 0.9829, 1.0777) |
+| 6500 | 6500.00 | (1.0, 0.94336, 0.98279) | (1.0365, 0.9778, 1.0187) |
+| 6800 | 6270.59 | (1.0, 0.92206, 0.93085) | (1.0567, 0.9743, 0.9836) |
+| 7000 | 6117.65 | (1.0, 0.90717, 0.89536) | (1.0711, 0.9717, 0.9591) |
+
+None of these 23 coefficient words (as stored in A-1) occurs anywhere in A-2.7's file, plain or XOR `0x19`. A masked search for A-1's wrapper in A-2's decoded `il2cpp` finds no match above 12/34 instructions. Probing every class-`0xe` page as the relocated home of A-2's wrapper (`0x530e374`) found none either.
+- **Location**: A-1 `.text` `0x3bbf2a0`, `0x3bbe904`, `0x348e2b4`–`0x348e440`; `.rodata` `0x3bd6a0`–`0x3bec44`
+- **Interpretation**: The master temperature acts as a fixed colour multiplier before the BCGS bands. Higher shipped values (cooler slider labels) push the image towards red, lower values towards blue, because E-0172's remap inverts direction. 6500 K is not neutral after luma normalisation: green drops by about 2% and red rises by about 4%. A model that treats 6500 as identity will be off by that much (Filter Lab, docs/FILTERLAB_MODEL.md §3). This answers T-25 for A-1. For A-2 this native function was not found, and its coefficients are absent from the file. E-0207's "nothing on the path differs" therefore does not cover CCT→RGB in A-2 until that function is located.
+- **Relates to**: H-12; Q-2; E-0046, E-0172, E-0173, E-0205, E-0207; T-25; issue #79
+
+### E-0210: Frontend and match bind different `CODPostEffectProfile`s, and Graphic Style (built-in index and BCGS override) is applied only on the match path in readable code
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session; trace by a delegated agent, `ApplyGraphicsStyle` gate re-read in the main session)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: A-1.1 `global-metadata.dat` (`4392275d…9ce4`); A-1.2 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`)
+- **Method**: `scripts/bcgs_uniforms.py` `Bin` (E-0043 mapping, E-0061 page rule) plus a direct-`bl`/`b` caller scan over the decoded `il2cpp`, with Capstone 5.0.7. Class names are inferred from neighbouring methods and from E-0171/E-0190, and marked as such.
+- **Observation**: (1) **Frontend** (`FrontEndPostEffectManager`, inferred): `Update` `0xc53ba74` → `Check` `0xc53ba10` → `ApplyEffectiveProfile` `0xc538d2c` → `ApplyLobbyProfile` `0xc53b4c8`. That calls `ResolveLobbyProfileAssetID` (`0xc53b194`), loads the profile by ID, and calls `CODPostEffectChain.ApplyPostEffectProfile` `0x9a16a9c` directly. A second binder, `TryEnablePostEffect` `0x5636cc8`, applies `GetDormitoryProfile`. Neither reaches `SystemSetting.ApplyGraphicsStyle`, `ChangeGraphicsStyles` or `SetOverrideBCGS`. (2) **Built-in style**: `SceneInfo.Start` `0xb68aba0` → `ApplySetting` → `ApplySettingInternal` → `ChangeGraphicsStyles` → `ApplyGraphicsStyle` `0x66c494c`. That function returns early when a temporary override profile is set (`+0x288`). Otherwise it picks the style index from the match data store:
+```
+066c4a0c  bl    #0x7117878           ; get_GameInfoDataStore
+066c4a10  cbnz  x0, #0x66c4b78       ; store present: per-mode index
+066c4a14  mov   w20, wzr             ; no store: style 0
+066c4bfc  ldr   w20, [x19, #0x140]   ; DMZ
+066c4c30  ldr   w20, [x19, #0x148]   ; MP (BR +0x144, PVE +0x14c)
+```
+(3) **BCGS override**: `SetOverrideBCGS` (`0x707f1b8`) has two direct callers: `MatchGameUIScene.OnChangeColorStyle` `0x7e16fc4` and `BRColorLabController.ApplyColorParam` `0xbbae8cc`. `OnChangeColorStyle` tests `cmp w0, #1; b.lt` on `GetGraphicStylePlanIndex`: plan ≥ 1 goes to `ApplyCustomColor(plan)`, plan < 1 to `SetOverrideBCGS(null)`. `CODPostEffectChain.ApplyPostEffectProfile` never touches `m_OverrideBCGS` (`+0x920`), and it returns early when the profile is unchanged.
+- **Location**: VAs above; `ApplyGraphicsStyle` gate `0x66c4a0c`–`0x66c4c30`
+- **Interpretation**: In readable code, the lobby gets its own profile through `FrontEndPostEffectManager`, and the user's Graphic Style index is used only when a match data store exists. Outside one, style 0. The share-code / Customize Color override reaches the chain only from match UI (`MatchGameUIScene`) or the colour-lab controller. This matches the owner's statement that filters apply only in MP/BR/DMZ matches (E-0148) and answers T-30. It also corrects E-0171's reading of the plan test (`< 1`, not `== 1`). Limits: `ApplyColorParam` itself has no match gate, so if the Customize Color panel exists in the lobby it could set the override there. `PlayerCamera.SetOverrideBCGS`/`ApplyPostEffectProfile` (`0x707f1b8`, `0x707f014`) sit on a class-`0xf` page that does not start with a prologue after E-0061's XOR (likely a relocated page, as in E-0207), so their bodies are unread. Every method starts with the hotfix dispatch check, so a server-side patch could change any of these paths at runtime.
+- **Relates to**: Q-6; E-0148, E-0171, E-0190, E-0192, E-0207; T-27, T-30; issue #113
