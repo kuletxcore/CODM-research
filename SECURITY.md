@@ -22,7 +22,7 @@ These are for human and AI reviewers (including Codex security review) of every 
 
 **Redistribution (AGENTS.md rule 2)**
 - Makes the repository public, forks it publicly, or copies `apk/` anywhere, while `apk/` exists.
-- Commits game files outside `apk/A-1/`'s chunks, of any kind: APK/APKM/XAPK, OBB, `.so`, `.dex`, `global-metadata.dat`, asset bundles, shaders, textures, LUTs, decompiled or disassembled source. `.gitignore` and `scripts/check_evidence.py` catch common extensions; review anything they might miss (renamed files, archives, base64 blobs, Git LFS uploads).
+- Commits game files outside the `apk/A-1/` and `apk/A-2/` chunks, of any kind: APK/APKM/XAPK, OBB, `.so`, `.dex`, `global-metadata.dat`, asset bundles, shaders, textures, LUTs, decompiled or disassembled source. `.gitignore` and `scripts/check_evidence.py` catch common extensions; review anything they might miss (renamed files, archives, base64 blobs, Git LFS uploads).
 - Quotes more than 15 lines of target code in one Evidence.md entry, or quotes code the claim doesn't need.
 - Adds a release asset, public mirror, CI artifact or workflow step that publishes game files or derived output.
 
