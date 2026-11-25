@@ -3218,3 +3218,84 @@ DMZ_PlanProfiles{0}_ProfileIdx
 - **Location**: `scripts/compare_models.py`
 - **Interpretation**: Confirms E-0078's structural conclusion — multi-pass per-zone saturation before tint causes the `grey 0.95` blow-up — while putting the harness in exact agreement with `FILTERLAB_MODEL.md` §2.1 and making `--mode check` and `sat1` ablation reproducible from the CLI. E-0078 is preserved unchanged as the historical baseline prior to the `k`-weighting fix.
 - **Relates to**: E-0078, E-0079; H-6, H-8
+
+### E-0194: FlowyOps' pinned MWIII Rust theme share code under youtu.be/DG9oc6rvroI is `3_1_45_145_308_408_128_87_579_1000_500_172_353_1159_0_0_0_1000_0_0_0_1000`
+- **Date**: 2026-11-25
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: n/a (external): https://youtu.be/DG9oc6rvroI (FlowyOps, "CALL OF DUTY:MOBILE RUST GRAPHICS (BEFORE VS AFTER) MW3 PC-STYLE", uploaded 2026-07-17); comment `Ugw-tatvnAzZIhBFyN54AaABAg`. Video file not committed.
+- **Method**: On 2026-11-25, `yt-dlp` 2026.11.23 `--write-comments --skip-download --write-info-json` for `https://youtu.be/DG9oc6rvroI`. Comment timestamps in that dump appear quantised (this comment's `timestamp` is `1784937600`, 2026-07-25 08:00 Asia/Manila). The 11.33 s vertical short was also downloaded to a workspace path (not committed) and inspected with `ffmpeg` 7.1.5 (`fps=2` stills) to confirm it is a before/after split.
+- **Observation**: A root comment by `@FlowyOpsYt`, flagged `is_pinned: true`, with 12 likes, reads:
+
+  ```
+  Rust map color code
+  3_1_45_145_308_408_128_87_579_1000_500_172_353_1159_0_0_0_1000_0_0_0_1000
+
+   Let me know if it's working for you ,
+  Subscribe for more!!
+  ```
+
+  The video is a stacked before/after short (upper panel labelled BEFORE, lower panel labelled AFTER) of the Rust map. The 22-integer string has no negative fields.
+- **Location**: YouTube comment `Ugw-tatvnAzZIhBFyN54AaABAg` under `DG9oc6rvroI`
+- **Excerpt**:
+  ```
+  Rust map color code
+  3_1_45_145_308_408_128_87_579_1000_500_172_353_1159_0_0_0_1000_0_0_0_1000
+  ```
+- **Interpretation**: This is a public creator share code for an MWIII Rust theme, not a game-shipped preset. Field 0 is `3` (a Custom Color slot in `0..4`, E-0156 / E-0192). The remaining fields are otherwise ordinary (Range `45_145_308_408`, then Master/Dark/Middle/Bright hue-tint-brightness-saturation groups per E-0180). It is recorded here so later in-game checks can use the posted string verbatim.
+- **Relates to**: H-1, E-0180, E-0156, E-0192
+
+### E-0195: FlowyOps' Warzone Mobile Crash share code under youtu.be/MQT5LbkLsYk is `3_1_0_100_1000_1100_125_338_583_957_180_251_-188_1575_125_9_0_1000_0_0_0_1000`, with a negative Dark brightness field
+- **Date**: 2026-11-25
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: n/a (external): https://youtu.be/MQT5LbkLsYk (FlowyOps, "CALL OF DUTY: MOBILE CRASH GRAPHICS (BEFORE VS AFTER) WARZONE MOBILE STYLE", uploaded 2026-07-23); comment `Ugyavm1jkFLeSxQLDFp4AaABAg` and reply `Ugyavm1jkFLeSxQLDFp4AaABAg.AZc-YWlm1xpAdIs0FE-RG0`. Video file not committed. The owner also pointed at a screenshot of this comment thread (not committed).
+- **Method**: On 2026-11-25, `yt-dlp` 2026.11.23 `--write-comments --skip-download --write-info-json` for `https://youtu.be/MQT5LbkLsYk`. Comment timestamps in that dump appear quantised (`1784937600` = 2026-07-25 08:00 Asia/Manila for the code comment; `1794960000` = 2026-11-18 08:00 Asia/Manila for the reply). The 12.33 s vertical short was downloaded to a workspace path (not committed) and inspected with `ffmpeg` 7.1.5 (`fps=2` stills).
+- **Observation**: A root comment by `@FlowyOpsYt` with 10 likes (the dump's `is_pinned` flag was false on this comment) reads:
+
+  ```
+  Color code !!! ( You can readjust it )
+
+  3_1_0_100_1000_1100_125_338_583_957_180_251_-188_1575_125_9_0_1000_0_0_0_1000
+
+  let me know how is it !!
+  ```
+
+  A reply to that comment by `@vesterioncodm`, 0 likes, reads `Your graphics doesn't work !!!`. The video is a stacked before/after short of the Crash map (upper panel labelled BEFORE, lower panel labelled AFTER). Counting 1-based fields in the posted string, field 13 is `-188`.
+- **Location**: YouTube comment `Ugyavm1jkFLeSxQLDFp4AaABAg` under `MQT5LbkLsYk`; reply `Ugyavm1jkFLeSxQLDFp4AaABAg.AZc-YWlm1xpAdIs0FE-RG0`
+- **Excerpt**:
+  ```
+  Color code !!! ( You can readjust it )
+
+  3_1_0_100_1000_1100_125_338_583_957_180_251_-188_1575_125_9_0_1000_0_0_0_1000
+
+  let me know how is it !!
+  ```
+- **Interpretation**: Per E-0180 the 22 fields are `ProfileIdx`, per-profile, `Range0..3`, then Master/Dark/Middle/Bright groups of hue, tint, brightness, saturation. Field 13 (1-based) is therefore Dark brightness. Import would accept the minus sign and store `-188` unchanged: E-0151 parses each part as a signed Int32 (`[ws][+|-]digits[ws]`), and E-0150 finds no range check in `ApplyPlanProfileCode` before `SetCurrentPlayerInt`. At render time, E-0158's `ColorKey.ConstrainValue` applies only an upper `fmin` of `(1, 2, 5, 5)` on `(brightnessOffset, saturation, minEffectiveLumaRange, maxEffectiveLumaRange)` — `+1000`, `2000`, `5000`, `5000` raw — with no lower bound in that helper, so a brightness of `-188` raw (`-0.188` in the shader's float units) sits below the `1.0` cap and would pass through that clamp unchanged. The `@vesterioncodm` reply is recorded only as an observation; it is not evidence that import or rendering failed. The companion Filter Lab decoder already treats brightness as a signed offset in `[-1000, 1000]` and round-trips this exact string; that is a generator check, not a game trace.
+- **Relates to**: H-1, E-0150, E-0151, E-0158, E-0180
+
+### E-0196: FlowyOps' BO6 Nuketown short compares a labelled Low graphics path with a Max/Very High path; no share code is posted, and the Max/Very High half is sharper, more specular, and shows lamp bloom
+- **Date**: 2026-11-25
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: n/a (external): https://youtu.be/UQkYtmbObUI (FlowyOps / `@FlowyOpsYt`, title "CODM BO6 Nuketown 🔥 LOW vs HIGH Graphics #callofduty #shorts", uploaded 2026-08-05, duration 29 s / container 28.79 s, 1080×1920 60 fps). Video and extracted frames were kept only under `workspace/` and are not committed.
+- **Method**: On 2026-11-25, `yt-dlp` 2026.11.23 `-f 299+140 --write-comments --write-info-json` for `https://youtu.be/UQkYtmbObUI` (72 comments). Scanned the description and every comment with the 22-integer share-code pattern used in E-0194/E-0195. Inspected the short with `ffmpeg` 7.1.5 (`fps=1` stills, plus lossless stills at 2 s, 11 s, 16 s and 26 s). Split each still on the strongest mid-frame row-luma jump (around row 937–968 of 1920). Rec.709 luma and a simple chromatic saturation `(max−min)/max` were measured on a 700×320 centre crop of each half at those four times. A 1280×1116 Low | Max/Very High comparison (16 s car, 26 s interior) was built with `ffmpeg` `crop`/`hstack`/`vstack` and kept only in `workspace/`.
+- **Observation**: The title and description call the comparison "LOW vs HIGH" and ask which setting looks better; they contain no 22-integer share code. None of the 72 comments is flagged `is_pinned`, and none contains a 22-integer share code. On every inspected gameplay still the upper half is labelled `LOW` and the lower half `MAX/VERY HIGH` (not "HIGH"). In a reply (`UgyOkczPnjMKHVdwVON4AaABAg.A_LqeECqnTEA_LyP7LCc6t`) to a viewer who asked whether the footage was a "custom graphics mod", `@FlowyOpsYt` wrote that it was "the very high / max graphics option with also other things enabled ,like bloom ,vulkan rendering ,super resolution etx". Across the matched shots, the Max/Very High half has visibly sharper edges (truck grille slats, foliage, weapon, floor tiles), stronger specular highlights on chrome and painted metal, and higher local contrast (deeper shade, crisper sun patches). The yellow car at 16 s reads as a clear yellow on Max/Very High and a more brownish/olive yellow on Low. In the 26 s interior, the ceiling lamp shows a bright glow on Max/Very High that is weak or absent on Low. Whole-panel mean luma is not uniformly higher on Max/Very High (often a few 0–255 units lower); a centre crop of the 16 s car shot is the exception (mean luma 128.6 vs 109.3 on Low). The two halves follow the same route and similar poses but are not pixel-locked (small camera/pose differences; an objective plate such as `GREEN HOUSE` is visible on one half in some frames).
+- **Location**: YouTube video `UQkYtmbObUI`; creator reply `UgyOkczPnjMKHVdwVON4AaABAg.A_LqeECqnTEA_LyP7LCc6t`
+- **Excerpt**:
+  ```
+  CODM BO6 Nuketown LOW vs HIGH Graphics comparison 🔥
+  Which graphics setting looks better to you?
+
+  @FlowyOpsYt (reply): Not a mod bro it's the very high / max graphics
+  option with also other things enabled ,like bloom ,vulkan rendering ,
+  super resolution etx
+  ```
+- **Interpretation**: This is daytime Nuketown, not one of the three night modes in which E-0103 caps `mDeviceLevel` from VeryHigh/Extreme (`>= 5`) down to High (`4`). That cap therefore would not apply here, which is consistent with the video being able to show a Max/Very High path that remains distinct from Low. The interior lamp glow is consistent with bloom being on for the Max/Very High recording and weak or off on Low; E-0102 disables bloom when one-pass tone mapping is on, so a Low path that is also a one-pass path would be expected to lose that glow, but this footage cannot show which RT format or `mUseOnePass` flag was used. Sharper edges are consistent with the creator-stated Super Resolution and with E-0169's post-`Uber` `SGSR` sharpening (achromatic ±23/255 edge delta), and possibly also with texture LOD or SMAA; a YouTube encode cannot isolate those causes. The car's hue/saturation shift and the contrast change could come from bloom plus a different ACES/one-pass path (E-0102, E-0071), from lighting/shadow quality, or from an unknown Graphic Style; nothing in the video or comments identifies a share code or a BCGS preset, so those colour differences are not attributed to the filter.
+- **Relates to**: Q-6, E-0102, E-0103, E-0169, E-0071
