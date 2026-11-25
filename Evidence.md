@@ -3218,3 +3218,62 @@ DMZ_PlanProfiles{0}_ProfileIdx
 - **Location**: `scripts/compare_models.py`
 - **Interpretation**: Confirms E-0078's structural conclusion — multi-pass per-zone saturation before tint causes the `grey 0.95` blow-up — while putting the harness in exact agreement with `FILTERLAB_MODEL.md` §2.1 and making `--mode check` and `sat1` ablation reproducible from the CLI. E-0078 is preserved unchanged as the historical baseline prior to the `k`-weighting fix.
 - **Relates to**: E-0078, E-0079; H-6, H-8
+
+### E-0194: FlowyOps' pinned MWIII Rust theme share code under youtu.be/DG9oc6rvroI is `3_1_45_145_308_408_128_87_579_1000_500_172_353_1159_0_0_0_1000_0_0_0_1000`
+- **Date**: 2026-11-25
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: n/a (external): https://youtu.be/DG9oc6rvroI (FlowyOps, "CALL OF DUTY:MOBILE RUST GRAPHICS (BEFORE VS AFTER) MW3 PC-STYLE", uploaded 2026-07-17); comment `Ugw-tatvnAzZIhBFyN54AaABAg`. Video file not committed.
+- **Method**: On 2026-11-25, `yt-dlp` 2026.11.23 `--write-comments --skip-download --write-info-json` for `https://youtu.be/DG9oc6rvroI`. Comment timestamps in that dump appear quantised (this comment's `timestamp` is `1784937600`, 2026-07-25 08:00 Asia/Manila). The 11.33 s vertical short was also downloaded to a workspace path (not committed) and inspected with `ffmpeg` 7.1.5 (`fps=2` stills) to confirm it is a before/after split.
+- **Observation**: A root comment by `@FlowyOpsYt`, flagged `is_pinned: true`, with 12 likes, reads:
+
+  ```
+  Rust map color code
+  3_1_45_145_308_408_128_87_579_1000_500_172_353_1159_0_0_0_1000_0_0_0_1000
+
+   Let me know if it's working for you ,
+  Subscribe for more!!
+  ```
+
+  The video is a stacked before/after short (upper panel labelled BEFORE, lower panel labelled AFTER) of the Rust map. The 22-integer string has no negative fields.
+- **Location**: YouTube comment `Ugw-tatvnAzZIhBFyN54AaABAg` under `DG9oc6rvroI`
+- **Excerpt**:
+  ```
+  Rust map color code
+  3_1_45_145_308_408_128_87_579_1000_500_172_353_1159_0_0_0_1000_0_0_0_1000
+  ```
+- **Interpretation**: This is a public creator share code for an MWIII Rust theme, not a game-shipped preset. Field 0 is `3` (a Custom Color slot in `0..4`, E-0156 / E-0192). The remaining fields are otherwise ordinary (Range `45_145_308_408`, then Master/Dark/Middle/Bright hue-tint-brightness-saturation groups per E-0180). It is recorded here so later in-game checks can use the posted string verbatim.
+- **Relates to**: H-1, E-0180, E-0156, E-0192
+
+### E-0195: FlowyOps' Warzone Mobile Crash share code under youtu.be/MQT5LbkLsYk is `3_1_0_100_1000_1100_125_338_583_957_180_251_-188_1575_125_9_0_1000_0_0_0_1000`, with a negative Dark brightness field
+- **Date**: 2026-11-25
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: n/a (external): https://youtu.be/MQT5LbkLsYk (FlowyOps, "CALL OF DUTY: MOBILE CRASH GRAPHICS (BEFORE VS AFTER) WARZONE MOBILE STYLE", uploaded 2026-07-23); comment `Ugyavm1jkFLeSxQLDFp4AaABAg` and reply `Ugyavm1jkFLeSxQLDFp4AaABAg.AZc-YWlm1xpAdIs0FE-RG0`. Video file not committed. The owner also pointed at a screenshot of this comment thread (not committed).
+- **Method**: On 2026-11-25, `yt-dlp` 2026.11.23 `--write-comments --skip-download --write-info-json` for `https://youtu.be/MQT5LbkLsYk`. Comment timestamps in that dump appear quantised (`1784937600` = 2026-07-25 08:00 Asia/Manila for the code comment; `1794960000` = 2026-11-18 08:00 Asia/Manila for the reply). The 12.33 s vertical short was downloaded to a workspace path (not committed) and inspected with `ffmpeg` 7.1.5 (`fps=2` stills).
+- **Observation**: A root comment by `@FlowyOpsYt` with 10 likes (the dump's `is_pinned` flag was false on this comment) reads:
+
+  ```
+  Color code !!! ( You can readjust it )
+
+  3_1_0_100_1000_1100_125_338_583_957_180_251_-188_1575_125_9_0_1000_0_0_0_1000
+
+  let me know how is it !!
+  ```
+
+  A reply to that comment by `@vesterioncodm`, 0 likes, reads `Your graphics doesn't work !!!`. The video is a stacked before/after short of the Crash map (upper panel labelled BEFORE, lower panel labelled AFTER). Counting 1-based fields in the posted string, field 13 is `-188`.
+- **Location**: YouTube comment `Ugyavm1jkFLeSxQLDFp4AaABAg` under `MQT5LbkLsYk`; reply `Ugyavm1jkFLeSxQLDFp4AaABAg.AZc-YWlm1xpAdIs0FE-RG0`
+- **Excerpt**:
+  ```
+  Color code !!! ( You can readjust it )
+
+  3_1_0_100_1000_1100_125_338_583_957_180_251_-188_1575_125_9_0_1000_0_0_0_1000
+
+  let me know how is it !!
+  ```
+- **Interpretation**: Per E-0180 the 22 fields are `ProfileIdx`, per-profile, `Range0..3`, then Master/Dark/Middle/Bright groups of hue, tint, brightness, saturation. Field 13 (1-based) is therefore Dark brightness. Import would accept the minus sign and store `-188` unchanged: E-0151 parses each part as a signed Int32 (`[ws][+|-]digits[ws]`), and E-0150 finds no range check in `ApplyPlanProfileCode` before `SetCurrentPlayerInt`. At render time, E-0158's `ColorKey.ConstrainValue` applies only an upper `fmin` of `(1, 2, 5, 5)` on `(brightnessOffset, saturation, minEffectiveLumaRange, maxEffectiveLumaRange)` — `+1000`, `2000`, `5000`, `5000` raw — with no lower bound in that helper, so a brightness of `-188` raw (`-0.188` in the shader's float units) sits below the `1.0` cap and would pass through that clamp unchanged. The `@vesterioncodm` reply is recorded only as an observation; it is not evidence that import or rendering failed. The companion Filter Lab decoder already treats brightness as a signed offset in `[-1000, 1000]` and round-trips this exact string; that is a generator check, not a game trace.
+- **Relates to**: H-1, E-0150, E-0151, E-0158, E-0180
