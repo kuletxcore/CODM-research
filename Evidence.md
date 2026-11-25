@@ -3594,3 +3594,25 @@ A-2 (last resort, E-0207 method): A-2's wrapper at VA `0x530e374` is stored `+0x
 - **Location**: VAs above; `ApplyGraphicsStyle` gate `0x66c4a0c`–`0x66c4c30`
 - **Interpretation**: In readable code, the lobby gets its own profile through `FrontEndPostEffectManager`, and the user's Graphic Style index is used only when a match data store exists. Outside one, style 0. The share-code / Customize Color override reaches the chain only from match UI (`MatchGameUIScene`) or the colour-lab controller. This matches the owner's statement that filters apply only in MP/BR/DMZ matches (E-0148) and answers T-30. It also corrects E-0171's reading of the plan test (`< 1`, not `== 1`). Limits: `ApplyColorParam` itself has no match gate, so if the Customize Color panel exists in the lobby it could set the override there. `PlayerCamera.SetOverrideBCGS`/`ApplyPostEffectProfile` (`0x707f1b8`, `0x707f014`) sit on a class-`0xf` page that does not start with a prologue after E-0061's XOR (likely a relocated page, as in E-0207), so their bodies are unread. Every method starts with the hotfix dispatch check, so a server-side patch could change any of these paths at runtime.
 - **Relates to**: Q-6; E-0148, E-0171, E-0190, E-0192, E-0207; T-27, T-30; issue #113
+
+### E-0211: Last resort on A-1: `PlayerCamera.ApplyPostEffectProfile` clears the BCGS override after binding a profile, and `PlayerCamera.SetOverrideBCGS` forwards to the chain with no lobby guard
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: A-1.2 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`)
+- **Method**: Done under the owner-authorised last-resort clause (2026-11-26), limited to these two colour-filter setters, which E-0210 could not read. The method was E-0207's, data only: no loader or packer code was read. Search every `il2cpp` page of the same page class (`0xf`) for one that, after E-0061's XOR `0x9E`, decodes at the target's page offset to a function prologue whose `adrp` targets (computed at the runtime VA) land in A-1's data range (`0x10400000`–`0x10900000`) and whose `bl` targets land in code. Exactly one page qualified for each target, the same page for both: `0x701f000`, `0x60000` below the runtime page `0x707f000`. Their method-init flags are adjacent bytes (`[0x105ec000+0x5a9]` and `+0x5aa`), which fits two neighbouring methods of one class. Disassembled with Capstone 5.0.7 and named through E-0043.
+- **Observation**: `PlayerCamera.ApplyPostEffectProfile` (`0x707f014`), after the hotfix check:
+```
+0707f0e4  bl   #0xaa228c4          ; op_Inequality(profile, null)
+0707f108  ldr  x8, [x0, #0x78]     ; PlayerCamera statics
+0707f10c  ldr  x0, [x8, #0x48]     ; static chain
+0707f11c  bl   #0x9a16a9c          ; chain.ApplyPostEffectProfile(profile)
+0707f134  mov  x1, xzr             ; null
+0707f144  b    #0x9a4fa28          ; chain.SetOverrideBCGS(null)
+```
+`PlayerCamera.SetOverrideBCGS` (`0x707f1b8`): if the static chain at statics `+0x48` is non-null, `bl 0x9a4fa28` (`SetOverrideBCGS`, with the caller's BCGS in `x1`) then `b 0x9a17e74` (`ForceUpdate`, `w1 = 0`). There is no scene, lobby or mode test in either body. Each also null-checks with `op_Inequality`, `SetOverrideBCGS` on its chain and `ApplyPostEffectProfile` on both the chain and the profile.
+- **Location**: A-1 VAs `0x707f014`, `0x707f1b8` (stored at `0x701f014`, `0x701f1b8`); callees `0x9a16a9c`, `0x9a4fa28`, `0x9a17e74`
+- **Interpretation**: Every built-in Graphic Style application (`SystemSetting.ApplyGraphicsStyle` → `PlayerCamera.ApplyPostEffectProfile`, E-0210) resets the custom-colour override to null. The custom plan survives only because the match UI re-applies it afterwards (`MatchGameUIScene.OnChangeColorStyle` → `ApplyCustomColor`, E-0210). This finishes E-0190's step from `PlayerCamera.ApplyPostEffectProfile` to `CODPostEffectChain.ApplyPostEffectProfile` at instruction level. The setter has no guard of its own, so "match only" (E-0210) rests on who calls it, not on the setter. A-1's `il2cpp` therefore also stores some pages relocated, as A-2 does (E-0207). Only this one page was resolved.
+- **Relates to**: Q-6; E-0061, E-0171, E-0190, E-0192, E-0207, E-0210; T-30
