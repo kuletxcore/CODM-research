@@ -3424,3 +3424,23 @@ DMZ_PlanProfiles{0}_ProfileIdx
   ```
 - **Interpretation**: This is nighttime BR, so it is in the same broad setting as E-0103, but this footage cannot show whether the match was one of the three capped modes (`PVP_NIGHT_TDM`, `PVP_NIGHT_INF`, `PVP_BR_CAT`) or ordinary `PVP_BR` with night lighting. E-0103's cap would only pull Very High/Extreme (`>= 5`) down to High (`4`); it would not make Low look like Max, so a Low-vs-Very-High difference is expected either way. Sharper water and deeper shadows on Very High are consistent with lighting/reflection quality, texture LOD, or a different tone-mapping path (E-0102 one-pass vs full Uber, including bloom). The nearly equal mean luma argues against a simple global exposure lift. The 4K YouTube encode and unmatched High/Max shots cannot test whether High, Very High and Max collapsed together, so this does not confirm or refute the night cap, and it is not a same-device owner capture (T-19 / issue #59 stay open). The creator's "basic one" reply is consistent with no posted share code; the colour differences are not attributed to a custom filter. The `120 FPS` overlay and the later "60 fps" comment are both recorded as written and are not reconciled here.
 - **Relates to**: Q-6, E-0102, E-0103, E-0169, E-0196, E-0197, E-0198, E-0199, T-19
+
+### E-0203: The only managed reader of `.rodata 0x3bdd38` (`1/2.2`) is the `value > 1` branch of the stock `LinearToGammaSpaceFloat`, which is not called from the BCGS uniform path
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.2 (`split_config.arm64_v8a.apk`), inner file `lib/arm64-v8a/libunity.so` (SHA-256 `7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`, same file as E-0166); A-1.1 `global-metadata.dat` for method names
+- **Method**: `scripts/assemble_apk.sh`; `lief` 1.0.0 + NumPy scan of every executable section for `adrp xN, #0x3bd000` followed within 40 instructions by an `ldr s/w/d` or `add` on `xN` whose scaled offset is `0xd38` (E-0061 page XOR applied to `il2cpp` only). Validated on E-0166's constant: the same scan for `0x3bdd84` returns exactly E-0166's four `SetACESParam` loads (`0x996323c`, `0x9966cc8`, `0xb814754`, `0xb8154b0`) and nothing else. Load sites were then mapped to methods and disassembled with `scripts/bcgs_uniforms.py`'s `Bin` class (42-byte method rows, E-0043), Capstone 5.0.7, and direct-`bl` callers counted with `Bin.callers`.
+- **Observation**: `0x3bdd38` is loaded at 25 distinct sites: 24 in `.text` (native engine code, not characterised here) and 1 in `il2cpp`, at `0xda35de0` inside `LinearToGammaSpaceFloat` (`0xda35cf8`, next method `ToHSV` at `0xda35e28`). Its `.rodata` constants read `0.0031308` (`0x3be264`), `12.92` (`0x3be848`), `0.416667` = 1/2.4 (`0x3bddf8`), `1.055` (`0x3be6e0`), `-0.055` (`0x3bda68`) and `0.4545455` = 1/2.2 (`0x3bdd38`). Branches: `x <= 0` returns 0; `x <= 0.0031308` returns `12.92·x`; `x < 1` returns `fmadd(pow(x, 1/2.4), 1.055, -0.055)`; `x == 1` returns `x`; `x > 1` tail-calls the same `pow` target `0xc4ba5a0` with exponent 1/2.2:
+```
+0da35dd8  adrp  x8, #0x3bd000
+0da35de0  ldr   s1, [x8, #0xd38]
+0da35de4  fmov  s0, s8
+0da35dec  b     #0xc4ba5a0
+```
+Its only direct callers are three `bl`s in `LinearToGammaSpace` (`0xda35c2c`, the r/g/b lanes of a colour). `LinearToGammaSpace` has two direct callers: a `LateUpdate` at `0xb767754` and a `GetMpbColor` at `0xbfcbeb0` (owning classes not resolved).
+- **Location**: VAs `0xda35cf8`, `0xda35de0`, `0xda35c2c`, `0xb767754`, `0xbfcbeb0`; `.rodata` `0x3bdd38`.
+- **Interpretation**: The managed `1/2.2` is the over-range branch of Unity's exact sRGB encode (the same helper cluster as E-0034/E-0048), used to convert colours on the CPU, not an encode exponent on the grade path. The grade's own `pow(1/2.2)` stays in the Uber shader (E-0051), so E-0166's "use `pow(1/2.2)`, not `0.4545`" advice rests on the shader, not on this constant. Limits: callers were counted by direct `bl` only (virtual or delegate calls would be missed), the two callers' classes are not named, and the 24 `.text` loads are native engine code whose purpose is not checked here. Nothing here touches encryption beyond E-0061's published page rule.
+- **Relates to**: H-3; E-0034, E-0048, E-0051, E-0061, E-0166; T-20c
