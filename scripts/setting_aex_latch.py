@@ -84,17 +84,23 @@ def write_sites(uni: LibUnity, lo: int, hi: int, disp: int) -> list[tuple[int, s
     return out
 
 
-def load_vamap() -> tuple[list[int], list]:
-    path = Path("/tmp/vamap.json")
-    if not path.exists():
-        raise SystemExit("need /tmp/vamap.json (see tools/coi/elf_meta.py `methods`); "
-                         "the caller table in CALLERS is checked against it")
-    return json.loads(path.read_text()), []
+def method_starts(uni: LibUnity, meta: Metadata) -> tuple[list[int], list]:
+    """Every metadata method's code VA (E-0043's pointer table), sorted, with its name.
+
+    Built here rather than read from a scratch file so the reproducer stands on its own.
+    """
+    rows = []
+    for rec in meta.iterations():
+        va = uni.reloc.method_va(rec["methodIndex"])
+        if va:
+            rows.append((va, rec["name"]))
+    rows.sort()
+    return [r[0] for r in rows], rows
 
 
 def owner_of(vas: list[int], rows: list, va: int) -> str:
     i = bisect.bisect_right(vas, va) - 1
-    start, name, _ = rows[i]
+    start, name = rows[i]
     return name if va == start else f"{name}+{va - start:#x}"
 
 
@@ -146,8 +152,7 @@ def selftest() -> None:
     print("selftest: IsEffectEnabled(0x9a18790) = (maskA & (1<<bit)) & maskB != 0")
 
     # 4. the caller table, and that every entry really is a BL to the A-pair setter
-    rows = json.loads(Path("/tmp/vamap.json").read_text())
-    vas = [r[0] for r in rows]
+    vas, rows = method_starts(uni, Metadata(METADATA))
     for site, arg, expected in CALLERS:
         w = struct.unpack("<I", uni.read(site, 4))[0]
         tgt = bl_target(w, site)
