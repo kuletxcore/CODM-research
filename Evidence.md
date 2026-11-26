@@ -3905,3 +3905,72 @@ Target without a curve: `clamp(1/lum, 2^minDynamicEv, 2^maxDynamicEv)`. With `is
 - **Location**: VAs above
 - **Interpretation**: HDR display output is a platform-level switch outside the game's colour settings. No pass replaces Uber's `pow(1/2.2)` with a PQ encode, so if the PQ surface were enabled, the gamma-2.2 image would be sent to it unconverted (an inference). On SDR devices, E-0224's single gamma-2.2 result stands. What sets the flag, and code-built immediates of the PQ constants, were not checked.
 - **Relates to**: H-3; Q-2; E-0213, E-0215, E-0224
+
+### E-0290: `HasCustomColorProfile` returns the `ApplyColorLabToPVP` pref only inside a PVP match and `get_IsInOpenWorldGame` everywhere else; a hotfix id can replace the whole body
+- **Date**: 2026-11-26
+- **Contributor**: Arena agent session (T-43); whole function re-read
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1, Q-6
+- **Artifact**: A-1.9 `global-metadata.dat`; A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`)
+- **Method**: `scripts/t43_custom_color_profile_consumer.py` (VENV `workspace/tools/venv`: lief 1.0.0-b1, capstone 5.0.7), checks E-0290-*; decode `XOR 0x9E` per page class (E-0061), method names from `methodPointers` (E-0043). Address `0x7e17018`, row 472780 `GameBase.MatchGameUIScene`.
+- **Observation**: The shipped body has two halves. The gate is `[0x1083c000+0x10]` vs `0x3_0000|c73b`; the byte table `[0x1083c000+0x18][0x3c73b]` then selects an override. Without an override the body is the native path below; with one it tail-calls `DelegateBridge.__Gen_Delegate_Imp26` with `w1 = 0x3_c73b`. The native path reads the open-world flag, then branches on PVP:
+```
+07e17080  bl   #0x71322d4   ; GamePlay.get_IsInOpenWorldGame
+07e17084  mov  w19, w0
+07e17090  bl   #0x71338b4   ; GamePlay.get_IsInPVPGame
+07e17094  tbz  w0, #0, #0x7e170e0
+07e170c4  adrp x8, #0x10591000
+07e170cc  ldr  x1, [x8, #0xce0]   ; "ApplyColorLabToPVP"
+07e170d0  mov  w2, wzr            ; default false
+07e170dc  b    #0x9ac79bc         ; PlayerPrefsManager.GetCurrentPlayerBool
+07e170e0  and  w0, w19, #1        ; not in PVP -> the open-world flag
+07e170ec  ret
+```
+Both external calls are on plain (non-XOR) pages; `GetCurrentPlayerBool` is reached as a tail call, which is why a `bl`-only scan missed it (E-0227).
+- **Location**: `il2cpp` VAs `0x7e17018`–`0x7e17138`; hotfix ids `0x3c73b` (this gate), `0x3c73a` (`DelayCheckColorLab`)
+- **Interpretation**: Outside a live PVP match the method answers "is the player in an open-world map", not a colour question, so any call while in the lobby, in BR or in the range returns that flag. Inside PVP it returns the user's `GraphicStyleCoverToMp` toggle. Since the body can be replaced at runtime by hotfix `0x3c73b`, an in-game observation of this flag is the only way to confirm the shipped behaviour.
+- **Relates to**: Q-1; Q-6; E-0210, E-0227; T-43
+
+### E-0291: `ApplyColorLabToPVP` has exactly one literal slot and one code reader in A-1; its two writers are the relocated-page accessors `SettingsDataManager_Base.get/set_ColorLabForPVP`; the metadata header's literal section is 8 bytes per row, not 16
+- **Date**: 2026-11-26
+- **Contributor**: Arena agent session (T-43)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1, Q-6
+- **Artifact**: A-1.9 `global-metadata.dat` (`979908…` header `0xFAB11BAF`, 63,951,972 bytes); A-1.10 `libunity.so`
+- **Method**: `scripts/t43_custom_color_profile_consumer.py`, checks E-0291-*. Literal rows read as `(int32 length, uint32 dataOffset)` 8-byte rows starting at section offset `0x108`, data blob at `0x82610` with no terminators. Encoder entries read as `(uint32 slotIndex, uint32 (kind << 29) | value)` 8-byte rows from `0x3565e88`; slot VAs from the relocation map at `0xf87e880 + 8·slot`.
+- **Observation**: The row is `(18, 0x148c5c)` = row 37221. Three encoder entries point at it, all 8-byte rows, all kind 5, all one slot:
+```
+564381  0x2dbea  kind 5
+752974  0x2dbea  kind 5
+753882  0x2dbea  kind 5      slot 0x2dbea -> VA 0x10591ce0
+```
+An `adrp`+`ldr` scan of the whole `il2cpp` section for that VA returns exactly one site, `0x7e170c4` inside `HasCustomColorProfile`. The accessors `0x977000c` / `0x97700d8` only decode with the `+0x10000` page relocation (E-0227); both mark the same slot:
+```
+09770074  adrp x8, #0x105a1000
+09770080  ldr  x1, [x8, #0xce0]   ; "ApplyColorLabToPVP"  (getter, caches the bool)
+09770148  adrp x8, #0x105a1000
+09770154  ldr  x1, [x8, #0xce0]   ; setter writes it, then SendUIEvent
+```
+- **Location**: metadata `0x108`+8·37221, `0x3565e88`+8·{564381, 752974, 753882}, `0xf87e880`+8·187370; code `0x7e170c4`, `0x9770074`, `0x9770148`
+- **Interpretation**: Reads and writes are complete and symmetric, so the static picture of `ApplyColorLabToPVP` is closed: one writer pair, one reader. The earlier note that the header's literal section was 16 bytes per row (E-0062 lineage) would have shifted every row by one and made the string unresolvable; the 8-byte layout above reproduces row 37221 exactly and is what the script asserts.
+- **Relates to**: E-0062, E-0227; T-43
+
+### E-0292: `HasCustomColorProfile` is unreachable statically: no relocation holds its MethodInfo, its own class's vtable block omits its row, and it has no `bl` callers — the consumer is a delegated field read
+- **Date**: 2026-11-26
+- **Contributor**: Arena agent session (T-43)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1, Q-6
+- **Artifact**: A-1.9 `global-metadata.dat`; A-1.10 `libunity.so`
+- **Method**: `scripts/t43_custom_color_profile_consumer.py`, checks E-0292-*: the lief `R_AARCH64_RELATIVE` addend map, a raw `u64` search of the whole file, an AArch64 `bl`/`b` target scan of `il2cpp`, and the per-type vtable block decode (word 10 = base, word 18 = count, 80-byte type rows from `0x2fb3214`).
+- **Observation**: The chain `methodIndex 191714 -> methodPointers[191714] = 0x7e17018 -> row 472780 "HasCustomColorProfile"` holds. Beyond that:
+- Relocations whose addend or value is the code VA `0x7e17018`: exactly one, and it is the method-pointer slot `0xf63ff58` itself.
+- Relocations whose addend is the MethodInfo VA `0xf63ff58`: none.
+- Raw little-endian `u64` of `0x7e17018` anywhere in the 1.3 GB of `libunity.so`: 0.
+- `bl`/`b` instructions targeting `0x7e17018` in `il2cpp`: 0.
+- `MatchGameUIScene` (type 51920) has 285 rows; its vtable block is base 1,566,098, count 379, **all** kind 3, covering 124 distinct rows with duplicates. It includes `.ctor`-adjacent rows and `DelayCheckColorLab` (472783) but not `Init` (472759), `HasCustomColorProfile` (472780), `GetCurrentGameModeType` (472781), `OnChangeColorStyle` (472782), `OnShowBRColorLab` (472964) or `CheckCurColorType` (472966).
+- **Location**: metadata `methodPointers` `0xf4c9848`+8·191714; type row `0x2fb3214`+80·51920; vtable entries `0x29661bc`+4·{1,566,098…1,566,476}
+- **Interpretation**: No table places this MethodInfo, so no delegate or interface slot is built from it at load time. The method has no direct caller. It is therefore a normal instance method invoked through a delegate created in managed code (most plausibly a field read by another class), and the call site is not recoverable from A-1's data without a runtime trace. This closes the "find the consumer" question as far as static analysis allows: the consumer cannot be named; the value it reads can (E-0290, E-0291). The vtable block omitting prominent methods also shows it is not a full interface map, so its gaps carry no negative evidence on their own.
+- **Relates to**: Q-1; Q-6; E-0043, E-0086, E-0227; T-43
