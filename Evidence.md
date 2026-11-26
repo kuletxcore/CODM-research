@@ -3446,3 +3446,30 @@ DMZ_PlanProfiles{0}_ProfileIdx
   ```
 - **Interpretation**: Confirms that `.rodata 0x3bdd38` (`1/2.2`) is used by CPU-side Unity linear-to-sRGB helpers and one `il2cpp` `Mathf.Pow` site, not by the CPU BCGS/ACES uniform setters. On the Graphic Style / Uber grade path, the `pow(1/2.2)` encode is performed on the GPU inside `CODM/PostEffect/Uber` (E-0051).
 - **Relates to**: E-0166, E-0051, T-20c, Q-2
+
+### E-0204: E-0147's auto-exposure names (`_ExposureParams2`, `ExposureCurveTexture`, `_HistogramBuffer`) are present in A-1.1 `global-metadata.dat`
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode
+- **Level**: L2
+- **Status**: supported
+- **Question**: Q-2
+- **Artifact**: A-1.1 (`global-metadata.dat`)
+- **Method**: Searched A-1.1 `global-metadata.dat` string table (`0x18` header offset/size) for the auto-exposure and histogram identifiers listed as a hypothesis in E-0147.
+- **Observation**: All of E-0147's named identifiers appear in A-1.1's `global-metadata.dat` string table: `_ExposureParams`, `_ExposureParams2`, `m_ExposureCurveTexture`, `_ExposureCurveTexture`, `_HistogramBuffer`, `_HistogramExposureParams`, `autoexposure_HistogramBuffer`, `UpdateAutoExposure`, `ShouldUseAutoExposureInCurrentQuality`, `BeAbleToUseComputeShaderForAutoExposure`, `UseComputeShaderForAutoExposure`, `DoAutoExposureComputeShaderPass`, `KAutoExposureAvgLuminanceKernel`, `KEyeHistogramKernel`, and `kEyeHistogramClearKernel` (28 `AutoExposure` matches and 16 `Histogram` matches in the string table).
+- **Location**: A-1.1 `global-metadata.dat` string table (e.g. `0x62e11a` `m_ExposureCurveTexture`, `0x636cbc` `_ExposureCurveTexture`) and `stringLiteralData` (`0x253552` `_ExposureParams2`).
+- **Excerpt**:
+  ```
+  _ExposureParams
+  _ExposureParams2
+  m_ExposureCurveTexture
+  _ExposureCurveTexture
+  _HistogramBuffer
+  _HistogramExposureParams
+  UpdateAutoExposure
+  ShouldUseAutoExposureInCurrentQuality
+  DoAutoExposureComputeShaderPass
+  KAutoExposureAvgLuminanceKernel
+  KEyeHistogramKernel
+  ```
+- **Interpretation**: Confirms at L2 that the auto-exposure compute-shader and histogram-buffer pipeline from E-0147 is compiled into A-1 (not just a legacy/other-build artifact) and is gated by quality/compute-shader checks (`ShouldUseAutoExposureInCurrentQuality`, `BeAbleToUseComputeShaderForAutoExposure`). Whether it runs before or after the Graphic Style key blend in matches remains to be traced in `libunity.so` / `Uber` shader.
+- **Relates to**: E-0147, E-0187, T-31, T-32, Q-2
