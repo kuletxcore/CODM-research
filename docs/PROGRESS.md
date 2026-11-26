@@ -88,6 +88,8 @@ The Garena build comparison (A-2, [issue #55](https://github.com/kuletxcore/CODM
 
 | Screenshot inverse follow-ups | Code-only synthetic studies: exposure ambiguity, quantization error and non-neutral invertibility; no L4 validation. | in-review | Arena Agent Mode | E-0351 to E-0353; issues #186–#188; `scripts/screenshot_inverse_studies.py` |
 
+| Static-image prototype | Apply an explicitly assumed source transfer, tone curve and baseline, then target BCGS to JPG/PNG/WebP/JXL; synthetic tests only, not L4. | in-review | Arena Agent Mode | E-0354; issue #194; `docs/STATIC_IMAGE_FILTER.md` |
+
 ## Open questions
 
 Public daytime Low vs High videos (E-0196 to E-0199) consistently show more fire/sun bloom or stronger shadows at the higher tier; mean luma is not uniformly higher. E-0202 adds a public nighttime BR Low-through-Max sequence with a nearly matched Low vs Very High pier view (similar luma, sharper water and a bluer sky on Very High), but it is not a locked split or a same-device owner capture, and it cannot confirm or refute the E-0103 night cap of Very High/Max down to High. They do not replace a same-device night Low vs Max capture (T-19, issue #59). Built-in BR Graphic Style clips (E-0200, E-0201) change colour/tone at matched sharpness, consistent with E-0190's full `m_Profile` swap rather than the BCGS-only Custom Color path (E-0192 / FILTERLAB).

@@ -5972,3 +5972,16 @@ The section-wide `STRB [xN, #0x930]` scan finds 77 sites; exactly one lies in th
 - **Location**: `scripts/test_screenshot_inverse_studies.py` `test_zero_saturation_collision`.
 - **Interpretation**: A known, valid saturation setting can make the source grade many-to-one; no generic exact inverse exists for every source code. The example is a constructive counterexample, not a classification of which other codes are locally invertible, and the finite tolerance reflects float32 rounding rather than a proof of bit-identical execution. Not L4.
 - **Relates to**: Q-2/Q-4; E-0050, E-0176, E-0178, E-0350; issue #188.
+
+### E-0354: A static-image prototype can apply the luma-coupled grade after an explicitly assumed inverse
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2/Q-4; how can the model be applied to conventional still-image pixels without treating an unknown photo as recovered scene light?
+- **Artifact**: A-1 colour path via E-0050, E-0051, E-0080, E-0176 and E-0209. No game image or game binary was read by this prototype.
+- **Method**: `scripts/filter_still.py` uses Pillow to decode stills to 8-bit straight RGBA, an explicitly chosen transfer and source baseline, a corrected stored-coefficient ACES inverse, then `grade_reference.uniforms_from_code` and `grade_linear` before the corrected forward curve and output transfer. `scripts/test_filter_still.py` makes synthetic images only. The common ACES scale is independently checked against E-0080 and issue #184 / PR #189. The quantized inverse and zero-saturation collision limitations are demonstrated in E-0351 to E-0353.
+- **Observation**: The synthetic neutral-to-neutral byte identity test passes, including black, white and alpha; a non-neutral code changes the sample while retaining alpha. In this environment Pillow 13.0.0 plus `pillow-jxl-plugin` can write and read synthetic PNG, JPEG, WebP and JPEG XL files. The prototype rejects an existing output, embedded ICC profiles unless explicitly overridden, multiframe images and transparent JPEG output. These are properties of the prototype and environment, not of the game.
+- **Location**: `scripts/filter_still.py`, `scripts/test_filter_still.py`, `docs/STATIC_IMAGE_FILTER.md`.
+- **Interpretation**: This is a concrete approximate translation to common 2D image formats, not a calibrated recreation. The source transfer, ACES curve, grade, exposure and colour primaries are assumptions; clipping, quantization, unknown source tone mapping, bloom and local processing are irrecoverable in general. E-0350's earlier sample numbers came from the unscaled reference curve and are superseded for quantitative use by the corrected-convention prototype, not retroactively validated by it. No L4 claim.
+- **Relates to**: Q-2, Q-4; E-0050, E-0051, E-0080, E-0209, E-0350 to E-0353; issues #184, #194.
