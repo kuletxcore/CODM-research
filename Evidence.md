@@ -5920,3 +5920,29 @@ The section-wide `STRB [xN, #0x930]` scan finds 77 sites; exactly one lies in th
 - **Location**: VAs above
 - **Interpretation**: Read the ported entries with these corrections.
 - **Relates to**: Q-2; T-43; T-44; T-46; T-47; T-56; E-0209, E-0231, E-0232, E-0233, E-0253, E-0273 to E-0276, E-0281, E-0282 to E-0321
+
+### E-0412: A signed imported Middle Tint can extrapolate its HSV colour beyond white, producing a >1 Rec.601-scaled key and a brighter mid-grey in the corrected model
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena.ai coding agent + model)
+- **Level**: L3
+- **Status**: supported
+- **Question**: Q-1, Q-2
+- **Artifact**: A-1.9 `global-metadata.dat`; A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); synthetic reference calculation
+- **Method**: Existing code reads E-0150/E-0151 (the imported Int32 is stored without range checks), E-0257 (`HSVToRGB` called with `hdr=true`), E-0046 (Rec.601 scaling), E-0050/E-0051 (shader order/ACES floor and gamma), and E-0056 (uploaded coefficient scale). `python3 scripts/t70_out_of_range_tint.py --selftest` (Python 3.11.2, standard library; no game bytes read) independently evaluates the corrected `0.14 × stored-ACES-pack` formula; `node tools/webapp/t70_out_of_range_tint.test.mjs` (Node 22.22.3) checks the same outputs through the JavaScript uniform path and a separate corrected ACES implementation. The case uses default Range and otherwise-neutral code values, so the unresolved A-1 lower clamp is not exercised.
+- **Observation**: Code `0_1_30_300_1000_1500_0_0_0_1000_0_0_0_1000_0_-500_0_1000_0_0_0_1000` parses as Int32 under E-0151. Middle `HSVToRGB(0, -0.5, 1)` gives `(1, 1.5, 1.5)`; Rec.601-scaled Middle key is `(1.35050, 2.02575, 2.02575)`. For synthetic scene-linear `(0.4, 0.4, 0.4)`, the pre-ACES result is `(0.55991, 0.79230, 0.82542)` and the corrected ACES + gamma output is `(0.82347, 0.87736, 0.88274)` in normalized display units. The JavaScript port's equivalent corrected formula produced the same three display floats.
+- **Location**: A-1.10 `Color.HSVToRGB` `0xaa46700`, `ColorKey.GetRuntimeKeyValue` `0x9983720`, `BCGSColorGradingSetting.CalculateShaderUniformData` `0x9983504`; shader operations E-0050/E-0051
+- **Interpretation**: A negative imported Tint is not clamped to the editor's normal domain: at this hue it extrapolates the HSV conversion above 1, the band luma factor amplifies it further, and the resulting model output is brighter than the input grey. This is a deterministic code-derived prediction, not an observed in-game result; no L4 or actual framebuffer-byte rounding is claimed.
+- **Relates to**: H-1, H-4, H-5; E-0046, E-0050, E-0051, E-0056, E-0150, E-0151, E-0157, E-0257; T-70, issue #190
+
+### E-0413: An imported Tint of 1500 can create a negative BCGS channel that the corrected ACES curve maps back to a positive display value
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena.ai coding agent + model)
+- **Level**: L3
+- **Status**: supported
+- **Question**: Q-1, Q-2
+- **Artifact**: A-1.9 `global-metadata.dat`; A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); synthetic reference calculation
+- **Method**: Same existing code-path sources and Python command as E-0412, plus `node tools/webapp/t70_out_of_range_tint.test.mjs`. Use code `0_1_30_300_1000_1500_0_0_0_1000_0_0_0_1000_500_1500_0_1000_0_0_0_1000`, i.e. Middle hue 500 and Tint 1500, with the default 6500 K grade and no display-source inverse.
+- **Observation**: `HSVToRGB(0.5, 1.5, 1)` returns `(-0.5, 1, 1)` and its Rec.601-scaled Middle key is `(-0.27575, 0.55150, 0.55150)`. On synthetic scene-linear `(0.4, 0.4, 0.4)`, default Range gives a negative pre-ACES red lane `-0.11433`; applying the corrected uploaded ACES pack gives positive linear red `0.28163`, and the final normalized display pixel is `(0.56215, 0.59919, 0.61051)`. Python and JavaScript calculations agree exactly at float32 output.
+- **Location**: A-1.10 `Color.HSVToRGB` `0xaa46700`, `ColorKey.GetRuntimeKeyValue` `0x9983720`, `CODPostEffectChain` Uber shader E-0050/E-0051; model script `scripts/t70_out_of_range_tint.py`
+- **Interpretation**: “Negative BCGS channel” does not imply that the visible output is black or at the ACES floor: the shipped rational curve's numerator and denominator make this selected negative input positive before the floor is considered. This is a synthetic code-model prediction only; it does not establish an in-game response or generalize to all hues/pixels.
+- **Relates to**: H-1, H-4, H-5; E-0046, E-0050, E-0051, E-0056, E-0150, E-0151, E-0157, E-0257; T-70, issue #190
