@@ -94,14 +94,27 @@ A zone whose `k ≤ 0.001` is skipped; a zone with tint 0, saturation 50 and bri
 
 ### 2.3 The eight swatch colours (display values, Tint 100)
 
-| Swatch | RGB | Swatch | RGB |
-| --- | --- | --- | --- |
-| Red | 1, 0, 0 | Cyan | 0, 0.91, 1 |
-| Orange | 1, 0.84, 0 | Blue | 0, 0.35, 1 |
-| Lime | 0.59, 1, 0 | Purple | 0.54, 0, 1 |
-| Green | 0, 1, 0.42 | Magenta | 1, 0, 0.92 |
+| Swatch | RGB (key) | Rec.601 | Swatch | RGB (key) | Rec.601 |
+| --- | --- | --- | --- | --- | --- |
+| Red | 1, 0, 0 | 0.299 | Cyan | 0, 1, 1 | 0.701 |
+| Orange | 1, 0.75, 0 | 0.739 | Blue | 0, 0.25, 1 | 0.261 |
+| Yellow | 0.5, 1, 0 | 0.737 | Purple | 0.5, 0, 1 | 0.264 |
+| Lime | 0, 1, 0.25 | 0.616 | Magenta | 1, 0, 0.75 | 0.385 |
 
-The Hue slider blends from one swatch towards the next, linearly in display values, then the result is raised to gamma 2.2. "Their second channel is stronger than a plain hue wheel's" — that is the observation the code should confirm or replace.
+These are the keys the panel stores — `Color.HSVToRGB(k/8, tint, 1, hdr: true)` at `Tint = 100`
+read out of the shipped instruction stream (E-0324, `scripts/hsv_sector_table.py`), a plain hue
+wheel with no biased or rotated sector index, so a port needs no permutation table. **An earlier
+revision of this table listed Orange `1, 0.84, 0`, Lime `0.59, 1, 0`, Green `0, 1, 0.42`, Cyan
+`, 0.91, 1`, Blue `, 0.35, 1`, Purple `0.54, 0, 1` and Magenta `1, 0, 0.92`; those are not
+reproducible from `HSVToRGB` under any saturation, gamma or luma reading (E-0324), and the slot
+order was off too — slot 2 is Yellow, slot 3 is Lime.** They are superseded: render from
+`HSVToRGB`.
+
+The Hue slider blends from one swatch towards the next, linearly in display values. The key is
+luma-scaled (`L601` above, H-5), and the *displayed* colour additionally goes through the replace
+grade and the `1/2.2` encode, so at `Tint = 100` the eight keys appear on screen as
+`(1, 0, 0)`, `(1, .88, 0)`, `(.73, 1, 0)`, `(0, 1, .53)`, `(0, 1, 1)`, `(0, .53, 1)`,
+`(.73, 0, 1)`, `(1, 0, .88)` in a no-white-balance preview, before exposure and bloom.
 
 ## 3. Worksheet: H-1 to H-8
 
@@ -111,13 +124,15 @@ Each hypothesis gets what would confirm it, what would refute it, and where in A
 
 *Update (2026-11-26):* `ConstrainValue` clamps `(bri, sat, Range0..3)` from above to `(1, 2, 5, 5)` (plain `.rodata 0x314af0`); A-1's lower-bound vector (`.rodata 0x3118f0`) is still unread after E-0212 and five data-only Arena attempts (T-41, PRs #117 to #131), so the A-2 value `(−1, 0, 0, 0)` (`fmov` immediates, E-0205) is an assumption for A-1. Range fields 2–5 become `R/1000`, are clamped to `[lo, 5]`, and an inverted or equal split is repaired by `+0.01` (`≥`-triggered, E-0212, E-0222).
 
-**H-2 · hue encoding.** *Confirm:* `swatch × 125 + slider × 1.25` (or `0–1000 → 0–360°` with 8 swatches), and a swatch table with 8 entries 45° apart. *Refute:* hue stored as float degrees, 16 or 12 swatches, or wrapping at 1000. *Look:* runbook steps 3–4; the UI's 8 colour buttons. *Found:* supported at L3 with wrap and truncation nuances (E-0044, E-0160, E-0161, E-0163): the panel stores 8 swatches at 45° steps (field `+0x24c`) and builds `H = (swatch + slider)·45/360` (`swatch×125 + slider×1.25` raw before `fcvtzs(H × 1000f)` truncation toward zero). Red@100 and Orange@0 both store `125` and reopen as Orange@0 (`swatchIdx = (int)(H·360/45)`), `Hue = 1000` (`S > 0`) and `Tint = 0` both reopen as Red@0 via `Color.RGBToHSV`, and `OnColorProfileChange` clamps `TintBar` / `AdvancedTintBar` to `[0.01, 1.0]` (`1%` / `10` raw floor when reopened).
+**H-2 · hue encoding.** *Confirm:* `swatch × 125 + slider × 1.25` (or `0–1000 → 0–360°` with 8 swatches), and a swatch table with 8 entries 45° apart. *Refute:* hue stored as float degrees, 16 or 12 swatches, or wrapping at 1000. *Look:* runbook steps 3–4; the UI's 8 colour buttons. *Found (2026-11-26):* the eight swatch keys are `HSVToRGB(k/8, 1, 1)`, a plain 45° hue wheel, with no sector permutation or bias (E-0324), read out of the shipped instruction stream — so H-4's "their second channel is stronger than a plain hue wheel's" is refuted at the key stage. *Found (earlier):* supported at L3 with wrap and truncation nuances (E-0044, E-0160, E-0161, E-0163): the panel stores 8 swatches at 45° steps (field `+0x24c`) and builds `H = (swatch + slider)·45/360` (`swatch×125 + slider×1.25` raw before `fcvtzs(H × 1000f)` truncation toward zero). Red@100 and Orange@0 both store `125` and reopen as Orange@0 (`swatchIdx = (int)(H·360/45)`), `Hue = 1000` (`S > 0`) and `Tint = 0` both reopen as Red@0 via `Color.RGBToHSV`, and `OnColorProfileChange` clamps `TintBar` / `AdvancedTintBar` to `[0.01, 1.0]` (`1%` / `10` raw floor when reopened).
 
 **H-3 · linear HDR light before a tone map.** *Confirm:* a grade that runs in linear light with a tone map after it (`l/(1−l)` or an equivalent exposure curve), or a LUT baked from that pipeline. *Refute:* grading in display/sRGB space; a filmic/ACES curve; an LDR pipeline with no HDR target. *Look:* runbook step 5 — the post-process material properties, then step 6 for the tonemap shader. *Found:* L3, partly confirmed / Reinhard half refuted (E-0050, E-0051). The Uber fragment grades and exposes in linear light, then applies a rational tone curve with a `+0.14` denominator and `pow(., 0.4545)`. In all four shipped `SetACESParam` copies the `0.14` scale and `0.001` white-point offset are `.rodata` loads (`0x3bdd84`, `0x3beb78`, E-0166), not compiled immediates. The Narkowicz literals `2.51/0.03/2.43/0.59` occur nowhere in the 275 MB binary (E-0057); however, `CODPostEffectProfile.ACES` (`+0x30`) is `SimpleACESSetting` (`TD[19543]`, embedding `RuntimeData` at `+0x40..+0x60`), and `RuntimeData.Default()` (`0x0998ae40`) loads the 6-digit Narkowicz/0.14 quadruple `(17.9285f, 0.214285f, 17.3571f, 4.21428f)` directly from plain `.rodata` `0x0031be30` with `whitePoint = 50.0f` (L3, E-0188, E-0189). Twelve of fourteen inline `CODPostEffectProfile` records retain that constructor default, while WinnerCircle and GameFrontEnd store different groups (E-0072, E-0089). Field identity is confirmed at L3 (`SimpleACESSetting` + `RuntimeData`: `aces_a..d`, `aces_pack`, `whitePoint`; E-0088, E-0093, E-0188).
 
 *Update (2026-11-26):* the shader input `_MainTex` is scene-linear HDR (R11G11B10F, Linear colour-space project, E-0213), and the display sees Uber's single `pow(1/2.2)` with no hardware sRGB encode on GLES3 or Vulkan (E-0224); the `TonemappingRT` branch's sRGB write and read cancel (E-0215). So a preview should decode display values with a pure gamma 2.2, not the piecewise sRGB curve. A-1 and A-2 ship a byte-identical Uber shader (E-0206, E-0223). HDR (BT2020 PQ) output is a separate native path with no PQ encode in any shader (E-0228).
 
-**H-4 · tint weight and swatch colours.** *Confirm:* a weight curve through 0.33 at Tint 25 and 0.65 at 50 (exponent 1.5 or an equivalent curve/table), and swatch colours that are not a plain hue wheel. *Refute:* linear weight, or wheel-exact colours. *Look:* runbook step 5; if the grade is LUT-baked, the swatch colours are in the bake parameters. *Found:* refuted as written (L3, E-0046): key colour = `Color.HSVToRGB(hue, tint, 1)`, a plain HSV wheel (orange (1, 0.75, 0), not 0.84), linear in tint per channel. The zone luma factor of H-5 makes the visible result non-linear, which may be what the `^1.5` fit absorbed.
+**H-4 · tint weight and swatch colours.** *Confirm:* a weight curve through 0.33 at Tint 25 and 0.65 at 50 (exponent 1.5 or an equivalent curve/table), and swatch colours that are not a plain hue wheel. *Refute:* linear weight, or wheel-exact colours. *Look:* runbook step 5; if the grade is LUT-baked, the swatch colours are in the bake parameters. *Found (2026-11-26):* the sector table is confirmed from the shipped instructions (E-0324): sectors `-1..6` are
+`(1,0,p) (1,t,p) (q,1,p) (p,1,t) (p,q,1) (t,p,1) (1,p,q)` with `-1 ≡ 5`, `6 ≡ 0`, and `H` raw `1000` is exactly
+`(1, 0, 0)`; `Tint 0` returns white for any hue and `|H|` beyond `1166`/`-166` returns black. *Found (earlier):* refuted as written (L3, E-0046): key colour = `Color.HSVToRGB(hue, tint, 1)`, a plain HSV wheel (orange (1, 0.75, 0), not 0.84), linear in tint per channel. The zone luma factor of H-5 makes the visible result non-linear, which may be what the `^1.5` fit absorbed.
 
 **H-5 · a band tint also darkens.** *Confirm:* a per-zone scalar derived from the swatch's own luminance, applied on top of the tint, and absent for the Simple group. *Refute:* identical darkening for every swatch, darkening on the Simple group too, or none. *Look:* runbook step 5, same method as the tint weight. *Found:* supported in form (L3, E-0046): zone key = `(1 + bri)·colour·L601(colour)` with `L601 = 0.299R + 0.587G + 0.114B`; the master (Simple) is multiplied in without a luma factor. Dimming at tint 100: red 0.299, orange 0.739, lime 0.736, green 0.615, cyan 0.701, blue 0.261, purple 0.264, magenta 0.385 (Filter Lab uses Rec.709-based measured values). **Simple is a frame-wide factor, not one of the passes**: `ApplyMasterOnRuntimeData` folds Simple into each band identically and depends only on Simple's own fields (E-0178), and the shader's constant term (`key0`) is the Shadows band, not Simple (E-0176, E-0177, E-0184).
 
