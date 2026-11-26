@@ -178,12 +178,12 @@ export function keyLerp(r0, r1, r2, r3) {
 // ---------------------------------------------------------------------------------------------
 
 /**
- * WhiteBalanceToColorTemperature, both arms re-read from the bytes (E-0301).
+ * WhiteBalanceToColorTemperature, both arms re-read from the bytes (E-0303).
  *
  * `0x998330c` is the `t < 6500` arm (`b.mi` jumps there), so:
  *   t <  6500 -> 6500 + (6500 - t) * 8500 / 6500
  *   t >= 6500 -> 6500 + (6500 - t) * 6500 / 8500     (reaches 0 at 15000 K)
- * Continuous and strictly decreasing through 6500 K (E-0302).
+ * Continuous and strictly decreasing through 6500 K (E-0304).
  */
 export function whiteBalanceTemperature(t, balancePoint = 6500, maxKelvin = 15000) {
   t = f(t);
@@ -192,7 +192,7 @@ export function whiteBalanceTemperature(t, balancePoint = 6500, maxKelvin = 1500
   return f(f(f(f(k0 - t) / f(kmax - k0)) * k0) + k0);
 }
 
-/** The native CorrelatedColorTemperatureToRGB fit, in float32 (E-0209, corrected by E-0301). */
+/** The native CorrelatedColorTemperatureToRGB fit, in float32 (E-0209, corrected by E-0303). */
 export function cctToRgb(kelvin) {
   let K = f(kelvin);
   if (K > 40000) K = f(40000);

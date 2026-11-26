@@ -152,7 +152,7 @@ pipeline, `(64,64,64) → (70,68,60)`, skin `(158,112,89) → (168,120,85)`, sky
   leave it at 1.0 by default.
 - **Bloom is not in the code either**, and it is added *before* the grade (E-0071), which is what
   lets the Highlights band fire on default Range at all.
-- **`E-0172`'s remap has been re-read from both arms of its branch (E-0301), and it is right.**
+- **`E-0172`'s remap has been re-read from both arms of its branch (E-0303), and it is right.**
   An earlier revision of this note warned that the table disagreed with the code; that came from
   `E-0296`, which read `0x998330c` as the *upper* arm when `b.mi` makes it the `t < 6500` one.
   The code is `6500 + (6500 − t)·8500/6500` below 6500 K and `6500 + (6500 − t)·6500/8500` above,
@@ -196,7 +196,7 @@ What the port cannot get from the code, and should expose as controls: **exposur
 E-0187, E-0217, E-0226) and **bloom** (E-0071, added before the grade). Both change the picture
 more than any share-code field, and neither is in the 22 integers (E-0216).
 
-## 7. Master temperature: the span a preview should expose (E-0302)
+## 7. Master temperature: the span a preview should expose (E-0304)
 
 `masterTemperature` ships at 6500 K and no shipped profile differs (E-0089, E-0214), so a preview
 can hard-code it — but a preview that *exposes* it needs the shape right. `white_balance(t)` is

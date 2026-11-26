@@ -155,7 +155,7 @@ class KeyTests(unittest.TestCase):
 
 
 def _raw_cct(kelvin):
-    """`cct_to_rgb` without the `[0, 1]` clamp, so a test can see which lane binds (E-0302)."""
+    """`cct_to_rgb` without the `[0, 1]` clamp, so a test can see which lane binds (E-0304)."""
     K = G.f32(kelvin)
     if K > 40000.0:
         K = G.f32(40000.0)
@@ -187,7 +187,7 @@ class WhiteBalanceTests(unittest.TestCase):
         self.assertLess(G.white_balance_temperature(7000.0), 6500.0)
 
     def test_remap_is_monotone_and_continuous_over_the_whole_span(self):
-        # E-0301/E-0302: the map is strictly decreasing for every integer Kelvin in the
+        # E-0303/E-0304: the map is strictly decreasing for every integer Kelvin in the
         # advertised span, so the white balance never reverses direction.
         prev = G.white_balance_temperature(G.TEMPERATURE_SPAN[0])
         for t in range(1, 15001):
@@ -196,7 +196,7 @@ class WhiteBalanceTests(unittest.TestCase):
             prev = cur
 
     def test_dead_band_above_the_callee_floor(self):
-        # E-0302: the callee's `K < 1000 -> t = 1` guard pins every temperature past 13692 to the
+        # E-0304: the callee's `K < 1000 -> t = 1` guard pins every temperature past 13692 to the
         # same white-balance vector, so the top of the slider cannot change a pixel.
         for t in (13693, 14000, 15000):
             self.assertEqual(G.white_balance(t), G.white_balance(15000), f"{t} K")
@@ -206,7 +206,7 @@ class WhiteBalanceTests(unittest.TestCase):
         self.assertAlmostEqual(G.white_balance(G.TEMPERATURE_LAST_USEFUL)[0], 3.0880, places=3)
 
     def test_channel_clamp_windows(self):
-        # E-0302: only red ever hits the 1.0 ceiling, and only blue ever hits the 0.0 floor.
+        # E-0304: only red ever hits the 1.0 ceiling, and only blue ever hits the 0.0 floor.
         hi = [t for t in range(15001)
               if any(c > 1.0 for c in _raw_cct(G.white_balance_temperature(t)))]
         lo = [t for t in range(15001)
@@ -219,7 +219,7 @@ class WhiteBalanceTests(unittest.TestCase):
             self.assertAlmostEqual(wb[0], wb[2], places=6, msg=f"{t} K")
 
     def test_useful_range_of_a_mid_grey(self):
-        # E-0302: a mid-grey tears by >1/255 outside about 6400..6700 K, and by >3/255 outside
+        # E-0304: a mid-grey tears by >1/255 outside about 6400..6700 K, and by >3/255 outside
         # about 6050..7150 K -- the number a UI should be designed around.
         code = G.parse_code(G.NEUTRAL_CODE)
         base = [c * 255 for c in G.grade_code((0.25, 0.25, 0.25), code, temperature=6500)]
@@ -233,7 +233,7 @@ class WhiteBalanceTests(unittest.TestCase):
         self.assertGreater(spread(7300), 3.0)
 
     def test_shipped_profile_temperatures(self):
-        # E-0172's table, byte-confirmed in both arms by E-0301 (which withdraws E-0296's reading
+        # E-0172's table, byte-confirmed in both arms by E-0303 (which withdraws E-0296's reading
         # of the branch): a lower master temperature gives a redder vector after the CCT
         # conversion, and 6500 K is the map's fixed point.
         table = {5800: 7415.384766, 6200: 6892.307617, 6500: 6500.0,
