@@ -237,29 +237,37 @@ def encode_code(values) -> str:
 
 
 def hsv_to_rgb(h: float, s: float, v: float = 1.0):
-    """Unity's Color.HSVToRGB, hdr = true: no clamping of inputs, hue wraps on h % 1.
-
-    The game's own body is read at E-0157: S == 0 returns white for any hue; outside the
-    sectors -1..6 it returns black. Both are reproduced here.
-    """
-    h = f32(h)
-    s = f32(s)
-    v = f32(v)
+    """Unclamped swatch RGB (E-0328). Only the two adjacent extra sectors wrap."""
+    h, s, v = f32(h), f32(s), f32(v)
     if s == 0.0:
         return (v, v, v)
     h6 = f32(h * 6.0)
-    sector = int(h6 // 1)              # floorf then fcvtzs, as the game does
-    fpart = f32(h6 - sector)
-    if not -1 <= sector <= 6:          # E-0157: sectors -2.. and 7.. fall off the switch
+    sector = int(h6 // 1)
+    if v == 0.0 or not -1 <= sector <= 6:
         return (0.0, 0.0, 0.0)
-    sector %= 6                        # -1 wraps to 5, 6 wraps to 0
-    p = f32(v * (1.0 - s))
-    q = f32(v * (1.0 - f32(s * fpart)))
-    t = f32(v * (1.0 - f32(s * (1.0 - fpart))))
-    if sector < 0:
-        return (0.0, 0.0, 0.0)
-    table = [(v, t, p), (q, v, p), (p, v, t), (p, q, v), (t, p, v), (v, p, q)]
-    return tuple(f32(c) for c in table[sector])
+    frac = f32(h6 - sector)
+    # FMSUB rounds 1 - s*x once, not once at the product and again at subtraction.
+    p = f32(v * f32(1.0 - s))
+    q = f32(v * f32(1.0 - s * frac))
+    t = f32(v * f32(1.0 - s * f32(1.0 - frac)))
+    return ((v, t, p), (q, v, p), (p, v, t), (p, q, v), (t, p, v), (v, p, q))[sector % 6]
+
+
+def rgb_to_hsv(r: float, g: float, b: float) -> tuple[float, float, float]:
+    """A-1.10 RGBToHSV on finite swatch RGB. Round the division *before* adding the sextant."""
+    r, g, b = f32(r), f32(g), f32(b)
+    if b > g and b > r:
+        v, a, c, offset = b, r, g, 4
+    elif g > r:
+        v, a, c, offset = g, b, r, 2
+    else:
+        v, a, c, offset = r, g, b, 0
+    d = f32(v - min(a, c))
+    if v == 0.0 or d == 0.0:
+        return (0.0, 0.0, v)
+    h6 = f32(f32(f32(a - c) / d) + offset)
+    h = f32(h6 / 6.0)
+    return (f32(h + 1.0) if h < 0.0 else h, f32(d / v), v)
 
 
 def color_key(group, tinted_zone: bool):
@@ -273,7 +281,7 @@ def color_key(group, tinted_zone: bool):
     Keeping them apart matters: ApplyMasterOnRuntimeData applies each key's own (1 + b) once,
     so folding brightness into the stored colour here would apply the Simple gain twice.
     """
-    hue, tint, bright, sat = (f32(v / 1000.0) for v in group)
+    hue, tint, bright, sat = (f32(f32(v) / 1000.0) for v in group)
     col = hsv_to_rgb(hue, tint, 1.0)
     if tinted_zone:
         L = luma601(col)
@@ -450,8 +458,8 @@ def white_balance(temperature=SHIPPED_TEMPERATURE):
 def apply_master(key, master_key, wb):
     """BCGSColorGradingSetting.ApplyMasterOnRuntimeData: fold Simple + white balance into a zone.
 
-    E-0178: the Simple group multiplies every zone identically and depends only on its own
-    fields, so it is a frame-wide factor and cancels out of key1Delta/key2Delta. Each key's own
+    E-0178: Simple is a frame-wide factor on RGB; its saturation offset cancels in
+    the deltas in real arithmetic (not necessarily bit-for-bit in float32). Each key's own
     `(1 + brightness)` is applied here, once (E-0046 steps 2-3). The alpha lane is
     `zone.sat + simple.sat - 1` (saturations add around the neutral 1, E-0046).
     """
@@ -459,7 +467,7 @@ def apply_master(key, master_key, wb):
     m_col, m_bri, m_sat = master_key
     gain = f32(f32(1.0 + bri) * f32(1.0 + m_bri))
     out_rgb = tuple(f32(f32(f32(col[i] * gain) * m_col[i]) * wb[i]) for i in range(3))
-    out_sat = f32(f32(sat + m_sat) - 1.0)
+    out_sat = f32(sat + f32(m_sat - 1.0))  # no post-fold clamp (E-0331)
     return out_rgb, out_sat
 
 
@@ -469,7 +477,7 @@ def uniforms_from_code(values, temperature: float = SHIPPED_TEMPERATURE):
     dark = color_key(values[10:14], tinted_zone=True)
     mid = color_key(values[14:18], tinted_zone=True)
     bright = color_key(values[18:22], tinted_zone=True)
-    master = constrain_key(master)
+    # ConstrainKeys visits the three bands, not the Simple key (E-0330).
     dark = constrain_key(dark)
     mid = constrain_key(mid)
     bright = constrain_key(bright)

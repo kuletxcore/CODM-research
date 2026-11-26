@@ -11,7 +11,7 @@
  *
  * All arithmetic that the game does in float32 is done through `f()` (Math.fround) here too.
  * That is not pedantry: the save path truncates `value * 1000` with `fcvtzs` (E-0161), so a
- * float64 port disagrees on 15 scalars in [-1000..2000] and on rare hue/tint pairs.
+ * scalar round-trip alone can lose a raw unit. For a reconstructed RGB key, see E-0334.
  */
 
 /** Round to float32, the precision of both the game's CPU maths and its shaders. */
@@ -97,7 +97,7 @@ export function encodeCode(values) {
 // ---------------------------------------------------------------------------------------------
 
 /**
- * Unity's Color.HSVToRGB with hdr = true (E-0157): S == 0 returns white for any hue; the sector
+ * Unity's Color.HSVToRGB with hdr = true (E-0157, E-0328): S == 0 returns (V,V,V); the sector
  * switch spans -1..6 and wraps, so raw hue -166..1166 is a full turn and a bit; outside that it
  * falls through and the colour is black.
  */
@@ -107,12 +107,32 @@ export function hsvToRgb(h, s, v = 1.0) {
   const h6 = f(h * 6.0);
   let sector = Math.floor(h6);
   const frac = f(h6 - sector);
-  if (sector < -1 || sector > 6) return [0, 0, 0];
+  if (v === 0 || sector < -1 || sector > 6) return [0, 0, 0];
   sector = ((sector % 6) + 6) % 6;
-  const p = f(v * (1 - s));
-  const q = f(v * (1 - f(s * frac)));
-  const t = f(v * (1 - f(s * (1 - frac))));
+  const p = f(v * f(1 - s));
+  const q = f(v * f(1 - s * frac));        // fused 1 - s*x on A-1/A-2 (E-0328)
+  const t = f(v * f(1 - s * f(1 - frac)));
   return [[v, t, p], [q, v, p], [p, v, t], [p, q, v], [t, p, v], [v, p, q]][sector].map(f);
+}
+
+/** Preference-save prediction for a loaded, unchanged key (V=1), NOT Share or a slider edit.
+ * The source pair must be in the panel domain. Do not replace a web editor's stored ints with
+ * these values just because it displayed a swatch. See E-0334.
+ */
+export function saveLoadedHueTint(hueRaw, tintRaw) {
+  if (![hueRaw, tintRaw].every(x => Number.isInteger(x) && x >= 0 && x <= 1000)) {
+    throw new RangeError('saveLoadedHueTint expects panel integers in [0, 1000]');
+  }
+  const [r, g, b] = hsvToRgb(hueRaw / 1000, tintRaw / 1000);
+  const d = f(1 - Math.min(r, g, b));   // at V=1 the recovered saturation is this span
+  if (d === 0) return [0, 0];
+  let sextant;
+  if (r === 1) sextant = f(f(g - b) / d);
+  else if (g === 1) sextant = f(f(f(b - r) / d) + 2);
+  else sextant = f(f(f(r - g) / d) + 4);
+  let h = f(sextant / 6);
+  if (h < 0) h = f(h + 1);
+  return [truncI32(f(h * 1000)), truncI32(f(d * 1000))];
 }
 
 export const luma709 = (c) => f(f(f(PARAMS.luma709[0] * c[0]) + f(PARAMS.luma709[1] * c[1]))
@@ -232,12 +252,12 @@ function applyMaster(key, master, wb) {
   const [mCol, mBri, mSat] = master;
   const gain = f(f(1 + bri) * f(1 + mBri));     // band and Simple brightness multiply
   const rgb = col.map((c, i) => f(f(f(c * gain) * mCol[i]) * wb[i]));
-  return [rgb, f(f(sat + mSat) - 1)];
+  return [rgb, f(sat + f(mSat - 1))];       // input clamp is not a clamp on this sum
 }
 
 /** Share-code integers -> the four uploaded vec4s (doubles, exact f32 values inside). */
 export function uniformsFromCode(values, temperature = PARAMS.temperature) {
-  const master = constrainKey(colorKey(values.slice(6, 10), false));
+  const master = colorKey(values.slice(6, 10), false); // only the three bands are constrained
   const dark = constrainKey(colorKey(values.slice(10, 14), true));
   const mid = constrainKey(colorKey(values.slice(14, 18), true));
   const bright = constrainKey(colorKey(values.slice(18, 22), true));

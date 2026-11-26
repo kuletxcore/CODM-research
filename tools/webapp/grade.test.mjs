@@ -7,6 +7,7 @@
  *   python3 scripts/grade_reference.py --emit-parity
  */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as G from './grade.mjs';
 
 let failures = 0;
@@ -85,6 +86,47 @@ test('hue outside -166..1166 collapses to black', () => {
 
 test('tint 0 is white for any hue', () => {
   for (const h of [0, 0.25, 0.999, 1.0, -0.4]) assert.deepEqual(G.hsvToRgb(h, 0), [1, 1, 1]);
+});
+
+const cases = JSON.parse(readFileSync(new URL('./color-key-cases.json', import.meta.url), 'utf8'));
+test('sector permutations and fused swatch interpolation', () => {
+  for (const [h, t, rgb] of cases.hueTintRGB) assert.deepEqual(G.hsvToRgb(h / 1000, t / 1000), rgb);
+  assert.equal(G.hsvToRgb(.001, .14)[1], 0.8608400225639343);
+});
+
+test('the folded saturation, not the input, can be -1 or 3', () => {
+  for (const { name, raw, alpha } of cases.fold) {
+    const values = G.parseCode(G.NEUTRAL_CODE);
+    raw.forEach((s, i) => { values[9 + 4*i] = s; });
+    const { key0, key1, key2 } = G.uniformsFromCode(values);
+    assert.deepEqual([key0[3], key1[3], key2[3]], alpha, name);
+  }
+  const values = G.parseCode(G.NEUTRAL_CODE);
+  values[13] = 1;
+  assert.equal(G.uniformsFromCode(values).key0[3], G.f(.001)); // master offset rounded first
+  values[9] = 2100; values[13] = 1000;
+  assert.equal(G.uniformsFromCode(values).key0[3], G.f(2.1));  // no ConstrainValue on Simple here
+});
+
+test('ordered Range keeps the middle weight non-negative on the crossed-pair control', () => {
+  for (const { raw, atLuma, ramps } of cases.range) {
+    const r = G.keyLerp(...raw);
+    assert.deepEqual([0, 2].map(i => Math.max(0, Math.min(1, atLuma*r[i] + r[i+1]))), ramps);
+  }
+});
+
+test('load/save is not a lossless hue/tint codec, even excluding hue aliases', () => {
+  assert.throws(() => G.saveLoadedHueTint(1001, 500), RangeError);
+  assert.deepEqual(G.saveLoadedHueTint(499, 251), [498, 250]);
+  assert.deepEqual(G.saveLoadedHueTint(1000, 500), [0, 500]);
+  assert.deepEqual(G.saveLoadedHueTint(125, 0), [0, 0]);
+  const counts = [0, 0, 0, 0]; // both same, only hue changes, only tint changes, both change
+  for (let h = 0; h < 1000; h++) for (let t = 1; t <= 1000; t++) {
+    const [sh, st] = G.saveLoadedHueTint(h, t);
+    if ((sh !== h && sh !== h-1) || (st !== t && st !== t-1)) assert.fail(`unexpected drift at ${h},${t}`);
+    counts[Number(sh !== h) + 2 * Number(st !== t)]++;
+  }
+  assert.deepEqual(counts, [696466, 138534, 120671, 44329]);
 });
 
 test('parse rejects a wrong part count and does no range checking', () => {

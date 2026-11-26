@@ -35,8 +35,8 @@ The uniforms come from the share code before that, on the CPU:
    Shadows/Midtones/Highlights multiply the colour by its own Rec.601 luma (the "tint also
    darkens" effect); brightness stays a separate scalar and becomes a `(1 + b)` gain; saturation
    stays the alpha lane. The **Simple** group skips the luma factor (E-0046, E-0181).
-2. **Clamp each key** (E-0158, E-0212): `(brightness, saturation)` to `(1, 2)` from above and
-   `(-1, 0)` from below.
+2. **Clamp the three band keys** (E-0158, E-0212, E-0330): cap `(brightness, saturation)` at
+   `(1, 2)`; use A-2's `(-1, 0)` as the assumed A-1 lower bounds. This call does not visit Simple.
 3. **Range fields → `keyLerpData`** (E-0212): fields 2–5 are `R/1000`, clamped to `[lo, 5]`
    (`lo` is A-2's `0`; see §5), then repaired in order — `if !(d < m0) m0 = d+0.01`, then `m1`,
    then `b0` — and finally
@@ -44,7 +44,8 @@ The uniforms come from the share code before that, on the CPU:
    Nothing is re-clamped after the repair, so a repaired bound can exceed 5.
 4. **Simple + white balance fold** (`ApplyMasterOnRuntimeData`, E-0178): every band is multiplied
    by Simple's colour and by `(1 + b_band)(1 + b_simple)` and by the white-balance vector, and
-   its alpha becomes `sat_band + sat_simple − 1`.
+   its alpha becomes `f32(sat_band + f32(sat_simple − 1))`. Do **not** clip that result to
+   `0..2`: with both controls at their extremes the effective gain is `−1` or `3` (E-0331/0332).
 5. **Pack** (E-0176): `key0 = W(dark)`, `key1Delta = W(mid) − W(dark)`,
    `key2Delta = W(bright) − W(mid)`.
 
@@ -178,6 +179,11 @@ unit, so the two
 implementations are the same maths, not two readings of the same prose. Float32 is applied
 through `Math.fround` at every step because the save path truncates `value * 1000` with `fcvtzs`
 (E-0161): a float64 port disagrees with the game on 15 scalars in `[-1000..2000]`.
+
+For the [pinned PR #44 controls](COLOR_KEY_CHECKS.md), run `python3 scripts/test_color_key_checks.py`.
+For a **preference save of an unchanged RGB key** rather than Share, the port also exposes
+`saveLoadedHueTint(hueRaw, tintRaw)` (E-0334). Keep the original raw pair unless the
+editor intends to simulate that particular save.
 
 For speed, `buildGrade()` builds the four uniforms once per code and `applyRow()` is a straight
 loop over the buffer, so the per-pixel cost is the ACES inverse (60 bisection steps). Two options
