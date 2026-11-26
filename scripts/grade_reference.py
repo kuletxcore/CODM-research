@@ -31,6 +31,7 @@ Usage:
 from __future__ import annotations
 
 import json
+import math
 import struct
 import sys
 
@@ -88,12 +89,11 @@ PARAMS: dict[str, dict] = {
         "cites": "E-0050",
     },
     "luma601": {
-        # f32'd: the native dot product rounds each fmadd, and 0.299/0.587/0.114 are not exact
-        # in binary32, so leaving these as Python doubles shifts the luma by an ULP (E-0303).
+        # Stored binary32 coefficients for the multiply and two fmadds (E-0205, E-0337).
         "value": (0.29899999499320984, 0.5870000123977661, 0.11400000005960464),
         "source": "the zone-key dot product in Color.grayscale",
         "level": "L3",
-        "cites": "E-0046, E-0181, E-0205",
+        "cites": "E-0046, E-0205, E-0337",
     },
     "constrain_upper": {
         "value": (1.0, 2.0, 5.0, 5.0),
@@ -172,13 +172,20 @@ def luma709(rgb) -> float:
 
 
 def luma601(rgb) -> float:
-    """Rec.601 dot product, rounded per `fmadd` like the native code (E-0046, E-0303).
+    """A-1/A-2: multiply green first, then a fused red add and a fused blue add."""
+    kr, kg, kb = PARAMS["luma601"]["value"]
+    r, g, b = rgb
+    rg = f32(kr * r + f32(kg * g))
+    return f32(kb * b + rg)
 
-    Rounding only at the end would leave this in float64 and disagree with the hardware -- and
-    with `tools/webapp/grade.mjs` -- in the last ULP, which the parity test caught.
-    """
-    k = PARAMS["luma601"]["value"]
-    return f32(f32(f32(rgb[0] * k[0]) + f32(rgb[1] * k[1])) + f32(rgb[2] * k[2]))
+
+def band_tint_rgb(col):
+    """Tint at unit brightness. E-0337: dividing by the rounded reciprocal matters."""
+    lum = luma601(col)
+    # Python raises on 1/0 where the native fdiv returns signed infinity
+    # (e.g. an out-of-sector Hue produced a black key). Not an input clamp.
+    inv = f32(1.0 / lum) if lum else math.copysign(math.inf, lum)
+    return tuple(f32(c / inv) for c in col)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -276,7 +283,7 @@ def color_key(group, tinted_zone: bool):
     Field order in the code is (hue, tint, brightness, saturation) per group (E-0180):
       * the swatch colour is HSVToRGB(hue/1000, tint/1000, 1) (E-0044);
       * a zone's own Rec.601 luma scales its colour, which is the "tint also darkens" effect
-        (E-0046, E-0181);
+        (E-0046; for the binary32 operation order see E-0337);
       * brightness stays a separate scalar and becomes a (1 + b) gain when the key is packed.
     Keeping them apart matters: ApplyMasterOnRuntimeData applies each key's own (1 + b) once,
     so folding brightness into the stored colour here would apply the Simple gain twice.
@@ -284,8 +291,7 @@ def color_key(group, tinted_zone: bool):
     hue, tint, bright, sat = (f32(f32(v) / 1000.0) for v in group)
     col = hsv_to_rgb(hue, tint, 1.0)
     if tinted_zone:
-        L = luma601(col)
-        col = tuple(f32(c * L) for c in col)
+        col = band_tint_rgb(col)
     return col, bright, sat
 
 
@@ -649,8 +655,8 @@ def compare_to_no_white_balance(values):
 def parity_table():
     """The golden rows the JavaScript port is checked against (`tools/webapp/grade.test.mjs`).
 
-    Each row is [labels, values, uniforms?, pixel-in, pixel-out]: the uniforms are recorded for
-    the codes, and the pixel pairs prove the whole chain agrees between the two languages.
+    Each row records uniforms for a code, one input/output pixel pair, or a temperature and
+    white-balance vector. It tests port parity, not agreement with measured game pixels.
     """
     PIX = ((0.0, 0.0, 0.0), (0.25, 0.25, 0.25), (0.62, 0.44, 0.35), (0.35, 0.55, 0.85),
            (0.95, 0.95, 0.95), (0.0155, 0.0155, 0.0155))
@@ -668,6 +674,8 @@ def parity_table():
             out.append({"kind": "pixel", "code": name,
                         "in": [round(c, 6) for c in px],
                         "out": [round(c, 6) for c in got]})
+    for kelvin in (0, 5800, 6434, 6440, 6500, 7000, 12662, 13692, 13693, 15000):
+        out.append({"kind": "wb", "temperature": kelvin, "wb": list(white_balance(kelvin))})
     return out
 
 

@@ -32,9 +32,10 @@ out  = rgb^(1/2.2)                                              float32 0.454545
 The uniforms come from the share code before that, on the CPU:
 
 1. **Panel → key per group** (E-0044, E-0046). `colour = HSVToRGB(hue/1000, tint/1000, 1)`; for
-   Shadows/Midtones/Highlights multiply the colour by its own Rec.601 luma (the "tint also
-   darkens" effect); brightness stays a separate scalar and becomes a `(1 + b)` gain; saturation
-   stays the alpha lane. The **Simple** group skips the luma factor (E-0046, E-0181).
+   Shadows/Midtones/Highlights the colour is scaled by its own Rec.601 luma (the "tint also
+   darkens" effect). At word precision (E-0337): multiply green, fused-add red, fused-add blue,
+   then divide each channel by `f32(1/L)`, not `c*L`. Brightness stays a separate scalar and
+   becomes a `(1 + b)` gain; saturation stays the alpha lane. **Simple** skips this luma factor.
 2. **Clamp the three band keys** (E-0158, E-0212, E-0330): cap `(brightness, saturation)` at
    `(1, 2)`; use A-2's `(-1, 0)` as the assumed A-1 lower bounds. This call does not visit Simple.
 3. **Range fields → `keyLerpData`** (E-0212): fields 2–5 are `R/1000`, clamped to `[lo, 5]`
@@ -183,16 +184,20 @@ through `Math.fround` at every step because the save path truncates `value * 100
 For the [pinned PR #44 controls](COLOR_KEY_CHECKS.md), run `python3 scripts/test_color_key_checks.py`.
 For a **preference save of an unchanged RGB key** rather than Share, the port also exposes
 `saveLoadedHueTint(hueRaw, tintRaw)` (E-0334). Keep the original raw pair unless the
-editor intends to simulate that particular save.
+editor intends to simulate that particular save. Reloading the output before **each** save is
+different from saving the same in-memory RGB again (E-0335).
 
 For speed, `buildGrade()` builds the four uniforms once per code and `applyRow()` is a straight
 loop over the buffer, so the per-pixel cost is the ACES inverse (60 bisection steps). Two options
 are legitimate there and both stay inside what the code says:
 
-- **LUT.** Precompute a 256-entry table per channel through the whole chain and index it. Exact
-  only where a channel's output depends on that channel alone, which is false for any code whose
-  bands differ (the Rec.709 luma couples them). Usable for a live slider preview, not for the
-  authoritative render.
+- **Input LUT, not a whole-grade LUT.** For 8-bit inputs a 256-entry byte→linear table can cache
+  the scalar decode/inverse without changing the subsequent RGB grade. Replacing the **whole**
+  chain with three independent tables is different. Even with identical effective band keys,
+  `W != 1` mixes the other channels into each output through luma. Constant key RGB, `W = 1`,
+  fixed exposure and per-channel transfers are a sufficient separable case. Monotonicity is
+  not sufficient. See the [same-red counterexample](COLOR_FILTER_FOLLOWUPS.md) (E-0339).
+  `applyRow()` does not currently implement a table option.
 - **Closed-form inverse.** The common profile has an exact inverse minus the quadratic root
   (E-0083, `scripts/aces_inverse.py`), which removes the bisection. `inverseAces` bisects on the
   forward function instead so it cannot drift from `acesChannel`; pick whichever the preview

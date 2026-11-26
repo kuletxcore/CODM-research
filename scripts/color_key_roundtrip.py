@@ -12,11 +12,15 @@ else:
     from grade_reference import f32, hsv_to_rgb, rgb_to_hsv
 
 
-def save_pair(hue: int, tint: int) -> tuple[int, int]:
-    """Reconstruct this group's RGB at V=1, then quantize its H and S on save."""
-    rgb = hsv_to_rgb(f32(hue / 1000), f32(tint / 1000))
+def save_rgb(rgb) -> tuple[int, int]:
+    """Write H/T from the current in-memory colour, without reloading either field."""
     h, s, _ = rgb_to_hsv(*rgb)
     return int(f32(h * 1000)), int(f32(s * 1000))
+
+
+def save_pair(hue: int, tint: int) -> tuple[int, int]:
+    """Reconstruct this group's RGB at V=1, then quantize its H and S on save."""
+    return save_rgb(hsv_to_rgb(f32(hue / 1000), f32(tint / 1000)))
 
 
 def census() -> dict[str, Counter]:

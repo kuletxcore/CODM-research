@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Print the named colour-math windows used in E-0328–E-0334 (local inspection only).
+"""Print the named colour-math windows used in the colour-key checks (local inspection only).
 
 Run scripts/assemble_apk.sh or scripts/assemble_apk_a2.sh without --packs first.
 Requires Capstone. No entry-point discovery, arbitrary-address option, client execution
@@ -7,6 +7,7 @@ or file output. Keep the disassembly in workspace/ if redirecting it.
 """
 import argparse
 import hashlib
+import struct
 import zipfile
 from pathlib import Path
 
@@ -21,6 +22,7 @@ BUILDS = {
 }
 WINDOWS = {
     'A-1': {
+        'band-rgb': [(0x9983734, 0x9983794)],
         'wheel': [(0xBBB0648, 0xBBB069C), (0xAA466F8, 0xAA46930)],
         'fold': [(0x9982F88, 0x9982FC8), (0x9983774, 0x9983794), (0x998338C, 0x9983394),
                  (0x99833FC, 0x998348C)],
@@ -30,12 +32,16 @@ WINDOWS = {
                  (0xBBB02EC, 0xBBB0314), (0xBBB0368, 0xBBB0390)],
     },
     'A-2': {
+        'band-rgb': [(0x52DBD94, 0x52DBDC8), (0x9BCBA10, 0x9BCBA64)],
         'wheel': [(0x52DC424, 0x52DC638)],
         'fold': [(0x9BCB0EC, 0x9BCB160), (0x9BCB3C0, 0x9BCB3E8),
                  (0x9BCB600, 0x9BCB608), (0x9BCB700, 0x9BCB778)],
         'range': [(0x9BCB160, 0x9BCB224)],
     },
 }
+# The named .rodata VAs equal the file offsets in both registered members (unlike A-2 il2cpp).
+LUMA_WORD_OFFSETS = {'A-1': (0x3BD828, 0x3BE64C, 0x3BE360),
+                     'A-2': (0x6A9AF8, 0x6AAE98, 0x6AAA68)}
 
 
 def window(blob, build, start, end):
@@ -50,7 +56,7 @@ def window(blob, build, start, end):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('build', choices=BUILDS)
-    ap.add_argument('topic', choices=['wheel', 'fold', 'range', 'save'])
+    ap.add_argument('topic', choices=WINDOWS['A-1'])
     args = ap.parse_args()
     spans = WINDOWS[args.build].get(args.topic)
     if not spans:
@@ -61,6 +67,11 @@ def main():
         blob = split.read(MEMBER)
     if hashlib.sha256(blob).hexdigest() != expected:
         raise SystemExit('libunity member hash does not match the registered build')
+    if args.topic == 'band-rgb':
+        words = tuple(struct.unpack_from('<I', blob, i)[0] for i in LUMA_WORD_OFFSETS[args.build])
+        print('Rec.601 R/G/B words:', *(f'{w:#010x}' for w in words))
+        if words != (0x3e991687, 0x3f1645a2, 0x3de978d5):
+            raise SystemExit('unexpected colour luma coefficients')
     cs = Cs(CS_ARCH_ARM64, CS_MODE_LITTLE_ENDIAN)
     for start, end in spans:
         insns = list(cs.disasm_lite(window(blob, args.build, start, end), start))

@@ -4,7 +4,7 @@
  * In particular both runs use the companion's own input inverse, exposure and output curve.
  */
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { loadFilterLab44 } from './filterlab-fixture.mjs';
 import { readFileSync } from 'node:fs';
 import { NEUTRAL_CODE, parseCode, uniformsFromCode } from './grade.mjs';
 
@@ -59,11 +59,7 @@ export function compareFilterLab({ decode, gameHue, gradePlan, paintGrade }) {
 
 // Node >= 24.2. Optional integration check; normal port tests need no downloaded source.
 if (import.meta.main) {
-  const source = new URL('../../workspace/web44/codm.ts', import.meta.url);
-  const hash = createHash('sha256').update(readFileSync(source)).digest('hex');
-  assert.equal(hash, '36c3d27b506b9ce4665c08096922941d21151e7f88e7a052e77e254625e5bca9',
-    'expected the PR #44 source pinned in docs/COLOR_KEY_CHECKS.md');
-  const rows = compareFilterLab(await import(source.href));
+  const rows = compareFilterLab(await loadFilterLab44());
   const named = (s) => rows.find(({ name }) => name === s);
   assert.deepEqual([named('mixed bands').stockRGB, named('mixed bands').controlRGB],
     ['170,142,107', '174,141,97']);

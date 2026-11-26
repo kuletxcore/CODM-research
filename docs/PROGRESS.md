@@ -87,6 +87,12 @@ The Garena build comparison (A-2, [issue #55](https://github.com/kuletxcore/CODM
 | T-67 | Is saturation capped after folding Simple into a band? | done | Arena Agent Mode, 2026-11-26 | #175; E-0330 to E-0332. Only band receivers at the constraint step; subtract before adding, no result cap, then difference. Actual PR #44 mixed-case pixel controls; #181 independently checks the uncapped endpoint. |
 | T-69 | Can an accepted PR #44 Range produce a negative Midtones weight? | done | Arena Agent Mode, 2026-11-26 | #180; E-0333. Yes at `600,700,200,300`; middle coefficient −1 at linear .4, vs 0 after the native adjacent repair. |
 | T-70 | How often does saving an unchanged RGB key change its raw Hue/Tint? | done | Arena Agent Mode, 2026-11-26 | #179; E-0334. 303,534 / 1,000,000 canonical pairs change in the synthetic one-save census. Not direct Share or a slider edit. [Port controls](COLOR_KEY_CHECKS.md). |
+| T-76 | How long can a reloaded H/T pair drift before it stabilizes? | done | Arena Agent Mode, 2026-11-26 | #202; E-0335. Longest of 1,002,001 starts: `(999,3) → (916,3)` in 83 changing saves. Fixed-RGB writes and achromatic alias resets are separate. |
+| T-77 | Can PR #44’s estimator see default Highlights that its painter changes? | done | Arena Agent Mode, 2026-11-26 | #203; E-0336. No estimator weight anywhere on the byte cube; forward grey weights start at 231. Matched-patch and Midtones controls; see follow-ups T-79 and T-81. |
+| T-78 | Does multiplying band RGB by luma reproduce the stored float32 lanes? | done | Arena Agent Mode, 2026-11-26 | #204; E-0337. Fused luma and rounded reciprocal matter independently. Both shortcuts together change 569,513 of 1M RGB triples at unit brightness, before Simple. A-1 and A-2. |
+| T-79 | Does fitting an identical grey pair leave saturation alone? | done | Arena Agent Mode, 2026-11-26 | #205; E-0338. Grey 193 fits Midtones 15 instead of 50 and changes a held-out colour; one extra red byte restores the neutral fit. |
+| T-80 | Are equal effective band keys enough for three whole-grade 1D tables? | done | Arena Agent Mode, 2026-11-26 | #206; E-0339. No: W=.5 mixes in luma even when both key deltas vanish. W=1/constant RGB is a sufficient control. |
+| T-81 | After matching transfer, can the target move out of the band that changed it? | done | Arena Agent Mode, 2026-11-26 | #207; E-0340. Grey `241 → 223` has source/target Highlights weights `1 → 0`. A no-crossing pair retains both weights. [Six controls and reproduction](COLOR_FILTER_FOLLOWUPS.md). |
 
 ## Open questions
 

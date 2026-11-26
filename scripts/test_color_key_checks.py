@@ -1,10 +1,11 @@
-"""Web-port controls for T-66/67/69/70. All inputs are synthetic; no APK needed."""
+"""Colour-key and porting controls. All inputs are synthetic; no APK needed."""
 import json
 from pathlib import Path
 import unittest
 
 import bcgs_grade_model as legacy
-from color_key_roundtrip import save_pair
+from color_key_convergence import census as convergence_census, orbit
+from color_key_roundtrip import save_pair, save_rgb
 import grade_reference as g
 import master_wb_math as wb
 
@@ -81,6 +82,55 @@ class ColorKeyChecks(unittest.TestCase):
             self.assertEqual(save_pair(*pair), saved)
         self.assertEqual(save_pair(999, 1), (999, 0))
         self.assertEqual(save_pair(*save_pair(999, 1)), (0, 0))
+
+    def test_reloading_saved_integers_is_not_resaving_the_same_rgb(self):
+        self.assertEqual(list(orbit((999, 3))), [(h, 3) for h in range(999, 915, -1)])
+        rgb = g.hsv_to_rgb(.999, .003)
+        self.assertEqual([save_rgb(rgb) for _ in range(3)], [(998, 3)] * 3)
+        self.assertEqual(list(orbit((1000, 16))), [(1000, 16), (0, 15), (0, 14), (0, 13)])
+        self.assertEqual(list(orbit((999, 1))), [(999, 1), (999, 0), (0, 0)])
+
+    def test_convergence_population(self):
+        stats = convergence_census()
+        canonical, achrom, full = (stats[k] for k in ('canonical', 'achromatic', 'full_turn'))
+        self.assertEqual(sum(canonical.depths.values()), 1_000_000)
+        self.assertEqual([canonical.depths[d] for d in (0, 1, 2, 83)], [696466, 205766, 62262, 1])
+        self.assertEqual(canonical.longest, (83, (999, 3), (916, 3)))
+        self.assertEqual(canonical.hue_drop, canonical.longest)
+        self.assertEqual(canonical.tint_drop, (3, (0, 16), (0, 13)))
+        self.assertEqual((canonical.ends_white, full.ends_white), (2000, 2))
+        self.assertEqual(achrom.depths, {0: 1, 1: 1000})
+        self.assertEqual(full.depths, {1: 955, 2: 40, 3: 5})
+
+    def test_pre_simple_band_words_with_independent_substitutions(self):
+        kr, kg, kb = g.PARAMS['luma601']['value']
+        for case in CASES['bandPrecision']:
+            h, t = case['h'], case['t']
+            swatch = g.hsv_to_rgb(h / 1000, t / 1000)
+            want = [int(word, 16) for word in case['rgb']]
+            lum = g.luma601(swatch)
+            split = g.f32(g.f32(g.f32(kr * swatch[0]) + g.f32(kg * swatch[1])) + g.f32(kb * swatch[2]))
+            self.assertEqual(g.u32(lum), int(case['luma'], 16))
+            self.assertEqual(g.u32(split), int(case['splitLuma'], 16))
+            self.assertEqual(g.u32(g.f32(swatch[0] * lum)), int(case['multiplyRed'], 16))
+            group = (h, t, 0, 1000)
+            for rgb in (g.color_key(group, True)[0], legacy.color_key(group, True)[:3],
+                        wb.band_key(h / 1000, t / 1000, 0, 1, zone=True)[0]):
+                self.assertEqual([g.u32(v) for v in rgb], want)
+            self.assertEqual(g.color_key(group, False)[0], swatch)  # Simple is not a zone
+        self.assertEqual(g.color_key((1167, 500, 0, 1000), True)[0], (0., 0., 0.))
+
+    def test_whole_grade_channel_lookup_requires_independence(self):
+        linear = ((.25, .125, .125), (.25, .75, .75))
+        pixels = ((128, 64, 64), (128, 192, 192))
+        for sat, reds in [(500, [.2509765625, .55859375]), (1000, [.3125, .3125])]:
+            v = g.parse_code(g.NEUTRAL_CODE)
+            v[8:10] = [250, sat]   # non-identity RGB gain even for the W=1 control
+            u = g.uniforms_from_code(v, temperature=None)
+            self.assertEqual(u[:3], ((1.25, 1.25, 1.25, sat/1000), (0.,)*4, (0.,)*4))
+            self.assertEqual([g.grade_linear(rgb, u)[0] for rgb in linear], reds)
+            out = [round(255 * g.grade_code([x/255 for x in p], v, temperature=None)[0]) for p in pixels]
+            self.assertEqual(out[0] == out[1], sat == 1000)  # not a golden for a specific ACES profile
 
 
 if __name__ == '__main__':

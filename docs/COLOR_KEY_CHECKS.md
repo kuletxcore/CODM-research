@@ -9,6 +9,8 @@ What to change in the preview depends on **where** it diverges. These checks com
 | **Can Midtones have negative weight?** (#180, E-0333) | PR #44 accepts edges `600,700,200,300`. At linear luma `.4`, its ramps `(0,1)` give Midtones coefficient `0−1=−1`; the native four-edge repair gives `(0,0)`. | After the input clamps, walk the four edges from left to right; if a neighbour is **not strictly greater** than its predecessor, set it to `previous + .01f`. Use the repaired predecessor at the next comparison. Compute slopes last. Do not sort the edges or widen already-ordered narrow spans. |
 | **Does saving an unchanged RGB key preserve the integers?** (#179, E-0334) | At V=1, `303,534 / 1,000,000` canonical H/T pairs change after **one** load → RGB → preference-save. Example: `(499,251) → (498,250)`. Hue 1000 and zero tint are separate aliases, not numeric drift. | Preserve raw fields the user didn't edit. `saveLoadedHueTint` in the research JS port predicts a preference save; it is **not** the implementation of Share. |
 
+For repeated reload/save cycles, raw band RGB precision, default Highlights estimation and the whole-grade LUT counterexample, see the [six follow-up checks](COLOR_FILTER_FOLLOWUPS.md).
+
 ## Run the checks without game files
 
 From the repo root:

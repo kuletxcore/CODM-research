@@ -42,9 +42,9 @@ import zipfile
 from pathlib import Path
 
 if __package__:
-    from .grade_reference import hsv_to_rgb
+    from .grade_reference import band_tint_rgb, hsv_to_rgb, luma601
 else:
-    from grade_reference import hsv_to_rgb
+    from grade_reference import band_tint_rgb, hsv_to_rgb, luma601
 
 ROOT = Path(__file__).resolve().parent.parent
 SPLITS = ROOT / "workspace" / "apk" / "splits"
@@ -180,10 +180,6 @@ def cct_to_rgb(kelvin: float, co: dict) -> tuple[float, float, float]:
     return cl(r), cl(g), cl(b)
 
 
-def luma601(c):
-    return f32(f32(f32(0.299 * c[0]) + f32(0.587 * c[1])) + f32(0.114 * c[2]))
-
-
 def white_balance(kelvin: float, coeffs: dict):
     """ApplyMasterOnRuntimeData's white-balance factor: wb.rgb / L601(wb)."""
     cct = wb_remap(kelvin)
@@ -197,8 +193,7 @@ def band_key(hue, tint, bri, sat, *, zone: bool):
     """ColorKey.GetRuntimeKeyValue: (1+bri) * colour * (L601(colour) if zone)."""
     col = hsv_to_rgb(hue, tint)
     if zone:
-        l = luma601(col)
-        col = tuple(f32(c * l) for c in col)
+        col = band_tint_rgb(col)
     g = f32(1.0 + bri)
     return tuple(f32(c * g) for c in col), sat
 

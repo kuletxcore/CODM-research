@@ -34,14 +34,6 @@ for (const row of G.PARITY_CASES) {
   } else if (row.kind === 'wb') {
     test(`white balance matches Python at ${row.temperature} K`, () => {
       const wb = G.whiteBalance(row.temperature);
-      // 1e-9: Math.pow/log differences in the CCT fit are far below this, and the clamp makes
-      // most of these exact
-      row.wb.forEach((w, i) => close(wb[i], w, 1e-7, `wb lane ${i}`));
-    });
-  } else if (row.kind === 'wb') {
-    test(`white balance matches Python at ${row.temperature} K`, () => {
-      // 1e-7 of a unit: the clamp makes most of these exact, and the rest agree well inside this
-      const wb = G.whiteBalance(row.temperature);
       row.wb.forEach((w, i) => close(wb[i], w, 1e-7, `wb lane ${i}`));
     });
   } else {
@@ -127,6 +119,65 @@ test('load/save is not a lossless hue/tint codec, even excluding hue aliases', (
     counts[Number(sh !== h) + 2 * Number(st !== t)]++;
   }
   assert.deepEqual(counts, [696466, 138534, 120671, 44329]);
+});
+
+test('direct reload/save orbits settle, including aliases (independent of the Python graph)', () => {
+  const depths = new Map();
+  let longest = 0, maxTintLoss = 0, maxChromaticHueLoss = 0, endWhite = 0;
+  for (let h = 0; h <= 1000; h++) for (let t = 0; t <= 1000; t++) {
+    let x = h, y = t, depth = 0;
+    for (;;) {
+      const [a, b] = G.saveLoadedHueTint(x, y);
+      if (a === x && b === y) break;
+      if (a > x || b > y) assert.fail(`not a decreasing edge at ${x},${y}`);
+      x = a; y = b; depth++;
+    }
+    const group = t === 0 ? 'achromatic' : h === 1000 ? 'full turn' : 'canonical';
+    const counts = depths.get(group) ?? [];
+    counts[depth] = (counts[depth] ?? 0) + 1;
+    depths.set(group, counts);
+    if (group !== 'canonical') continue;
+    longest = Math.max(longest, depth);
+    maxTintLoss = Math.max(maxTintLoss, t - y);
+    if (y) maxChromaticHueLoss = Math.max(maxChromaticHueLoss, h - x);
+    else {
+      if (t > 2) assert.fail(`unexpected white endpoint from ${h},${t}`);
+      endWhite++;
+    }
+    if (h === 999 && t === 3) assert.deepEqual([depth, x, y], [83, 916, 3]);
+  }
+  const canonical = depths.get('canonical');
+  assert.deepEqual(canonical.slice(0, 3), [696466, 205766, 62262]);
+  assert.deepEqual([longest, canonical[longest], maxTintLoss, maxChromaticHueLoss, endWhite], [83, 1, 3, 83, 2000]);
+  assert.deepEqual(depths.get('achromatic'), [1, 1000]);
+  assert.deepEqual(depths.get('full turn').slice(1), [955, 40, 5]);
+  if (process.argv.includes('--depths')) console.log('canonical depths (index = changing saves):', JSON.stringify(canonical));
+});
+
+test('pre-Simple band RGB: rounded reciprocal and fused luma each matter', () => {
+  const word = x => new Uint32Array(Float32Array.of(x).buffer)[0].toString(16).padStart(8, '0');
+  for (const { h, t, luma, splitLuma, rgb, multiplyRed } of cases.bandPrecision) {
+    const c = G.hsvToRgb(h/1000, t/1000), L = G.luma601(c);
+    assert.equal(word(L), luma);
+    const products = c.map((x, i) => G.f(x * G.PARAMS.luma601[i]));
+    assert.equal(word(G.f(products[0] + products[1]) + products[2]), splitLuma);
+    assert.equal(word(c[0] * L), multiplyRed);
+    assert.deepEqual(G.colorKey([h, t, 0, 1000], true)[0].map(word), rgb);
+    assert.deepEqual(G.colorKey([h, t, 0, 1000], false)[0], c);
+  }
+  assert.deepEqual(G.colorKey([1167, 500, 0, 1000], true)[0], [0,0,0]);
+});
+
+test('equal band keys do not make a whole-grade per-channel LUT exact', () => {
+  for (const [raw, red] of [[500, [.2509765625, .55859375]], [1000, [.3125, .3125]]]) {
+    const v = G.parseCode(G.NEUTRAL_CODE);
+    v[8] = 250; v[9] = raw;
+    const u = G.uniformsFromCode(v, null); // identity WB to isolate saturation
+    assert.deepEqual([u.key0, u.key1, u.key2], [[1.25,1.25,1.25,raw/1000], [0,0,0,0], [0,0,0,0]]);
+    assert.deepEqual([[.25,.125,.125],[.25,.75,.75]].map(px => G.gradeLinear(px, u)[0]), red);
+    const [a, b] = [[128,64,64],[128,192,192]].map(px => Math.round(255 * G.gradeDisplay(px.map(x => x/255), u)[0]));
+    assert.equal(a === b, raw === 1000);
+  }
 });
 
 test('parse rejects a wrong part count and does no range checking', () => {

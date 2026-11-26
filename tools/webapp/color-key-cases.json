@@ -8,6 +8,10 @@
     [1000, 1000, [1, 0, 0]], [-167, 1000, [0, 0, 0]],
     [1167, 1000, [0, 0, 0]], [1167, 0, [1, 1, 1]]
   ],
+  "bandPrecision": [
+    {"h": 0, "t": 3, "luma": "3f7f762d", "splitLuma": "3f7f762d", "rgb": ["3f7f762c", "3f7eb1fa", "3f7eb1fa"], "multiplyRed": "3f7f762d"},
+    {"h": 0, "t": 138, "luma": "3f673c2d", "splitLuma": "3f673c2e", "rgb": ["3f673c2d", "3f47531a", "3f47531a"], "multiplyRed": "3f673c2d"}
+  ],
   "fold": [
     {"name": "both zero", "raw": [0, 0, 0, 0], "alpha": [-1, 0, 0]},
     {"name": "both maximum", "raw": [2000, 2000, 2000, 2000], "alpha": [3, 0, 0]},

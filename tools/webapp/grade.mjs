@@ -137,8 +137,9 @@ export function saveLoadedHueTint(hueRaw, tintRaw) {
 
 export const luma709 = (c) => f(f(f(PARAMS.luma709[0] * c[0]) + f(PARAMS.luma709[1] * c[1]))
   + f(PARAMS.luma709[2] * c[2]));
-export const luma601 = (c) => f(f(f(PARAMS.luma601[0] * c[0]) + f(PARAMS.luma601[1] * c[1]))
-  + f(PARAMS.luma601[2] * c[2]));
+// Round the green product, then the two multiply-adds, not each of the three products.
+export const luma601 = ([r, g, b]) => f(PARAMS.luma601[2] * b +
+  f(PARAMS.luma601[0] * r + f(PARAMS.luma601[1] * g)));
 
 /** ARM fcmgt/fcmgt + bit: NaN is false both ways, so a NaN lane survives the clamp. */
 export function clampArm(x, lo, hi) {
@@ -155,8 +156,8 @@ export function colorKey(group, tintedZone) {
   const bright = f(f(group[2]) / 1000), sat = f(f(group[3]) / 1000);
   let col = hsvToRgb(hue, tint, 1.0);
   if (tintedZone) {
-    const l = luma601(col);          // a zone dims by its own Rec.601 luma (E-0046, E-0181)
-    col = col.map((c) => f(c * l));
+    const reciprocal = f(1 / luma601(col));  // built-in CPU path, not just col * luma (E-0337)
+    col = col.map(c => f(c / reciprocal));
   }
   return [col, bright, sat];             // brightness stays a scalar: applied once, below
 }
@@ -342,9 +343,9 @@ export function gradeDisplay(px, u, { exposure = 1.0, undoExistingCurve = true }
  *   for (let y = 0; y < h; y++) g.applyRow(img.data, y * w * 4, w);
  *   ctx.putImageData(img, 0, 0);
  *
- * `lut` (optional, 256 entries per channel) trades accuracy for speed: it maps the input byte
- * straight to the output byte and is exact only where the pipeline is monotone per channel,
- * which it is for every code that does not move the bands (see docs/GRADE_REFERENCE.md §6).
+ * applyRow evaluates the full RGB grade; there is no `lut` option. A byte-to-linear input
+ * table is separable. A whole-grade table per channel needs channel independence, not
+ * monotonicity: even identical effective keys mix channels when W != 1 (E-0339).
  */
 export function buildGrade(code, opts = {}) {
   const values = Array.isArray(code) ? code : parseCode(code);
@@ -504,15 +505,15 @@ export const PARITY_CASES = (
 "code": "apex",
 "uniforms": [
 [
-1.1782004833221436,
-1.1403757333755493,
-0.8992257118225098,
+1.178200364112854,
+1.1403756141662598,
+0.899225652217865,
 0.9800000190734863
 ],
 [
-0.26276516914367676,
-0.13810515403747559,
--0.04286634922027588,
+0.2627652883529663,
+0.13810527324676514,
+-0.042866289615631104,
 0.039999961853027344
 ],
 [
@@ -617,9 +618,9 @@ export const PARITY_CASES = (
 "kind": "wb",
 "temperature": 0,
 "wb": [
-0.7486957311630249,
-0.9993107318878174,
-1.6626709699630737
+0.7486957907676697,
+0.9993108510971069,
+1.6626710891723633
 ]
 },
 {
@@ -663,8 +664,8 @@ export const PARITY_CASES = (
 "temperature": 7000,
 "wb": [
 1.071142554283142,
-0.9717134237289429,
-0.9590574502944946
+0.9717133641242981,
+0.9590573906898499
 ]
 },
 {
