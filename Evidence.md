@@ -3872,3 +3872,36 @@ Target without a curve: `clamp(1/lum, 2^minDynamicEv, 2^maxDynamicEv)`. With `is
 - **Location**: VAs above
 - **Interpretation**: Profiles with `m_UseAutoExposure` = 1 and CSAE off (Crash, NukeTown, FiringRange `NEW_IN`, E-0223) meter scene brightness from baked light probes ahead of the player, not from rendered pixels. The value steps from frame to frame (one-frame lag) with no adaptation speed, then passes through E-0187's `CalcExposureParam` clamp into `_CameraExposure`. This corrects E-0187's labels: `[+0x1c]` is the physical-camera mode, not "auto", and `[+0x2c]` is the auto mode. It bears on T-33: brightness changes come from probe lighting at the observe point, as discrete steps. Whether the scene enable flag is on at runtime in those maps is open (its setter has no direct `bl` caller).
 - **Relates to**: H-7; Q-2; E-0059, E-0187, E-0208, E-0217, E-0223; T-31, T-33
+
+### E-0227: `GraphicStyleCoverToMp` stores a player pref (`ApplyColorLabToPVP`) that only `MatchGameUIScene.HasCustomColorProfile` reads in PVP; MP keeps its own plan index over a shared `MP_PlanProfiles{n}` store
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session; trace by a delegated agent, `HasCustomColorProfile` re-read in the main session)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-1, Q-6
+- **Artifact**: A-1.9 `global-metadata.dat`; A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`)
+- **Method**: `Bin`, Capstone 5.0.7. The getter and setter page `0x9770` is relocated: it is stored at `0x9780000` (+0x10000, XOR `0x9E`), the only class-0 candidate that decodes to valid prologues at 10 of 18 method entries. This was done under the owner-authorised last-resort clause (E-0211's method), and is one view only.
+- **Observation**: Getter `0x977000c` caches `GetCurrentPlayerBool("ApplyColorLabToPVP", false)` (literal slot `0x10591ce0`). The setter `0x97700d8` writes the pref and sends a UI event; it copies no plan index. Its direct callers are settings UI only; `RestoreSettingsByType_Base_System` resets it to false, and `SetCoverToMpState` (`0xe5583fc`) enables the toggle only when the BR plan index ≠ 0. On the match side, `HasCustomColorProfile` (`0x7e17018`) returns the pref in PVP, else `get_IsInOpenWorldGame`:
+```
+07e170c4  adrp x8, #0x10591000
+07e170cc  ldr  x1, [x8, #0xce0]      ; "ApplyColorLabToPVP"
+07e170d0  mov  w2, wzr               ; default false
+07e170dc  b    #0x9ac79bc            ; GetCurrentPlayerBool
+```
+`OnChangeColorStyle` selects the plan via `GetGraphicStylePlanIndex` (`0x9763ddc`: PVP → `PvpGraphicStylePlanIndex`, BR → `BrGraphicStylePlanIndex`, DMZ separate) and does not read the pref. Plan BCGS is loaded from `"{0}PlanProfiles{1}"` with `{0}` = `"MP_"` (set in `BRColorLabController..ctor`, `0xbbaac1c`/`0xbbaacd0`; no other store found).
+- **Location**: VAs above
+- **Interpretation**: The toggle does not copy the BR plan index into MP. The five plan profiles appear shared across modes, but each mode keeps its own selected index. The pref only changes what `HasCustomColorProfile` reports in PVP; that method has no direct `bl` callers (likely a virtual or delegate call), so what it gates is unread. An in-game check (toggle on, BR plan 2, MP plan 0) would settle the user-visible effect.
+- **Relates to**: Q-1; Q-6; E-0149, E-0153, E-0210, E-0211, E-0225
+
+### E-0228: The HDR output path (EGL BT2020_PQ / Vulkan HDR swapchain) is gated by a native `m_EnableTrueHDR` flag with no managed setting, and no shader applies a PQ encode
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session; search by a delegated agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.10 `libunity.so`; E-0206/E-0223 Uber programs; E-0220 rebuilt files (A-1 and A-2)
+- **Method**: String and xref search in native `.text`/`.rodata`; float32-word search for the ST2084 constants (`0.1593017578125`, `78.84375`, `0.8359375`, `18.8515625`, `18.6875`) across the extracted shaders, rebuilt files and `libunity.so`; metadata name search.
+- **Observation**: E-0224's `[ctx+0xa8]` is `m_EnableTrueHDR`: the log "[EGL] WindowContextEGL::m_EnableTrueHDR true" (`.rodata 0x3a978d`) prints under it at `0x37752a0`. In the EGL code it is only ever written as zero (constructor `0x3774b20`, reset `0x3775ef8`). Vulkan's equivalent is `[swapchain+0x106]` (`0x37eed24`), the `hdr` argument of `InitializeOrResetSwapChain` (reached through a thunk at `0x37aee10` with no direct callers); HDR metadata is set at `0x3804710`. The metadata has no TrueHDR or output-HDR setting (`EnableHDR`/`allowHDR` are camera render targets). None of the five PQ constants appears in any Uber or other GLES3 program, and at most one appears as a float32 word in any searched file (likely by chance).
+- **Location**: VAs above
+- **Interpretation**: HDR display output is a platform-level switch outside the game's colour settings. No pass replaces Uber's `pow(1/2.2)` with a PQ encode, so if the PQ surface were enabled, the gamma-2.2 image would be sent to it unconverted (an inference). On SDR devices, E-0224's single gamma-2.2 result stands. What sets the flag, and code-built immediates of the PQ constants, were not checked.
+- **Relates to**: H-3; Q-2; E-0213, E-0215, E-0224
