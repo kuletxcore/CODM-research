@@ -5920,3 +5920,32 @@ The section-wide `STRB [xN, #0x930]` scan finds 77 sites; exactly one lies in th
 - **Location**: VAs above
 - **Interpretation**: Read the ported entries with these corrections.
 - **Relates to**: Q-2; T-43; T-44; T-46; T-47; T-56; E-0209, E-0231, E-0232, E-0233, E-0253, E-0273 to E-0276, E-0281, E-0282 to E-0321
+### E-0323: The published Apex uniform table omits the white-balance multiply; the shipped build always multiplies by the 6500 K white-balance vector and has no neutral short-circuit
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, H-12
+- **Artifact**: A-1.9 `global-metadata.dat` (`4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4`); A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`)
+- **Method**: `scripts/assemble_apk.sh` into `workspace/apk/splits/`, unzipped to `workspace/apk/x/`; `scripts/bcgs_ctor_temperature.py` (lief + capstone 5.0.7, page stored `−0x60000` and XOR `0x9E` per E-0061) confirms the default; `scripts/master_wb_math.py` re-reads `WhiteBalanceToColorTemperature` (`0x99832d8`), the native CCT body (`0x348e2b4` with second-view raw-bit decode), `ApplyMasterOnRuntimeData` (`0x998337c`), `ColorKey.GetRuntimeKeyValue` (`0x9983720`) and `CalculateShaderUniformData` (`0x9983504`) and evaluates them in float32 (`Math.fround` / `f32`) including luma601 per-`fmadd` rounding.
+- **Observation**: `BCGSColorGradingSetting..ctor` at `0x9982cf0` (stored at file `0x9922cf0`, page `0x9982000` stored at `VA−0x60000`) writes `masterTemperature = 6500.0f` (`0x45CB2000` via `mov w8,#0x2000` + `movk w8,#0x45cb` → `str w8,[x19,#0x20]`, single site in the file). `ApplyMasterOnRuntimeData` (`0x998337c`, 0x100 bytes) has no conditional bypass for a neutral temperature: it unconditionally loads `s0=[x19,#0x20]`, `s1=6500.0f` (`0x3be010`), `s2=15000.0f` (`0x3be170`), calls `WhiteBalanceToColorTemperature` (`bl 0x99832d8`), then the native CCT→RGB (`bl 0xaa7a5a0` at `0x99833f8` after two guard blocks), then normalises by Rec.601 luma (`0.299`/`0.587`/`0.114` at `0x3bd828`/`0x3be64c`/`0x3be360`) and multiplies every band:
+```
+099833c8 ldr s0, [x19, #0x20]       ; masterTemperature
+099833cc ldr s1, [x8, #0x10]        ; 6500.0
+099833d0 ldr s2, [x9, #0x170]       ; 15000.0
+099833d4 bl  #0x99832d8             ; WhiteBalanceToColorTemperature
+099833f8 bl  #0xaa7a5a0              ; native CCT->RGB (constant fn ptr at 0x3bbe904)
+09983408 ldp s5, s6, [x8, #0x10]    ; master colour
+0998340c ldr s3, [x9, #0x64c]       ; 0.587
+0998341c fmul s3, s1, s3
+09983424 fmadd s3, s0, s4, s3       ; s3 = 0.299*R+0.587*G+0.114*B
+09983430 fdiv s0, s0, s3             ; R / L601
+09983458 fmul s0, s0, s3             ; * (1+b_master), then * master colour
+```
+For the shipped Apex/Cranked code `0_1_30_300_1000_1500_176_130_240_1000_190_130_-40_980_131_310_220_1020_0_0_0_1000` (E-0040) at the constructor default `6500 K` (`CCT=6500.00`, `RGB=(1.0,0.94336,0.98279)`, `wb=(1.0365,0.9778,1.0187)` from E-0209's fit, re-read here as `(1.03649,0.97779,1.01866)`):
+- without wb (E-0047/HOW_IT_WORKS §3): `key0=(1.1367,1.1663,0.8828,0.9800)`, `key1Delta=(0.2535,0.1412,-0.0421,0.0400)`, `key2Delta=(-0.1593,-0.0675,0.2381,-0.0200)`
+- with wb (shipped): `key0=(1.1782,1.1404,0.8992,0.9800)`, `key1Delta=(0.2628,0.1381,-0.0429,0.0400)`, `key2Delta=(-0.1651,-0.0660,0.2426,-0.0200)`, `keyLerpData` unchanged `(3.7037,-0.1111,2.0,-2.0)`. Largest relative change in `key0.rgb` is `3.6 %` (green −2.2 %, red +3.6 %, blue +1.9 %). The neutral code `0_1_30_300_1000_1500_0_0_0_1000×4` gives `key0=(1.0365,0.9778,1.0187,1.0)` vs `(1,1,1,1)` without wb; the two conditional blocks at `0x99833a0`/`0x99833bc` test a telemetry byte and a style counter, not the temperature, so they cannot bypass the multiply.
+- **Location**: A-1.10 `libunity.so` `il2cpp` `0x99832d8`–`0x998331c` (remap), `0x998337c`–`0x9983488` (ApplyMaster, with guards at `0x9983388`–`0x99833b4` and `0x99833d8`–`0x99833ec`), `0x348e2b4`–`0x348e440` (native CCT), `.rodata` `0x3be010`/`0x3be170`/`0x3bd828`/`0x3be360`/`0x3be64c`/`0x3be010`, `0x9922dd4` (ctor `0x45CB2000`)
+- **Interpretation**: E-0047's and HOW_IT_WORKS §3's Apex table was computed with the white-balance step omitted, as GRADE_REFERENCE.md §3 trap 2 notes but not as a formal entry; the shipped uniforms are the `+3.6 %` column. A preview that treats `6500 K` as identity is wrong by `wb−1` on every code, including the neutral one (`+1.3/−0.8/+0.6` 8-bit levels at mid-grey `64` after the full display chain, `+1.9/−1.2/+1.0` on skin `(158,112,89)`, and `4` on black from the `1e-4` floor; see GRADE_REFERENCE.md §4). There is no `if (temperature==6500)` or `if (wb==1)` short-circuit in the shipped path.
+- **Relates to**: H-12; E-0046, E-0047, E-0172, E-0173, E-0178, E-0209, E-0282, E-0322; Q-2; docs/HOW_IT_WORKS.md §3, docs/GRADE_REFERENCE.md §3–§4
+

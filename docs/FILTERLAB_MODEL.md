@@ -135,7 +135,7 @@ Each hypothesis gets what would confirm it, what would refute it, and where in A
 
 **H-12 · Master-temperature white balance.** *Confirm:* a Kelvin remap before CCT-to-RGB conversion that turns `masterTemperature` into a Rec.601-normalised white-point multiplier, equal to `1` at `6500 K`. *Found (partial, L3, E-0172, E-0173):* `WhiteBalanceToColorTemperature` piecewise remaps `[0..6500..15000] K` around `6500 K` (`(0..6500] -> 6500 + 8500*(6500-t)/6500`, `>6500 -> 6500*(1-(t-6500)/8500)`) before `CorrelatedColorTemperatureToRGB`; the managed CCT body is an indirect `blr x8` internal-call wrapper, so the native RGB curve remains open (#79).
 
-*H-12 update (2026-11-26):* the native `CorrelatedColorTemperatureToRGB` is a piecewise rational fit; the shipped master temperatures give non-neutral white-balance vectors, and **6500 K is not neutral either** (E-0209), so a "neutral" share code is not an identity grade.
+*H-12 update (2026-11-26):* the native `CorrelatedColorTemperatureToRGB` is a piecewise rational fit; the shipped master temperatures give non-neutral white-balance vectors, and **6500 K is not neutral either** (E-0209), so a "neutral" share code is not an identity grade. E-0323 settles the downstream consequence: the Apex table in E-0047 / `docs/HOW_IT_WORKS.md` §3 was computed without the `ApplyMasterOnRuntimeData` white-balance multiply, so every published `key0` is low by `3.6 %` in red / high by `2.2 %` in green at 6500 K (`(1.0365,0.9778,1.0187)`, E-0209); the shipped Apex is `(1.178,1.140,0.899,0.980)` not `(1.137,1.166,0.883,0.980)`, and the neutral code is `(1.0365,0.9778,1.0187,1.0)` (E-0323). There is no neutral short-circuit in `ApplyMasterOnRuntimeData` (`0x998337c`).
 
 ## 4. Check these first — the model's own weak spots
 

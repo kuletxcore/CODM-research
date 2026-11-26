@@ -77,14 +77,14 @@ A per-key clamp (`ConstrainValue`) caps `(bri, sat, minLuma, maxLuma)` as one `v
 
 where `W(x) = ApplyMasterOnRuntimeData(x)` is the frame-wide Simple + white-balance fold (`WhiteBalanceToColorTemperature` piecewise Kelvin remap around 6500 K / 15000 K max, E-0172, E-0178). Because `W` is applied identically to each band before subtracting, `Simple.sat − 1` cancels in `key1Delta.w` / `key2Delta.w` and stays a constant offset in `key0.w`. With the default Range (`30/300/1000/1500`), `keyLerp ≈ (3.704, −0.111, 2.0, −2.0)`: `.xy` ramps over `0.03–0.30` (`midMin − darkMax`, Shadows falloff to Midtones handle) and `.zw` over `1.0–1.5` (`brightMin − midMax`, Midtones falloff to Highlights handle, E-0186). On DMZ collectibles screens, `OnNavigationShowed` temporarily writes `−0.301f` into `darkKey.brightness` (`+0x20`, restored to `0.0f` on close, E-0179).
 
-Apex (Cranked), default white balance (E-0047):
+Apex (Cranked), shipped white balance at 6500 K (E-0047 plus E-0209/E-0323): computed with `wb=(1.0365,0.9778,1.0187)` from `ApplyMasterOnRuntimeData` (`0x998337c`). Without that multiply the table is `(1.137,1.166,0.883,0.980)` / `(0.254,0.141,−0.042,0.040)` / `(−0.159,−0.068,0.238,−0.020)` as E-0047 recorded; the shipped uniforms are:
 
-| Uniform | ≈ value |
-| --- | --- |
-| `key0` | `(1.137, 1.166, 0.883, 0.980)` |
-| `key1Delta` | `(0.254, 0.141, −0.042, 0.040)` |
-| `key2Delta` | `(−0.159, −0.068, 0.238, −0.020)` |
-| `keyLerp` | `(3.704, −0.111, 2.000, −2.000)` |
+| Uniform | shipped (≈ value) | without wb (E-0047) |
+| --- | --- | --- |
+| `key0` | `(1.178, 1.140, 0.899, 0.980)` | `(1.137, 1.166, 0.883, 0.980)` |
+| `key1Delta` | `(0.263, 0.138, −0.043, 0.040)` | `(0.254, 0.141, −0.042, 0.040)` |
+| `key2Delta` | `(−0.165, −0.066, 0.243, −0.020)` | `(−0.159, −0.068, 0.238, −0.020)` |
+| `keyLerp` | `(3.704, −0.111, 2.000, −2.000)` | same — wb scales only the gains |
 
 ## 4. Per-pixel colour (the Uber shader)
 
