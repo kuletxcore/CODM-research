@@ -3905,3 +3905,96 @@ Target without a curve: `clamp(1/lum, 2^minDynamicEv, 2^maxDynamicEv)`. With `is
 - **Location**: VAs above
 - **Interpretation**: HDR display output is a platform-level switch outside the game's colour settings. No pass replaces Uber's `pow(1/2.2)` with a PQ encode, so if the PQ surface were enabled, the gamma-2.2 image would be sent to it unconverted (an inference). On SDR devices, E-0224's single gamma-2.2 result stands. What sets the flag, and code-built immediates of the PQ constants, were not checked.
 - **Relates to**: H-3; Q-2; E-0213, E-0215, E-0224
+
+### E-0265: `BRColorLabController.Init` and `CheckPlanProfile` overwrite `+0xf0` via pre-indexed write-barrier stores from `GetCurrentModePrefix` (`"MP_"`, `"DMZ_"`, `""`), giving MP, BR and DMZ 15 separate `PlanProfiles` stores rather than E-0227's shared `MP_PlanProfiles{n}`
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode
+- **Level**: L3
+- **Status**: supported
+- **Question**: Q-1, Q-6
+- **Artifact**: A-1.9 `global-metadata.dat` (`4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4`); A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); cross-checked on A-2.6 and A-2.7 (`4e2e723da70deefb2cb986375645ae2fcab47343472cb7fdfcb49077b4919111`)
+- **Method**: Two independent views on A-1.9/A-1.10 plus cross-build check on A-2.6/A-2.7: (1) `Capstone 5.0.9` disassembly via `scripts/bcgs_uniforms.py` of `GameUI.BRColorLabController` (`TD[14111]`): `.ctor` (`0xbbaa92c`), `GetCurrentModePrefix` (`0xbbaad04`), `GetCurrentGameModeType` (`0xbbaaf80`), `Init` (`0xbbab124`), `CheckPlanProfile` (`0xbbab808`), `GetOnePlanProfileFromLocal_New` (`0xbbaba30`), `OpenPanelForce` (`0xbbae32c`), `SaveCurProfiles` (`0xbbaf16c`); (2) raw ARM64 `STR` bitfield decoding and `metadataUsageLists[0x76f3]` literal extraction in `scripts/brcolorlab_state_audit.py`, plus `LIEF 1.0.0` relocation mapping on A-2.7 (`Init` `0x980b864`, `CheckPlanProfile` `0x980bf48`).
+- **Observation**: Beyond `.ctor` (`0xbbaac28`: `str x8, [x9, #0xf0]!` storing `"MP_"`), two runtime entry points overwrite `[this + 0xf0]` using ARM64 pre-indexed stores (`0xf80f0e60` / `0xf80f0d00`, advancing the base register so `x19`/`x8` passes `&this->m_CurrentModePrefix` directly to the IL2CPP GC write barrier `0x409aaf0`):
+```
+0bbab1dc  bl   #0xbbaad04             ; Init -> GetCurrentModePrefix()
+0bbab1e4  str  x0, [x19, #0xf0]!      ; this->m_CurrentModePrefix = prefix
+0bbab1ec  bl   #0x409aaf0             ; il2cpp_gc_wbarrier_set_field
+0bbab828  bl   #0xbbaad04             ; CheckPlanProfile -> GetCurrentModePrefix()
+0bbab838  str  x0, [x8, #0xf0]!       ; this->m_CurrentModePrefix = prefix
+0bbab83c  bl   #0x409aaf0             ; il2cpp_gc_wbarrier_set_field
+```
+`GetCurrentModePrefix` (`0xbbaad04`, metadata usage list `0x76f3`) calls `GamePlay.get_IsInPVPGame()` (`0x71338b4`) and returns `"MP_"` (`[0x105a3860]`) when true; else queries `GameInfo` vtable `+0x710` (the same predicate where `GetCurrentGameModeType` `0xbbaaf80` returns `10`) and returns `"DMZ_"` (`[0x105a3868]`) when true; else returns `string.Empty` (`""` from `System.String` statics `[0x10435b78]->+0x0`, where `GetCurrentGameModeType` returns `2`). All readers of `+0xf0` (`0xbbaba88`, `0xbbae3b4`, `0xbbaedf4`, `0xbbaf1d4`) format `"{0}PlanProfiles{1}"`. A-2.7 emits identical pre-indexed stores at `0x980b91c` (`Init`) and `0x980bf88` (`CheckPlanProfile`).
+- **Location**: A-1.10 `lib/arm64-v8a/libunity.so` `0xbbaad04`–`0xbbaf1d4`; A-2.7 `0x980b570`–`0x980bf88`
+- **Interpretation**: E-0227 missed the runtime stores to `+0xf0` because pre-indexed `[xReg, #0xf0]!` has a different opcode class (`0xf8000c00`) from unsigned-offset `[xReg, #0xf0]` (`0xf9000000`). Customize Color does not share `MP_PlanProfiles{1..5}` across modes: in-match `Init` and `CheckPlanProfile` switch `+0xf0` between `"MP_"`, `"DMZ_"`, and `""`, addressing the exact same 15 independent `PlayerPrefs` plan slots (`MP_PlanProfiles1..5`, `DMZ_PlanProfiles1..5`, `PlanProfiles1..5`) used by Settings share-code import and export (E-0153, E-0155).
+- **Relates to**: Q-1, Q-6; refines E-0227; supports E-0153, E-0155; issue #147
+
+### E-0266: `OnColorProfileChange` suppresses slider callbacks (`Slider.Set(v, false)`) and `SaveToLocal_New` writes all four groups unconditionally, so untouched neutral (`0_0`) groups survive save while any Brightness/Saturation edit in a neutral group saves `Tint` as `0_9`
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode
+- **Level**: L3
+- **Status**: supported
+- **Question**: Q-1, Q-5
+- **Artifact**: A-1.9 `global-metadata.dat`; A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); cross-checked on A-2.6 and A-2.7 (`4e2e723da70deefb2cb986375645ae2fcab47343472cb7fdfcb49077b4919111`)
+- **Method**: `Capstone 5.0.9` disassembly of `BRColorLabView.OnColorProfileChange` (`0x8ce6050`), `GetMasterColorKey` (`0x8ce67f0`), `GetCurAdvanceColorKey` (`0x8ce6910`), `BRColorLabController.RefreshMasterKey` (`0xbbaf710`), `RefreshRangeVector` (`0xbbaf85c`), `RefreshCurAdvanceKey` (`0xbbafad4`), `SaveToLocal_New` (`0xbbafcd0`), `SaveColorKeyToPrefs` (`0xbbb01e8`), and `UnityEngine.Color.RGBToHSV`/`HSVToRGB` (`0xaa46548`/`0xaa46700`); IEEE-754 float32 simulation in `scripts/brcolorlab_state_audit.py`; `rea-agents@6.10.1` (`inspect-with-objdump section_headers`) and `LIEF 1.0.0` cross-check on A-2.7 (`0xbb69d08`, `.rodata` `0x6aa80c`).
+- **Observation**: `OnColorProfileChange` clamps `S` from `RGBToHSV` to `[0.01f, 1.0f]` using `.rodata` `0x3be190` (`0x3c23d70a` = `0.009999999776482582f`; A-2.7 `.rodata` `0x6aa80c`) and updates all four zone sliders via `vtable[+0x120]` (`UnityEngine.UI.Slider.Set(float, bool)`) with `w1 = wzr` (`sendCallback = false`):
+```
+08ce62f4  adrp  x8, #0x3be000
+08ce62f8  ldr   s2, [x8, #0x190]      ; 0.01f (0x3c23d70a)
+08ce6308  fcmp  s1, s2
+08ce630c  fcsel s8, s2, s0, mi        ; clamp(S, 0.01f, 1.0f)
+08ce661c  mov   w1, wzr               ; sendCallback = false
+08ce6620  blr   x8                    ; Slider.Set(s8, false)
+0bbb004c  bl    #0xbbb01e8            ; SaveToLocal_New -> Master
+0bbb0064  bl    #0xbbb01e8            ; SaveToLocal_New -> Dark
+0bbb007c  bl    #0xbbb01e8            ; SaveToLocal_New -> Middle
+0bbb0094  bl    #0xbbb01e8            ; SaveToLocal_New -> Bright
+```
+`SaveToLocal_New` calls `SaveColorKeyToPrefs` (`0xbbb01e8`) unconditionally for all four groups (`0xbbb004c`..`0xbbb0094`). When a user moves Brightness or Saturation in a neutral (`S = 0`) group, `RefreshMasterKey`/`RefreshCurAdvanceKey` calls `GetMasterColorKey`/`GetCurAdvanceColorKey`, reading back `HueBar = 0` and `TintBar = 0.01f`. In `HSVToRGB(0, 0.01f, 1, true)` (`0xaa46754`), `1.0f - 0.01f` rounds to `0x3f7d70a4` (`0.99000001f`); on save, `RGBToHSV` (`0xaa465d0`) recovers `S = 1.0f - 0x3f7d70a4 = 0x3c23d700` (`0.0099999905f`), and `SaveColorKeyToPrefs` (`0xbbb0308`–`0xbbb030c`: `fmul` by `1000.0f` = `9.9999905f`, `fcvtzs`) stores integer `9`. `RefreshRangeVector` (`0xbbaf85c`) writes only `Range.x`/`Range.y` (`+0x28`/`+0x2c`).
+- **Location**: A-1.10 `0x8ce6050`–`0x8ce6a20`, `0xaa46548`–`0xaa46830`, `0xbbaf710`–`0xbbb0310`, `.rodata` `0x3be190`; A-2.7 `0xbb69d08`–`0xbb6a7f0`, `.rodata` `0x6aa80c`
+- **Interpretation**: Refining E-0160's parenthetical, `SaveToLocal_New` does not skip unvisited panels; untouched neutral (`0_0`) groups survive save only because `Slider.Set(..., false)` avoids firing change callbacks, leaving `keyColor = (1,1,1)` in `CurProfiles`. Conversely, adjusting Brightness or Saturation alone in any neutral group silently injects a `1%` red tint (`#FFFCFC`, multiplying zone-band Rec.601 luma by `0.99299`) and writes `0_9` (`Tint = 9`, not `10`, due to 7-bit float32 cancellation in `1.0f - 0.01f` plus `fcvtzs` truncation) into `PlayerPrefs` and exported share codes. Adjusting Range handles alone leaves `0_0` intact.
+- **Relates to**: H-1, H-2; Q-1, Q-5; refines E-0160, E-0161; issue #147
+
+### E-0267: `RegisterDelegates` wires one shared Reset (`OnResetBtnClick`) and Save (`OnBaseSaveBtnClick`) across Basic and Advanced while `OnAdvancedResetClick`/`OnAdvancedSaveClick` are unwired `ret` stubs, and Reset updates only memory (`m_CleanFlags = 1`) without touching `PlayerPrefs`
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode
+- **Level**: L3
+- **Status**: supported
+- **Question**: Q-1, Q-5
+- **Artifact**: A-1.9 `global-metadata.dat`; A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); cross-checked on A-2.6 and A-2.7 (`4e2e723da70deefb2cb986375645ae2fcab47343472cb7fdfcb49077b4919111`)
+- **Method**: Decoded `metadataUsageLists[0x770a]` (`start = 103654, count = 34` at `0x33ce204`/`0x3565e88` in A-1.9) for `BRColorLabController.RegisterDelegates` (`0xbbac8f0`), disassembled `OnResetBtnClick` (`0xbbb3020`), `OnBaseSaveBtnClick` (`0xbbb3198`), `OnAdvancedResetClick` (`0xbbb335c`), `OnAdvancedSaveClick` (`0xbbb33b0`), and `OnCloseBtnClick` (`0xbbaeae0`) with `Capstone 5.0.9`, and verified on A-2.7 (`0x9813a78`–`0x9813e14`) via `scripts/brcolorlab_state_audit.py`.
+- **Observation**: `RegisterDelegates` (`0xbbac8f0`, list `0x770a` pairs `5..33`) binds `view+0x1b0` to `OnResetBtnClick` (`0xbbb3020`) and `view+0x1b8` to `OnBaseSaveBtnClick` (`0xbbb3198`), and never references `OnAdvancedResetClick` (`0xbbb335c`) or `OnAdvancedSaveClick` (`0xbbb33b0`), both of which execute `ret` immediately after the XLua hotfix check (`0xbbb3370`, `0xbbb33c4`; A-2.7 `0x9813dd8`, `0x9813e14`). `OnResetBtnClick` copies `InitColorProfiles` (`+0x98`) into `PlanProfiles{plan}` and `CurProfiles` (`+0xc8`), updates the view, sets `this->m_CleanFlags[CurPlanIndex - 1] = 1` (`+0xe8`), clears the UI unsaved indicator, and tail-calls `RefreshCurrentColorProfile` (`0xbbaeeb8`) with zero `PlayerPrefs` calls:
+```
+0bbb30ac  ldr   x1, [x19, #0x98]      ; InitColorProfiles
+0bbb30b8  bl    #0xbbab5a8            ; CopyProfiles -> PlanProfiles{plan}
+0bbb30bc  ldr   x2, [x19, #0xc8]      ; CurProfiles
+0bbb30c8  bl    #0xbbab5a8            ; CopyProfiles -> CurProfiles
+0bbb30f8  mov   w9, #1
+0bbb30fc  strb  w9, [x8, #0x20]       ; m_CleanFlags[plan - 1] = 1
+0bbb3128  b     #0xbbaeeb8            ; RefreshCurrentColorProfile
+```
+- **Location**: A-1.9 `metadataUsageLists[0x770a]`; A-1.10 `0xbbac8f0`–`0xbbae0b4`, `0xbbb3020`–`0xbbb3400`; A-2.7 `0x9813a78`–`0x9813e14`
+- **Interpretation**: Basic and Advanced share the same Reset and Save buttons (`OnAdvancedResetClick`/`OnAdvancedSaveClick` are dead stubs). Pressing Reset restores all five style slots of the active plan in memory and live preview (`m_OverrideBCGS`), but does not delete or overwrite `{prefix}PlanProfiles{plan}*` in `PlayerPrefs`. Because Reset also sets `m_CleanFlags[plan - 1] = 1`, closing Customize Color afterward (`OnCloseBtnClick` `0xbbaeae0`, which prompts `OnPreAskSave` only when `m_CleanFlags[plan - 1] == 0`) exits silently without saving, so any previously saved `PlayerPrefs` code for that plan reappears on next `CheckPlanProfile` reload unless the user explicitly clicks Save after Reset.
+- **Relates to**: Q-1, Q-5; E-0155, E-0192; issue #147
+
+### E-0268: `SwitchToPanel` overwrites `CurProfiles` from `PlanProfiles{plan}` without saving unsaved slider edits while leaving the prior plan's clean flag `0`, whereas `OnDynamicItemClick` restores the clean flag so base-style-only changes stay marked clean
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode
+- **Level**: L3
+- **Status**: supported
+- **Question**: Q-1, Q-5
+- **Artifact**: A-1.9 `global-metadata.dat`; A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); cross-checked on A-2.6 and A-2.7 (`4e2e723da70deefb2cb986375645ae2fcab47343472cb7fdfcb49077b4919111`)
+- **Method**: `Capstone 5.0.9` disassembly of `BRColorLabController.SwitchToPanel` (`0xbbac630`), `<RegisterDelegates>m__0..4` (`0xbbb4ab0`–`0xbbb4ad4`), `DirtyProfile` (`0xbbaf4c8`), `SaveCurProfiles` (`0xbbaf16c`), `OnCloseBtnClick` (`0xbbaeae0`), and `OnDynamicItemClick` (`0xbbb2de0`) on A-1.10, cross-checked against A-2.7 (`SwitchToPanel` `0x980cef4`, `OnDynamicItemClick` `0x9813834`) and state-modelled in `scripts/brcolorlab_state_audit.py`.
+- **Observation**: Slider/swatch handlers mutate only `CurProfiles[CurProfileIndex]` (`+0xc8`) and call `DirtyProfile` (`0xbbaf4c8`), which sets `m_CleanFlags[CurPlanIndex - 1] = 0` (`+0xe8`) without updating `PlanProfiles1..5` (`+0xa0`..`+0xc0`; only `SaveCurProfiles` `0xbbaf16c` copies `CurProfiles` back into `PlanProfiles{plan}`). Clicking Plan tabs 1..5 (`<RegisterDelegates>m__0..4`) calls `SwitchToPanel(plan)` (`0xbbac630`), which sets `CurPlanIndex = plan` (`+0xd8`) and calls `CheckUpdatePlanProfile` (`0xbbac088`) -> `CopyProfiles(PlanProfiles{plan}, CurProfiles)` without prompting or saving `CurProfiles`. Conversely, `OnDynamicItemClick(idx)` (`0xbbb2de0`) saves `w21 = m_CleanFlags[CurPlanIndex - 1]` before `CheckUpdatePlanProfile` and restores it afterward:
+```
+0bbb2e2c  str   w20, [x19, #0xd4]     ; CurProfileIndex = idx
+0bbb2e58  ldrb  w21, [x8, #0x20]      ; save m_CleanFlags[CurPlanIndex - 1]
+0bbb2e5c  bl    #0xbbac088            ; CheckUpdatePlanProfile
+0bbb2e64  bl    #0xbbb0670            ; UpdateColorView
+0bbb2ea4  strb  w21, [x8, #0x20]      ; restore m_CleanFlags[CurPlanIndex - 1]
+0bbb2eb0  b     #0xbbaeeb8            ; RefreshCurrentColorProfile
+```
+A-2.7 `OnDynamicItemClick` (`0x98138d0` / `0x9813924`) executes the identical `ldrb w21, [x8, #0x20]` / `strb w21, [x8, #0x20]` save-and-restore pair.
+- **Location**: A-1.10 `0xbbac088`–`0xbbac740`, `0xbbaeae0`–`0xbbaf560`, `0xbbb2de0`–`0xbbb2eb4`, `0xbbb4ab0`–`0xbbb4ad4`; A-2.7 `0x980cef4`, `0x9813834`–`0x9813930`
+- **Interpretation**: `CurProfiles` is a single shared working buffer across all five plans rather than per-tab working state. Switching from Plan A to Plan B without pressing Save overwrites `CurProfiles` with Plan B's last saved/seeded list, discarding Plan A's unsaved slider edits when switching back while leaving Plan A's `m_CleanFlags` byte `0` (so its `*` badge and close-time save prompt still trigger, and confirming that prompt would overwrite Plan A's `PlayerPrefs` with the reverted state). Conversely, switching only a clean plan's base Graphic Style template (`0..4`) leaves `m_CleanFlags` equal to `1`, so closing Customize Color without pressing Save skips `OnPreAskSave` and does not persist the new `ProfileIdx` (field 0).
+- **Relates to**: H-1; Q-1, Q-5; E-0156, E-0190, E-0192; issue #147
+
