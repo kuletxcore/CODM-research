@@ -7,13 +7,16 @@ parser in A-1.2 `libunity.so` (`0xa93cf68`/`0xa93c344`/`0xa93ee10`):
 
   - digits and sign are raw byte-range compares against ASCII '0'-'9' (0x30-0x39), '+' (0x2b)
     and '-' (0x2d) -- this part is L3, read byte for byte in E-0151.
-  - the leading/trailing skip instead calls a function the disassembly names `IsWhiteSpace`,
-    which E-0151 did not itself re-disassemble. This script assumes that resolves to the
-    standard, publicly documented `System.Char.IsWhiteSpace` character set (ASCII whitespace
-    plus NEL U+0085, NBSP U+00A0, Ogham space mark U+1680, the U+2000-U+200A run, line/paragraph
-    separators U+2028/U+2029, U+202F, U+205F and the ideographic space U+3000). That half is
-    only L2: a named-call inference plus public BCL documentation, not a re-disassembly of this
-    build's `IsWhiteSpace` body.
+  - the leading/trailing skip instead calls a function the disassembly names `IsWhiteSpace`.
+    T-75 (issue #200, E-0324/E-0325) independently confirmed via the metadata method table
+    (declaring type `System.Char`, not disassembly naming alone) and re-disassembled that
+    callee's full body: it is structurally the documented `System.Char.IsWhiteSpace` set (ASCII
+    whitespace plus NEL U+0085, NBSP U+00A0, Ogham space mark U+1680, the U+2000-U+200A run,
+    line/paragraph separators U+2028/U+2029, U+202F, U+205F and the ideographic space U+3000) --
+    a Unicode-category (Zs/Zl/Zp) test plus two literal exceptions (U+0085, U+205F), now L3 for
+    control-flow shape. The exact byte contents of the runtime category table for the extended
+    BMP code points were not read (lazily-initialized at runtime; see E-0325), so that part
+    remains L2.
 
 It then runs the same field strings through:
   - `GAME_GRAMMAR` (the oracle above),
@@ -44,7 +47,8 @@ NEUTRAL = "0_1_30_300_1000_1500_" + "_".join(["0_0_0_1000"] * 4)
 GRADE_MJS = os.path.join(ROOT, "tools", "webapp", "grade.mjs")
 
 # --------------------------------------------------------------------------------------------
-# Ground truth (E-0151 digit/sign bytes at L3; the IsWhiteSpace table is L2, see module docstring)
+# Ground truth (E-0151 digit/sign bytes at L3; IsWhiteSpace's control-flow shape is L3 per
+# E-0325, its runtime category-table contents remain L2 -- see module docstring)
 # --------------------------------------------------------------------------------------------
 DOTNET_WHITESPACE = (
     "\t\n\x0b\x0c\r "
