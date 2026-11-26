@@ -79,7 +79,7 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 | --- | --- | --- | --- |
 | H-1 | The share code is 22 integers: preset slot, enabled, 4 Range values (shadows handle, shadows falloff, highlights handle, highlights falloff), then 4 groups (Simple, Shadows, Midtones, Highlights) of `hue_tint_brightness_saturation`. | L3 in shape, count, order and runtime clamps: 22 decimal ints joined by `_` (E-0063, E-0064, E-0180), copied verbatim on Share (E-0155); no literal neutral 22-int code ships in A-1.1 (E-0164, E-0165). Field 0 (`ProfileIdx`) must be in `0..4` or `CheckSinglePlanProfile` / `ApplyCustomColor` fall back to unmodified scene defaults and selects `CurProfiles[ProfileIdx]` into `m_OverrideBCGS` without mutating profile assets (E-0156, E-0191, E-0192); field 1's integer value is ignored on read (`HasCurrentPlayerKey` only; E-0156). Import rejects the whole code on first bad field and stores `0` from that field onward (E-0149), has no range checks (E-0150), and accepts `[ws][+|-]digits[ws]` per field (E-0151). Groups are Master/Dark/Middle/Bright; Range/falloff clamp to `<= 5000` with `+10` monotonic separation in the shader (E-0158) and `[0, 1000]` in the UI (E-0159), while `Hue` outside `[-166, 1166]` with `Tint != 0` collapses to black (E-0157). | E-0002, E-0042, E-0044, E-0045, E-0049, E-0061 to E-0064, E-0149 to E-0165, E-0180, E-0191, E-0192 |
 | H-2 | Hue is stored as `swatch × 125 + slider × 1.25` over 8 swatches 45° apart. | L3 supported with wrap/truncation caveats: 8 swatches × 45°, `H = (swatch + slider) × 45 / 360` (E-0044, E-0163) quantized via `fcvtzs(H × 1000)` toward zero rather than `RoundToInt` (E-0161). Red@100 and Orange@0 both store `125` and reopen as Orange@0; `Hue = 1000` and `Tint = 0` reopen as Red@0, and `TintBar` floors at `1%` (`10` raw) when reopened (E-0160). | E-0002, E-0044, E-0160, E-0161, E-0163 |
-| H-3 | Grading runs in linear HDR light **before** a Reinhard-style tone map (`v = l / (1 − l)` undoes it). | L3 refuted as written (Reinhard): grade runs in linear light before an ACES-family tone map + `pow(1/2.2)` (E-0050, E-0051). The `+0.14` denominator is a `.rodata` load multiplied into the four settings fields on upload (`_aces_pack = (a,b,c,d)×0.14`, E-0056, E-0166). The Narkowicz literals `2.51/0.03/2.43/0.59` are absent from the binary (E-0057, E-0077), yet `CODPostEffectProfile.ACES` (`SimpleACESSetting` + `RuntimeData.Default()`) loads the 6-digit Narkowicz/0.14 defaults `(17.9285f, 0.214285f, 17.3571f, 4.21428f)` from `.rodata` `0x0031be30` with `whitePoint = 50.0f` (E-0188, E-0189), which 12/14 inline profiles retain (E-0072, E-0089); WinnerCircle and GameFrontEnd differ. Post-`Uber` `SGSR`/`SMAA`/`QNSS` run in display space, while `mUICamera` HUD skips `Uber` and `mFPCamera` optics remain BCGS-graded (E-0168 to E-0170). Linear-before-tonemap half stands. | E-0003, E-0022, E-0034, E-0050, E-0051, E-0056, E-0057, E-0072, E-0077, E-0089, E-0148, E-0166, E-0168 to E-0170, E-0188, E-0189 |
+| H-3 | Grading runs in linear HDR light **before** a Reinhard-style tone map (`v = l / (1 − l)` undoes it). | L3 refuted as written (Reinhard): grade runs in linear light before an ACES-family tone map + `pow(1/2.2)` (E-0050, E-0051). The `+0.14` denominator is a `.rodata` load multiplied into the four settings fields on upload (`_aces_pack = (a,b,c,d)×0.14`, E-0056, E-0166). The Narkowicz literals `2.51/0.03/2.43/0.59` are absent from the binary (E-0057, E-0077), yet `CODPostEffectProfile.ACES` (`SimpleACESSetting` + `RuntimeData.Default()`) loads the 6-digit Narkowicz/0.14 defaults `(17.9285f, 0.214285f, 17.3571f, 4.21428f)` from `.rodata` `0x0031be30` with `whitePoint = 50.0f` (E-0188, E-0189), which 12/14 inline profiles retain (E-0072, E-0089); WinnerCircle and GameFrontEnd differ. Post-`Uber` `SGSR`/`SMAA`/`QNSS` run in display space, while `mUICamera` HUD skips `Uber` and `mFPCamera` optics remain BCGS-graded (E-0168 to E-0170). Linear-before-tonemap half stands. A-1 also has a conditional Vulkan HDR-surface initialization caller whose argument depends on a runtime native table field; E-0269 does not establish that field's value on any device. | E-0003, E-0022, E-0034, E-0050, E-0051, E-0056, E-0057, E-0072, E-0077, E-0089, E-0148, E-0166, E-0168 to E-0170, E-0188, E-0189, E-0269 |
 | H-4 | Tint multiplies by a per-swatch colour with weight `1 − (1 − tint/100)^1.5`; the swatch colours are not a plain hue wheel. | L3 refuted as written: colour is `HSVToRGB(hue, tint, 1)`, linear in tint (E-0046) | E-0003, E-0046 |
 | H-5 | A Shadows/Midtones/Highlights tint also darkens, by an amount that depends on the swatch's luminance. | L3 supported: zone key × Rec.601 luma of its colour; Simple/master folds identically into all three bands as a frame-wide factor, and `key0` is the Shadows band (E-0046, E-0176 to E-0178, E-0184). | E-0003, E-0046, E-0176 to E-0178, E-0184 |
 | H-6 | Saturation is applied before tint; Saturation 100 ≈ 1.75× chroma. | L3 order supported (sat before colour multiply, E-0050); 1.75× top refuted (key 0–2, ×2 at panel 100, E-0046). All four CPU key components, including saturation, follow the adjacent-band difference chain on the built-in path (E-0176, E-0184). | E-0003, E-0046, E-0050, E-0176, E-0184, E-0193 |
@@ -3897,7 +3897,7 @@ Target without a curve: `clamp(1/lum, 2^minDynamicEv, 2^maxDynamicEv)`. With `is
 - **Date**: 2026-11-26
 - **Contributor**: Claude Code (owner's session; search by a delegated agent)
 - **Level**: L2
-- **Status**: open
+- **Status**: superseded by E-0269
 - **Question**: Q-2
 - **Artifact**: A-1.10 `libunity.so`; E-0206/E-0223 Uber programs; E-0220 rebuilt files (A-1 and A-2)
 - **Method**: String and xref search in native `.text`/`.rodata`; float32-word search for the ST2084 constants (`0.1593017578125`, `78.84375`, `0.8359375`, `18.8515625`, `18.6875`) across the extracted shaders, rebuilt files and `libunity.so`; metadata name search.
@@ -3905,3 +3905,34 @@ Target without a curve: `clamp(1/lum, 2^minDynamicEv, 2^maxDynamicEv)`. With `is
 - **Location**: VAs above
 - **Interpretation**: HDR display output is a platform-level switch outside the game's colour settings. No pass replaces Uber's `pow(1/2.2)` with a PQ encode, so if the PQ surface were enabled, the gamma-2.2 image would be sent to it unconverted (an inference). On SDR devices, E-0224's single gamma-2.2 result stands. What sets the flag, and code-built immediates of the PQ constants, were not checked.
 - **Relates to**: H-3; Q-2; E-0213, E-0215, E-0224
+
+### E-0269: A-1 has a conditional Vulkan HDR-surface initialization call site; its HDR argument comes from a runtime native field, not a constant
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena.ai coding agent)
+- **Level**: L3
+- **Status**: supported
+- **Question**: Q-2
+- **Artifact**: A-1.10 `lib/arm64-v8a/libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`)
+- **Method**: `scripts/assemble_apk.sh` (without `--packs`); `workspace/tools/venv/bin/python scripts/audit_hdr_output_path.py --selftest` and `workspace/tools/venv/bin/python scripts/audit_hdr_output_path.py`. LIEF 1.0.0; the script scans aligned AArch64 `.text` words for direct `BL` destinations to `0x37aee10` and checks the caller's instructions; caller/wrapper disassembled with Capstone 5.0.7 API (capstone 5.0.9 wheel).
+- **Observation**: The direct-call scan finds one `BL 0x37aee10` at `0x37fde48`. The caller loads a word from `[x8,#0x64]`, compares it with zero, converts nonzero to `1`, and stores that byte in the wrapper's stack argument. `0x37aee10` loads that byte and forwards it to `0x37aee44`.
+- **Location**: `.text` VAs `0x37fdddc`–`0x37fde48` (caller), `0x37aee10`–`0x37aee44` (wrapper); Vulkan swapchain flag store at `0x37ef038` per E-0228.
+- **Excerpt**:
+```
+037fddf8  ldrsw x8, [x0, #0x54]
+037fddfc  ldr   x9, [x0, #0x38]
+037fde10  smaddl x8, w8, w26, x9
+037fde2c  ldr   w8, [x8, #0x64]
+037fde38  cmp   w8, #0
+037fde40  cset  w8, ne
+037fde44  strb  w8, [sp, #8]
+037fde48  bl    #0x37aee10
+037aee18  ldrb  w9, [sp, #0x48]
+037aee20  strb  w9, [sp, #0x10]
+037aee30  bl    #0x37aee44
+037aee60  ldrb  w8, [sp, #0xb0]
+037aee78  and   w24, w8, #1
+037aef6c  strb  w24, [sp, #0x2e]
+037aef78  bl    #0x379b41c
+```
+- **Interpretation**: The Vulkan HDR-surface setup is not statically unreachable or hardwired false: A-1 contains a caller that forwards a runtime-derived boolean to the initialization wrapper. This does not establish that the native field is nonzero on any device or that a PQ surface is used at runtime. If that conditional HDR path is enabled, E-0228 found no matching PQ encode in the searched shaders, so output behavior still needs runtime confirmation. This corrects E-0228's statement that the wrapper had no direct caller; other indirect entry paths were not exhaustively enumerated.
+- **Relates to**: H-3; Q-2; E-0224, E-0228; T-58, issue #151
