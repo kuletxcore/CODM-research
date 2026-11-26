@@ -61,7 +61,8 @@ For each group the game builds a runtime key (E-0046):
 
 Then Simple is folded into each zone (E-0046):
 
-- RGB × Simple's colour × `(1 + Simple.bri)` × (white-balance RGB / its Rec.601 luma). Default white balance is 6500 K → neutral.
+- RGB × Simple's colour × `(1 + Simple.bri)` × (white-balance RGB / its Rec.601 luma).
+  **6500 K is not neutral** (L3, E-0229 to E-0302): the shipped `masterTemperature` default is 6500, and at 6500 K the CCT→RGB body returns `(1.0, 0.94336, 0.98279)`, whose Rec.601-normalised form is `(1.0365, 0.9778, 1.0187)`. The multiply has no neutral short-circuit, so it runs on every share-code path. Published BCGS tables that reproduce without it (E-0047, §3 below) have it omitted.
 - `.w = zone.sat + Simple.sat − 1` (saturations add around the neutral 1).
 
 A per-key clamp (`ConstrainValue`) caps `(bri, sat, minLuma, maxLuma)` as one `vec4` at `(1, 2, 5, 5)` (E-0052, E-0158, E-0179), and `ConstrainKeys` repairs non-monotonic Range splits by `+0.01f` (`+10` raw, E-0158; note `0x9982f88` is an in-function label, E-0185).
@@ -85,6 +86,11 @@ Apex (Cranked), default white balance (E-0047):
 | `key1Delta` | `(0.254, 0.141, −0.042, 0.040)` |
 | `key2Delta` | `(−0.159, −0.068, 0.238, −0.020)` |
 | `keyLerp` | `(3.704, −0.111, 2.000, −2.000)` |
+
+**The table above is the white-balance step omitted** (L3, E-0302). Re-evaluated with the fold the code
+always applies at the 6500 K default, the same Apex code gives `key0 = (1.1782, 1.1404, 0.8992, 0.9800)`,
+`key1Delta = (0.2628, 0.1381, −0.0429, 0.0400)`, `key2Delta = (−0.1651, −0.0660, 0.2426, −0.0200)` and
+the same `keyLerp`. Reproduce both columns with `workspace/venv/bin/python scripts/master_wb_math.py`.
 
 ## 4. Per-pixel colour (the Uber shader)
 

@@ -82,6 +82,7 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 | H-3 | Grading runs in linear HDR light **before** a Reinhard-style tone map (`v = l / (1 − l)` undoes it). | L3 refuted as written (Reinhard): grade runs in linear light before an ACES-family tone map + `pow(1/2.2)` (E-0050, E-0051). The `+0.14` denominator is a `.rodata` load multiplied into the four settings fields on upload (`_aces_pack = (a,b,c,d)×0.14`, E-0056, E-0166). The Narkowicz literals `2.51/0.03/2.43/0.59` are absent from the binary (E-0057, E-0077), yet `CODPostEffectProfile.ACES` (`SimpleACESSetting` + `RuntimeData.Default()`) loads the 6-digit Narkowicz/0.14 defaults `(17.9285f, 0.214285f, 17.3571f, 4.21428f)` from `.rodata` `0x0031be30` with `whitePoint = 50.0f` (E-0188, E-0189), which 12/14 inline profiles retain (E-0072, E-0089); WinnerCircle and GameFrontEnd differ. Post-`Uber` `SGSR`/`SMAA`/`QNSS` run in display space, while `mUICamera` HUD skips `Uber` and `mFPCamera` optics remain BCGS-graded (E-0168 to E-0170). Linear-before-tonemap half stands. | E-0003, E-0022, E-0034, E-0050, E-0051, E-0056, E-0057, E-0072, E-0077, E-0089, E-0148, E-0166, E-0168 to E-0170, E-0188, E-0189 |
 | H-4 | Tint multiplies by a per-swatch colour with weight `1 − (1 − tint/100)^1.5`; the swatch colours are not a plain hue wheel. | L3 refuted as written: colour is `HSVToRGB(hue, tint, 1)`, linear in tint (E-0046) | E-0003, E-0046 |
 | H-5 | A Shadows/Midtones/Highlights tint also darkens, by an amount that depends on the swatch's luminance. | L3 supported: zone key × Rec.601 luma of its colour; Simple/master folds identically into all three bands as a frame-wide factor, and `key0` is the Shadows band (E-0046, E-0176 to E-0178, E-0184). | E-0003, E-0046, E-0176 to E-0178, E-0184 |
+| H-12 | `masterTemperature` becomes a Rec.601-normalised white-point multiplier, and 6500 K is neutral. | **L3, answered and refuted in part:** the factor is `CCT→RGB / L601(CCT→RGB)`; at the shipped 6500 K default it is `(1.0365, 0.9778, 1.0187)`, i.e. **not** neutral, and `ApplyMasterOnRuntimeData` applies it on every path with no neutral short-circuit (E-0300). The remap and the native CCT body both reproduce from the instructions (E-0301), and the published Apex uniform table turns out to be this factor omitted (E-0302). | E-0172, E-0173, E-0209, E-0300, E-0301, E-0302 |
 | H-6 | Saturation is applied before tint; Saturation 100 ≈ 1.75× chroma. | L3 order supported (sat before colour multiply, E-0050); 1.75× top refuted (key 0–2, ×2 at panel 100, E-0046). All four CPU key components, including saturation, follow the adjacent-band difference chain on the built-in path (E-0176, E-0184). | E-0003, E-0046, E-0050, E-0176, E-0184, E-0193 |
 | H-7 | Brightness is an exposure gain: 0 is black, linear rise above 50 to ≈2.4× at 100 (≈3.3× for Shadows). | L3 partly refuted: key gain `1 + bri`, 0–2×, same for every zone; 2.4/3.3 are ACES+gamma artefacts (E-0051). Camera exposure is a separate stage (`2^EV` on fixed EV via `Exp2`, `1/(100·1.2·s0·s2²/s1)` on auto, or per-frame, all clamped by `max(·, 0.1)` and `ClampMatchOBAndFreeViewExposure`, E-0059, E-0187). | E-0003, E-0046, E-0051, E-0059, E-0187 |
 | H-8 | Range handles are positions in linear light; with the default highlights range (1000, 1500) the Highlights group has no effect. | L3 supported for the ramps, qualified for default Highlights: linear `saturate` ramps on Rec.709 luma (`1/(midMin−darkMax)` and `1/(brightMin−midMax)` in E-0186); default Highlights weight 0 for every *un-bloomed* LDR pixel (E-0050, E-0054), but bloom is added before the grade and the sum is not clamped, so luma can exceed 1 (E-0071) | E-0003, E-0021, E-0045, E-0047, E-0050, E-0054, E-0071, E-0185, E-0186 |
@@ -3905,3 +3906,97 @@ Target without a curve: `clamp(1/lum, 2^minDynamicEv, 2^maxDynamicEv)`. With `is
 - **Location**: VAs above
 - **Interpretation**: HDR display output is a platform-level switch outside the game's colour settings. No pass replaces Uber's `pow(1/2.2)` with a PQ encode, so if the PQ surface were enabled, the gamma-2.2 image would be sent to it unconverted (an inference). On SDR devices, E-0224's single gamma-2.2 result stands. What sets the flag, and code-built immediates of the PQ constants, were not checked.
 - **Relates to**: H-3; Q-2; E-0213, E-0215, E-0224
+
+### E-0300: `ApplyMasterOnRuntimeData` has no neutral short-circuit: the white-balance multiply runs on every path, including the shipped 6500 K default
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.10 `lib/unity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); A-1.9 `global-metadata.dat` (`4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4`)
+- **Method**: `scripts/assemble_apk.sh` (no `--packs`) rebuilt and SHA-256-verified A-1.1 and A-1.2; `unzip` extracted both members into `workspace/` only. `scripts/master_wb_math.py` reads the body with `tools/coi/elf_meta.py`'s `LibUnity` reader (E-0061 page rule) and Capstone 5.0.9 (bundled engine reports 5.0.7). Every branch, `csel`/`fcsel` and compare in `0x998337c`–`0x9983488` was enumerated; the `wb` multiply block is `0x9983420`–`0x9983474`.
+- **Observation**: `ApplyMasterOnRuntimeData` (`0x998337c`) contains exactly eight control transfers, and all of them rejoin the arithmetic before the `wb` factor is applied:
+```
+099833a8: tbz   w9, #0, #0x998348c   ; one-time cctor stub, then back to 0x99833ac
+099833bc: b.ge  #0x99834a4           ; hotfix-dispatch stub, then back to 0x99833c0
+099833e4: tbz   w8, #8, #0x99833f0   ; skips only the 0x99833e8 arg load
+099833ec: cbz   w8, #0x99834e8       ; calls native 0x3189188, then b #0x99833f0
+09983488: ret                        ; the only exit
+```
+The `wb` chain itself is unconditional and has no compare against `6500.0f` or `1.0f`:
+```
+099833c8: ldr  s0, [x19, #0x20]    ; masterTemperature
+099833cc: ldr  s1, [x8, #0x10]     ; [0x3be010] = 6500        balance point
+099833d0: ldr  s2, [x9, #0x170]    ; [0x3be170] = 15000       max kelvin
+099833d4: bl   #0x99832d8          ; WhiteBalanceToColorTemperature
+099833f8: bl   #0xaa7a5a0          ; CorrelatedColorTemperatureToRGB -> (s0,s1,s2)
+09983430: fdiv s0, s0, s3          ; R / L601(wb)     (s3 = 0.587*s1 + 0.299*s0 + 0.114*s2)
+099833f0: mov  x0, xzr             ; no temperature argument of its own
+```
+`0x3be010` and `0x3be170` are the same two constants E-0172 records at `0x99832ec`'s call site.
+- **Location**: `il2cpp` VA `0x998337c`–`0x9983488`; `.rodata` `0x3be010`, `0x3be170`, `0x3be64c` (0.587), `0x3bd828` (0.299), `0x3be360` (0.114)
+- **Excerpt**:
+```
+09983404: adrp x9, #0x3be000
+09983408: ldp  s5, s6, [x8, #0x10]     ; master colour r, g
+0998340c: ldr  s3, [x9, #0x64c]        ; 0.587
+09983414: ldr  s7, [x8, #0x18]         ; master colour b
+09983418: ldr  s4, [x9, #0x828]        ; 0.299
+09983420: fmul s3, s1, s3              ; 0.587 * wb.g
+09983424: fmadd s3, s0, s4, s3         ; + 0.299 * wb.r
+09983428: ldr  s4, [x9, #0x360]        ; 0.114
+0998342c: fmadd s3, s2, s4, s3         ; + 0.114 * wb.b  = L601(wb)
+09983430: fdiv s0, s0, s3              ; wb.r / L601
+```
+- **Interpretation**: The white-balance factor `wb.rgb / L601(wb)` is applied to every band key on every call. There is no branch that recognises `masterTemperature == 6500` and substitutes `(1,1,1)`, and no path that bypasses the two calls before the multiply. Since E-0209 shows `wb` at 6500 K is `(1.0, 0.94336, 0.98279)` — normalised `(1.0365, 0.9778, 1.0187)` — the shipped default is **not** an identity grade, and any BCGS uniform table that reproduces without this factor has the step omitted. What this does *not* establish: that a saved plan always reaches this function with 6500 (E-0283 shows stored fields override the constructor default), and that no caller passes a pre-folded key.
+- **Relates to**: H-12, H-5; Q-2; E-0046, E-0172, E-0178, E-0209, E-0282, E-0283; issue #156 (T-59)
+
+### E-0301: `E-0209`'s CCT→RGB and `E-0172`'s Kelvin remap both reproduce exactly from the instructions, so the white-balance vector is solid independently of any document
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`)
+- **Method**: `scripts/master_wb_math.py` (`--selftest` needs no game bytes; the run reads them). Two independent decoders: a Capstone 5.0.9 walk that resolves `adrp`+`ldr` pairs to `.rodata` addresses and reads them through `LibUnity.f32`, and `second_view()` which re-decodes the same body from raw instruction words (`ADRP` = `0x90000000` mask with a 21-bit page immediate; `LDR` SIMD&FP immediate = `0xBD400000`) with no disassembler at all. Both must find the same 24 constants or the script raises. Evaluation is float32 step by step in the body's order, then repeated in plain doubles as a third check.
+- **Observation**: The independent decode finds exactly 24 `.rodata` float loads in `0x348e2b4`–`0x348e44c`, and the two decoders agree on all 24. The curve, with `t = K/1000` (exactly `1.0` when `K < 1000`), `K` clamped to `≤ 40000`, break at `t = 6.57` (constant `[0x3be0e0]`), every channel clamped to `[0,1]`:
+```
+t <  6.57:  r = 1                                                          (fmov s0,#1.0 @ 0x348e2d4)
+            g = (-399.809 + 414.271t + 111.543t^2) / (2779.24 + 164.143t + 84.7356t^2)
+            b = ( 348.963 - 523.53t  + 183.62t^2)  / (2848.82 - 214.52t  + 78.8614t^2)
+t >= 6.57:  r = (1.35651 + 0.216422t + 0.000633715t^2) / (-3.24223 + 0.918711t)
+            g = (1370.38 + 734.616t + 0.689955t^2)     / (-4625.69 + 1699.87t)
+            b = 1
+```
+The two negatives in the blue branch (`-523.53` at `0x3be1ac`, `-214.52` at `0x3be7bc`) are stored negative in `.rodata` and the `fmadd` adds, so a hand transcription that writes `fmadd` with a positive constant gets blue wrong; the reader asserts all four negative constants come back negative. Evaluated at the five shipped values after E-0172's remap, the RGB column is (0.83919, 0.85917, 1.0), (0.93153, 0.91200, 1.0), (1.0, 0.94336, 0.98279), (1.0, 0.92206, 0.93085), (1.0, 0.90717, 0.89536) — E-0209's table to every printed digit.
+- **Location**: `.text` `0x348e2b4`–`0x348e44c`; `.rodata` `0x3bd6a0`–`0x3bec44`; remap `0x99832d8`–`0x998331c`
+- **Interpretation**: E-0209 and E-0172 are confirmed at instruction level and their normalised column is `RGB / Rec.601 luma` (dividing by Rec.709 does not reproduce it: 6500 K becomes `(1.0436, 0.9845, 1.0256)`, which matches no published row). Two consequences that matter for a preview: the low branch's `r` is a constant `1`, not a polynomial — the low branch's single division feeds `g` — and the remap's two branches are one predicate `(t − 6500)/8500` with a sign flip, so a shipped value **below** 6500 K raises the effective CCT (5800 → 7415.38 K) and one above lowers it (7000 → 6117.65 K). Both shipped-branch directions are exercised by the five values, so this is not a single-branch extrapolation. Limitation: `0x348e2b4` is reached through a constant-function-pointer resolver (`0x3bbf2a0` → `0x3bbe904`), and the `blr` in the managed wrapper is not re-traced here.
+- **Relates to**: H-12; Q-2; E-0046, E-0172, E-0173, E-0209; issue #156 (T-59)
+
+### E-0302: The published Apex `key0 ≈ (1.137, 1.166, 0.883, 0.980)` is the white balance **omitted**; with the shipped fold it is `(1.178, 1.140, 0.899, 0.980)`
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); A-1.9 `global-metadata.dat` (`4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4`)
+- **Method**: `scripts/master_wb_math.py` (default run). Re-implements the whole CPU chain in float32 in instruction order — `GetRuntimeKeyValue` `0x9983720`, `ApplyMasterOnRuntimeData` `0x998337c`, `CalculateShaderUniformData`'s three `op_Subtraction`s `0x9983504`, `CaculateRuntimeKeyLerpValue` `0x998320c` including E-0212's clamp and `+0.01` repair — and evaluates the Apex (Cranked) code (E-0040) twice: once with `wb = (1,1,1)` and once with the factor E-0300 shows the code always applies. The constructor default is read from `BCGSColorGradingSetting..ctor` `0x9982cf0` at its real placement (`−0x60000`, E-0282) rather than assumed.
+- **Observation**: The constructor writes `masterTemperature = 6500.0f` (built as `mov w8,#0x2000; movk w8,#0x45cb,lsl#16`, confirmed by the script's own decode). With `wb` off, every component reproduces the published table; with `wb` on, nothing does:
+```
+uniform      wb OFF (E-0047 / HOW_IT_WORKS §3)        wb ON (this run)
+key0         ( 1.1367,  1.1663,  0.8828,  0.9800)     ( 1.1782,  1.1404,  0.8992,  0.9800)
+key1Delta    ( 0.2535,  0.1412, -0.0421,  0.0400)     ( 0.2628,  0.1381, -0.0429,  0.0400)
+key2Delta    (-0.1593, -0.0675,  0.2381, -0.0200)     (-0.1651, -0.0660,  0.2426, -0.0200)
+keyLerpData  ( 3.7037, -0.1111,  2.0000, -2.0000)     ( 3.7037, -0.1111,  2.0000, -2.0000)
+```
+The on/off ratio of `key0` is `(1.0365, 0.9778, 1.0186)`, i.e. exactly E-0301's normalised 6500 K vector: the fold is one scalar-per-channel multiplier, so it cancels out of the two `key1Delta`/`key2Delta` differences only up to rounding and cannot touch `keyLerpData`.
+- **Location**: VAs above; `.rodata` `0x3be010`, `0x3be170`
+- **Excerpt**:
+```
+uniform            white balance OFF (docs/E-0047)        white balance ON (this script)
+key0         (+1.1367, +1.1663, +0.8828, +0.9800)               (+1.1782, +1.1404, +0.8992, +0.9800)
+key1Delta    (+0.2535, +0.1412, -0.0421, +0.0400)               (+0.2628, +0.1381, -0.0429, +0.0400)
+key2Delta    (-0.1593, -0.0675, +0.2381, -0.0200)               (-0.1651, -0.0660, +0.2426, -0.0200)
+```
+- **Interpretation**: The table in E-0047 and in `docs/HOW_IT_WORKS.md` §3 (and therefore the Apex numbers repeated in `docs/FILTERLAB_MODEL.md` §3's H-4/H-5 lines) is `W(x)` with the white-balance term replaced by 1. It is arithmetically consistent with every other published constant, so nothing else is wrong; the single omitted step is `wb/L601(wb)`. Effect on a preview: `key0` is low by 3.6 % in red and high by 2.2 % in green, which through ACES and the encode is **up to 3 8-bit levels** on the mid-grey and sky patches tried here — under the "a few percent" bar `docs/HOW_IT_WORKS.md` §5 already sets for a well-chosen inverse, so it does not by itself invalidate the preview, but it is a systematic hue error (shadows lean red) rather than noise, and it is free to fix. `docs/FILTERLAB_MODEL.md` §2/§3's "default white balance is 6500 K → neutral" is the sentence to correct. Limits: the 8-bit deltas are for a synthetic set of four patches, not game screenshots (no L4 claim), and the exposure, tone curve and `TonemappingRT` quantisation are held at their defaults.
+- **Relates to**: H-12; Q-2; E-0046, E-0047, E-0172, E-0176, E-0178, E-0209, E-0212, E-0300, E-0301; issue #156 (T-59), T-42
