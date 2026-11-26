@@ -5920,3 +5920,16 @@ The section-wide `STRB [xN, #0x930]` scan finds 77 sites; exactly one lies in th
 - **Location**: VAs above
 - **Interpretation**: Read the ported entries with these corrections.
 - **Relates to**: Q-2; T-43; T-44; T-46; T-47; T-56; E-0209, E-0231, E-0232, E-0233, E-0253, E-0273 to E-0276, E-0281, E-0282 to E-0321
+
+### E-0350: ACES inversion alone retains a neutral source grade in a synthetic screenshot
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2 / Q-4; does a neutral-source screenshot recover pre-grade scene light when only ACES and gamma are inverted?
+- **Artifact**: A-1.10 `libunity.so`, via the existing reference and the E-0209 / E-0282 white-balance findings; A-1 Uber shader via E-0050 and E-0051. No game data is read by this experiment.
+- **Method**: `python3 scripts/neutral_baseline_experiment.py` creates three synthetic scene-linear RGB values, applies the reference's neutral grade and forward tone curve, then compares applying the target grade after (a) inverse gamma and ACES alone and (b) inverse gamma and ACES followed by division by the known neutral white balance. Ground truth applies the target directly to the original scene. It tests neutral and Apex targets. Run `python3 -m unittest discover -s scripts -p test_neutral_baseline_experiment.py -v` for controls. Outputs are unquantized; exposure is 1, the same known tone curve is used in both directions, and samples avoid the floor, white-point limit and display clipping.
+- **Observation**: The neutral source's uniform is approximately `(1.0365, 0.9778, 1.0187, 1)` (E-0287), so inversion of its tone curve yields white-balance-multiplied input, not the original scene. For scene `(0.18, 0.18, 0.18)` and neutral target, the ACES-only method differs from ground truth by `(1.8013, -1.1519, 0.9348)` 8-bit display levels; for the Apex target the difference is `(1.6381, -1.1156, 0.9791)`. Dividing out the known neutral vector before grading matches the ground truth to better than `0.001` level in all six model cases, subject to float32 rounding.
+- **Location**: `scripts/neutral_baseline_experiment.py`; `scripts/test_neutral_baseline_experiment.py`; `docs/GRADE_REFERENCE.md` §3.
+- **Interpretation**: E-0287 correctly describes the grade applied to pre-grade input, but its interpretation that applying that nonidentity neutral grade again to an already-neutral-graded picture is necessarily correct for a replacement preview omits the source grade. In this idealized case that would double-apply white balance and calculate band luma on the wrong input. A neutral identity shortcut is appropriate when source and target have the same known neutral grade and output conditions. This is a model calculation, not L4, not an audit of PR #44's implementation, and not a general way to undo an unknown or non-neutral source grade: clipping, the ACES floor, bloom, exposure, quantization, other effects, and other profiles can destroy or obscure information.
+- **Relates to**: Q-2, Q-4; H-12, H-13; E-0050, E-0051, E-0209, E-0282, E-0287; T-9; issue #177.

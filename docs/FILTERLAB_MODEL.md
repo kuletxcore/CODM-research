@@ -135,6 +135,9 @@ Each hypothesis gets what would confirm it, what would refute it, and where in A
 
 **H-12 · Master-temperature white balance.** *Confirm:* a Kelvin remap before CCT-to-RGB conversion that turns `masterTemperature` into a Rec.601-normalised white-point multiplier, equal to `1` at `6500 K`. *Found (partial, L3, E-0172, E-0173):* `WhiteBalanceToColorTemperature` piecewise remaps `[0..6500..15000] K` around `6500 K` (`(0..6500] -> 6500 + 8500*(6500-t)/6500`, `>6500 -> 6500*(1-(t-6500)/8500)`) before `CorrelatedColorTemperatureToRGB`; the managed CCT body is an indirect `blr x8` internal-call wrapper, so the native RGB curve remains open (#79).
 
+**Screenshot-source qualification (L2, E-0350):** inverse ACES alone leaves any source grade in the recovered pixel. For a known neutral-graded source under ideal matched conditions, divide out its neutral white balance before applying the full target grade; otherwise neutral is applied twice. This does not generalize to an unknown source or clipped screenshot.
+
+
 *H-12 update (2026-11-26):* the native `CorrelatedColorTemperatureToRGB` is a piecewise rational fit; the shipped master temperatures give non-neutral white-balance vectors, and **6500 K is not neutral either** (E-0209), so a "neutral" share code is not an identity grade.
 
 ## 4. Check these first — the model's own weak spots
