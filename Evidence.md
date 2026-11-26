@@ -3905,3 +3905,102 @@ Target without a curve: `clamp(1/lum, 2^minDynamicEv, 2^maxDynamicEv)`. With `is
 - **Location**: VAs above
 - **Interpretation**: HDR display output is a platform-level switch outside the game's colour settings. No pass replaces Uber's `pow(1/2.2)` with a PQ encode, so if the PQ surface were enabled, the gamma-2.2 image would be sent to it unconverted (an inference). On SDR devices, E-0224's single gamma-2.2 result stands. What sets the flag, and code-built immediates of the PQ constants, were not checked.
 - **Relates to**: H-3; Q-2; E-0213, E-0215, E-0224
+
+### E-0254: The four `CODPostEffectChain` FullScreenRed methods sit on one page that is stored at `+0x10000` without XOR, so reading them at their VA returns a different, plausible-looking routine
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena.ai Agent Mode)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-0, Q-2
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`)
+- **Method**: Decoded 4 KiB at each method entry for every `(shift, XOR)` placement — file offset `VA + k·0x10000` for `k = -3…7`, each with and without E-0061's XOR `0x9E` — and kept the placement whose entry bytes are a real prologue. `scripts/fullscreen_red_bcgs.py` (`resolve_shift`) automates this, asserts a single winner per page, and fails rather than guessing.
+- **Observation**: Page `0x9a4f000` is stored at file offset `0x9a5f000`, **plain** (no XOR). Decoded at its own VA it yields `ldp x30,x27,[sp,#0x20]; add sp,sp,#0x70; b #0xd1ced5c` — the epilogue of a different routine, because the bytes at `0x9a4f000` are the page that belongs at VA `0x9a5f000`. Correctly placed, the same addresses give `str d12,[sp,#-0x50]!` at `0x9a4f7a8` (`GetFullScreenRedBCGS`) and `sub sp,sp,#0x50` at `0x9a4fb4c` (`SetFullScreenRedEffect`). The four red methods `0x9a4f7a8`, `0x9a4fa28`, `0x9a4fb4c`, `0x9a4fc54` share the page and the shift; `GetBCGS`'s page `0x9a16000` needs no shift.
+- **Location**: file offset `0x9a5f000`–`0x9a5ffff` ↔ VA `0x9a4f000`–`0x9a4ffff`
+- **Interpretation**: The relocation is per 4 KiB page, as E-0216 and E-0252 describe. What is new here is that the mis-placed read is *not* obviously garbage: it is real code from the next page, with every branch landing inside the same 4 KiB, so a "does this decode sanely" check passes and only the prologue shape and the branch topology separate the two. That is why E-0216 records three candidate pages for this region and disassembled one. Nothing in E-0216's conclusions changes: it read the correctly placed copy.
+- **Relates to**: Q-0, Q-2; E-0061, E-0185, E-0211, E-0216, E-0252; T-46; issue #143
+
+### E-0255: `GetFullScreenRedBCGS` copies the active BCGS into a chain-owned object at `CODPostEffectChain+0x928` and never writes through the BCGS it is given
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena.ai Agent Mode)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-4
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); `BCGSColorGradingSetting.CopyFrom` `0x9984028`, `ColorKey` copy `0x9984128`, `BCGSColorGradingSetting..ctor` `0x9982cf0`
+- **Method**: Capstone 5.0.7 with E-0061's page rule and E-0254's placement. `scripts/fullscreen_red_bcgs.py` (checks 2, 2b) enumerates every memory store in the body and asserts the full set; the `bl` targets are resolved through the method-pointer table. A second view was taken of the same routine's second copy at `0x9a4dfa8` (reached by `bl 0x9a4dfa8` at `0x9a4f7b4`).
+- **Observation**: On entry `x19` is the chain and `x20` is the BCGS the chain resolved (profile `+0x20` or `m_OverrideBCGS`). If `[x19+0x928]` is null the body allocates one, constructs an empty `BCGSColorGradingSetting`, calls `CopyFrom(source = x20)` and stores the result at `+0x928`. The body has exactly eight memory stores, and none of them targets `x19` or `x20`:
+```
+9a4f7a8  str  d12, [sp, #-0x50]!     ; 6 frame spills
+9a4f7ac  stp  d11, d10, [sp, #8]
+9a4f7b0  stp  d9, d8, [sp, #0x18]
+9a4f7b4  str  x30, [sp, #0x28]
+9a4f7b8  stp  x22, x21, [sp, #0x30]
+9a4f7bc  stp  x20, x19, [sp, #0x40]
+9a4f7e0  strb w8, [x21, #0xf0b]      ; one-byte lazy-init flag in .data
+9a4f820  str  x21, [x22]             ; x22 = this+0x928, the new copy
+```
+`CopyFrom` then deep-copies: four `ColorKey` copies at `+0x18/+0x28/+0x30/+0x38` (`0x998405c`–`0x9984098`), then `masterTemperature` (`+0x20`) and a dirty byte (`+0x11`). The `ColorKey` copy (`0x9984128`) moves the 16 bytes at `+0x10` and the four floats at `+0x20/+0x24/+0x28/+0x2c`, so the keys are separate objects, not shared references.
+- **Location**: VAs `0x9a4f7a8`–`0x9a4f980`, `0x9a4dfa8`; `0x9984028`–`0x9984178`; `CODPostEffectChain+0x928`
+- **Interpretation**: This answers T-46's first half: the red variant is a *derived* setting, not an edit of the one a share code or plan selected. `m_OverrideBCGS`, the profile's `BCGS` and the stored `MP_/DMZ_PlanProfiles` values keep their own numbers, which is what lets the look come back untouched when the effect clears. The copy also carries the whole `BCGSColorGradingSetting`, not just the four uniforms, so the red grade passes through the same `CalculateShaderUniformData`, `ConstrainKeys` and `ApplyMasterOnRuntimeData` as any other BCGS (E-0176 to E-0178) rather than being a shader-side special case.
+- **Relates to**: Q-2, Q-4; E-0046, E-0171, E-0212, E-0216, E-0254, E-0256, E-0258; T-46; issue #143
+
+### E-0256: While the effect is enabled `GetBCGS` and both `SetBCGSParam` copies use the red-derived copy instead of the share-code or plan BCGS; the copy is allocated once but refreshed from the live BCGS on every call
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena.ai Agent Mode)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-4
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); `CODPostEffectChain.GetBCGS` `0x9a16714`; first `SetBCGSParam` copy `0x9965324`
+- **Method**: Capstone 5.0.7 on the plain page `0x9a16000` and on E-0254's placed page `0x9a4f000`; `scripts/fullscreen_red_bcgs.py` checks 1 and 3 assert the tail call, the cache guard and its branch target. The first `SetBCGSParam` copy was read for a second route to the same question.
+- **Observation**: After the profile and override tiers, `GetBCGS` branches on `+0x930` and tail-calls the variant, whose return value becomes its own:
+```
+9a167fc: ldrb w9, [x19, #0x930]   ; m_FullScreenRedEffectEnabled
+9a16800: cbnz w9, #0x9a16944
+9a16944: mov  x0, x19             ; this = the chain
+9a1694c: mov  x1, x8              ; the BCGS that won the first two tiers
+9a16954: b    #0x9a4f7a8
+```
+Inside the variant the guard skips only the allocation: `9a4f7f8 ldr x21,[x19,#0x928]; cbnz x21, #0x9a4f868`, and the `CopyFrom` call is at `0x9a4f874`, i.e. *after* the branch target, so both paths reach it. The slot is written once (`str x21,[x22]` at `0x9a4f820`), and the store is followed by the conditional static-flag-and-call sequence at `0x9a4f82c`–`0x9a4f85c` that matches IL2CPP's field write-barrier shape (an inference from the pattern, not a symbol). The first `SetBCGSParam` copy reaches the same result by an independent route — `ldrb w8,[x21,#0x930]; cbz w8, <use the cached x20>; bl 0x9a16714` at `0x9965420`–`0x9965434` — so the red copy is what both the CPU uniform upload and the chain consume while the flag is set.
+- **Location**: VAs `0x9a167fc`–`0x9a16954`, `0x9a4f7f8`–`0x9a4f878`, `0x9965420`–`0x9965434`
+- **Interpretation**: T-46's second half resolves as "replaces while active, restores when it clears", and the replacement is not a snapshot: because `CopyFrom` runs on every pass, a plan change, share-code import or quality change *is* picked up while the effect is on — it is re-derived from the new BCGS and then re-tinted each frame. Two consequences follow for a preview. The red look is a pure function of the live BCGS plus `(red, lift)` computed below, so it can be modelled as a transform of whatever code is selected rather than as a separate style. And because the derived object carries the whole setting (E-0255), the red frame still respects the plan's Range positions and white balance; only the four keys are rewritten.
+- **Relates to**: Q-2, Q-4; E-0171, E-0190, E-0192, E-0212, E-0216, E-0254, E-0255, E-0257, E-0258; T-46; issue #143
+
+### E-0257: The red grade lerps the master and all three band keys toward a fixed `(1, 0.20, 0.16)` colour by `red` and toward zero saturation by `red`, and their brightness toward `lift`; `masterTemperature` and the Range fields are untouched
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena.ai Agent Mode)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-3, Q-4
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); `ApplyFullScreenRedKey` `0x9a4fc54`; `UnityEngine.Color.Lerp` `0xaa45ebc`; `UnityEngine.Mathf.Lerp` `0xaa69808`; `.rodata 0x3be040`, `0x3be588`
+- **Method**: Capstone 5.0.7 with E-0254's placement. Both Unity helpers were confirmed by their bodies, not by name lookup: `0xaa69808` is `b + (a−b)·clamp01(t)` (`fsub`, `fcmp`/`fcsel` clamp, `fmadd`), and `0xaa45ebc` is a four-component lerp taking `s0..s3` and `s4..s7` with the factor on the stack. `scripts/fullscreen_red_bcgs.py` check 4 asserts the seven argument repacks, each argument position from the window before each call, and that `+0x10`, `+0x18`, `+0x20`, `+0x24` are the body's only object stores.
+- **Observation**: Four calls, one per key (`copy+0x18` master, `+0x28` dark, `+0x30` middle, `+0x38` bright), each passing the same seven floats. At the first call site the caller builds the target colour from an immediate and two `.rodata` floats, then stores its own log entry:
+```
+9a4f8b8: ldr  s8, [x8, #0x40]      ; 0x3be040 = 0.20000
+9a4f8bc: ldr  s9, [x9, #0x588]     ; 0x3be588 = 0.16000
+9a4f8c8: fmov s0, #1.00000000      ; arg0 = 1.0
+9a4f8cc: fmov s3, #1.00000000      ; arg3 = 1.0
+9a4f8d0: fmov s1, s8               ; arg1 = 0.20
+9a4f8d4: fmov s2, s9               ; arg2 = 0.16
+```
+and passes `arg4 = [chain+0x934]`, `arg5 = [+0x938]`, `arg6 = [+0x93c]`. Inside the callee (`s14..s8` = `arg0..arg6`), the only object stores are:
+```
+9a4fcf0: stp  s0, s1, [x19, #0x10]  ; colour = Color.Lerp(colour, (s14,s13,s12,s11), s9)
+9a4fcfc: stp  s2, s3, [x19, #0x18]
+9a4fd30: str  s0, [x19, #0x20]      ; brightness = Mathf.Lerp(bri, s10, s9)
+9a4fd4c: str  s0, [x19, #0x24]      ; saturation = Mathf.Lerp(sat, s8, s9)
+```
+- **Location**: VAs `0x9a4f8b8`–`0x9a4f934`, `0x9a4fc70`–`0x9a4fd50`; `.rodata` `0x3be040`, `0x3be588`
+- **Interpretation**: Writing `r = red` (`+0x934`, clamped to `[0,1]`), `l = lift` (`+0x938`) and `c0 = (1, 0.20, 0.16)`, each of the four keys is rewritten as `colour ← lerp(colour, c0, r)`, `brightness ← lerp(brightness, l, r)`, `saturation ← lerp(saturation, 0, r)`. Because every key is pulled toward the *same* colour by the same `r`, `key1Δ` and `key2Δ` shrink toward zero while `key0` moves toward `c0 · l` — the grade flattens and shifts orange-red regardless of what the share code asked for, which is the behaviour a "reduced to critical health" look needs. Three consequences for the model: (a) band-selective reddening is impossible on this path, so no plan or share code can survive it; (b) the target is a fixed constant, not the frame's own colour, so the result is independent of the scene; (c) `rolloff` (`+0x93c`, `arg6`) is loaded into `s8` and never used — the saturation endpoint is a hard `0` — so it is dead on this path. `masterTemperature`, the four Range fields and the luma fields are not read or written here, so white balance and band positions survive the copy unchanged.
+- **Relates to**: Q-2, Q-3, Q-4; E-0046, E-0176, E-0178, E-0184, E-0255, E-0256; T-46; issue #143
+
+### E-0258: The red variant is reachable only from a `Recreation.Bar` controller, not from the share-code or Customize Color code; A-2 ships the same method set but its pages did not decode, so the cross-build check is open
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena.ai Agent Mode)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-4, Q-6
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); A-2.7 `libunity.so` (`4e2e723da70deefb2cb986375645ae2fcab47343472cb7fdfcb49077b4919111`); A-1.9 and A-2.6 `global-metadata.dat`
+- **Method**: Whole-section `bl` scan for callers of `SetFullScreenRedEffect` (`0x9a4fb4c`), `SetPostChain_RedEffect` (`0xb692634`), `GetFullScreenRedBCGS` (`0x9a4f7a8`) and `ApplyFullScreenRedKey` (`0x9a4fc54`), with E-0254's per-page placement applied to every candidate hit. For A-2, method rows were resolved through its own relocated pointer table, found as the largest contiguous 8-byte-stride relocation run below `0xf600000` (base `0xe9b46e0`; row 160392 → `0xf3af5f8`), and each of its pages was then probed at every `(shift, XOR 0x19 / XOR 0x9E)` placement.
+- **Observation**: In A-1, `SetFullScreenRedEffect` has exactly one caller, `SetPostChain_RedEffect`, which is called only from `OnEnable` (`0xb692534`) and `OnDisable` (`0xb692a18`); `GetFullScreenRedBCGS` has no direct caller and is reached only by the tail `b` of `GetBCGS`; `ApplyFullScreenRedKey`'s four call sites are all inside `GetFullScreenRedBCGS`. No share-code, plan or `BRColorLab` method appears anywhere in that call set. A-2's metadata carries the same five names in the same method-index neighbourhood (rows 160390–160393 plus a second `SetFullScreenRedEffect` at 194714), and its pointer table resolves the same row to `0xf3af5f8`; no placement of A-2's page `0xf3af` yielded more than ten decodable instructions under either key, so **A-2's bytes were not read**.
+- **Location**: A-1 VAs above; A-2 `0xf3af5f8`, A-2 pointer-table base `0xe9b46e0`
+- **Interpretation**: Within A-1 the red variant is outside the user's colour-filter path, so it cannot silently alter a share code or a saved plan — the copy protects the stored values (E-0255) and nothing in the filter UI can set the flag (E-0256). What it displays is *not* settled by these names: the only trigger is a `Recreation.Bar` UI controller toggling the camera chain at enable/disable time, and a class name is not evidence of what a scene shows, so this entry claims reachability only, not a visible outcome. A-2 shipping the same method set makes an identical body likely on the E-0206/E-0207 pattern, but that stays an inference until its pages are placed; the failure here is a placement problem, not an absence of the code.
+- **Relates to**: Q-4, Q-6; E-0171, E-0192, E-0206, E-0207, E-0254, E-0255, E-0256, E-0257; T-46; issue #143
