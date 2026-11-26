@@ -2,7 +2,7 @@
 
 Plain-language walkthrough of what the 1.0.60 global build does with a Customize Color / share-code look, from the 22 integers to the pixels on screen. Maths are in our own words; confidence and sources are the E-numbers. Game files stay out of this document.
 
-Companion: [FILTERLAB_MODEL.md](FILTERLAB_MODEL.md) (the preview fit we test against), [IMPORT_FLOW.md](IMPORT_FLOW.md) (how to paste a code in game).
+Companion: [FILTERLAB_MODEL.md](FILTERLAB_MODEL.md) (the preview fit we test against), [GRADE_REFERENCE.md](GRADE_REFERENCE.md) (the same pipeline as executable, tested code, with the shipped constants and a porting checklist), [IMPORT_FLOW.md](IMPORT_FLOW.md) (how to paste a code in game).
 
 ## In one paragraph
 
@@ -79,12 +79,18 @@ where `W(x) = ApplyMasterOnRuntimeData(x)` is the frame-wide Simple + white-bala
 
 Apex (Cranked), default white balance (E-0047):
 
-| Uniform | ≈ value |
-| --- | --- |
-| `key0` | `(1.137, 1.166, 0.883, 0.980)` |
-| `key1Delta` | `(0.254, 0.141, −0.042, 0.040)` |
-| `key2Delta` | `(−0.159, −0.068, 0.238, −0.020)` |
-| `keyLerp` | `(3.704, −0.111, 2.000, −2.000)` |
+| Uniform | No white balance (§3 as first written, E-0047) | Shipped (6500 K, E-0209) |
+| --- | --- | --- |
+| `key0` | `(1.137, 1.166, 0.883, 0.980)` | `(1.178, 1.140, 0.899, 0.980)` |
+| `key1Delta` | `(0.254, 0.141, −0.042, 0.040)` | `(0.263, 0.138, −0.043, 0.040)` |
+| `key2Delta` | `(−0.159, −0.068, 0.238, −0.020)` | `(−0.165, −0.066, 0.243, −0.020)` |
+| `keyLerp` | `(3.704, −0.111, 2.000, −2.000)` | `(3.704, −0.111, 2.000, −2.000)` |
+
+> **Correction (2026-11-26):** the left column was computed with the white-balance step omitted.
+> `masterTemperature` ships as 6500 K and 6500 K is not neutral after the luma normalisation
+> (E-0209), so the build computes the right column. Both are reproducible from
+> `scripts/grade_reference.py` (`temperature=None` gives the left column). See
+> [GRADE_REFERENCE.md](GRADE_REFERENCE.md) and E-0297.
 
 ## 4. Per-pixel colour (the Uber shader)
 

@@ -85,6 +85,7 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 | H-6 | Saturation is applied before tint; Saturation 100 ≈ 1.75× chroma. | L3 order supported (sat before colour multiply, E-0050); 1.75× top refuted (key 0–2, ×2 at panel 100, E-0046). All four CPU key components, including saturation, follow the adjacent-band difference chain on the built-in path (E-0176, E-0184). | E-0003, E-0046, E-0050, E-0176, E-0184, E-0193 |
 | H-7 | Brightness is an exposure gain: 0 is black, linear rise above 50 to ≈2.4× at 100 (≈3.3× for Shadows). | L3 partly refuted: key gain `1 + bri`, 0–2×, same for every zone; 2.4/3.3 are ACES+gamma artefacts (E-0051). Camera exposure is a separate stage (`2^EV` on fixed EV via `Exp2`, `1/(100·1.2·s0·s2²/s1)` on auto, or per-frame, all clamped by `max(·, 0.1)` and `ClampMatchOBAndFreeViewExposure`, E-0059, E-0187). | E-0003, E-0046, E-0051, E-0059, E-0187 |
 | H-8 | Range handles are positions in linear light; with the default highlights range (1000, 1500) the Highlights group has no effect. | L3 supported for the ramps, qualified for default Highlights: linear `saturate` ramps on Rec.709 luma (`1/(midMin−darkMax)` and `1/(brightMin−midMax)` in E-0186); default Highlights weight 0 for every *un-bloomed* LDR pixel (E-0050, E-0054), but bloom is added before the grade and the sum is not clamped, so luma can exceed 1 (E-0071) | E-0003, E-0021, E-0045, E-0047, E-0050, E-0054, E-0071, E-0185, E-0186 |
+| H-13 | A "neutral" share code is an identity grade. | **L3 refuted** for the shipped build: the neutral code `0_1_30_300_1000_1500` + four `0_0_0_1000` groups composes to `key0 = (1.0365, 0.9778, 1.0187, 1.0)` and two zero deltas, because the shipped `masterTemperature` is 6500 K and 6500 K is not neutral after the luma normalisation (E-0209). On an already-graded pixel that is `+1.9 / −1.2 / +1.0` 8-bit at worst, and a preview that treats 6500 K as identity is wrong on every code (E-0297). | E-0089, E-0209, E-0214, E-0294, E-0297 |
 | H-9 | The game is built on Unity with IL2CPP, so filter logic splits between C# (compiled native code + `global-metadata.dat`) and shaders/LUTs in asset bundles. Refined by E-0008: there is no `libil2cpp.so`; the compiled code is most likely inside a 275 MB `libunity.so`. | L2 | E-0004, E-0008, E-0010, E-0011, E-0025, E-0026, E-0061 |
 | H-10 | The filter is built on Unity's own "Shadows, Midtones, Highlights" colour adjustment (which also has 4 range values: shadows start/end, highlights start/end), probably baked into a LUT. | L3 refuted for the displayed path: no LUT sampler in `Uber` or in any of `CODPostEffectProfile`'s 15 sub-settings (E-0050, E-0188), custom BCGS uniforms (`key0`, `key1Delta`, `key2Delta`, `keyLerpData`, E-0177) into `Uber`; tone map after grade (E-0050, E-0051, E-0055). Stock Unity SMH exists unused (E-0048). | E-0004, E-0021, E-0022, E-0023, E-0027, E-0030, E-0047, E-0048, E-0050, E-0051, E-0055, E-0060, E-0177, E-0188 |
 
@@ -3905,3 +3906,106 @@ Target without a curve: `clamp(1/lum, 2^minDynamicEv, 2^maxDynamicEv)`. With `is
 - **Location**: VAs above
 - **Interpretation**: HDR display output is a platform-level switch outside the game's colour settings. No pass replaces Uber's `pow(1/2.2)` with a PQ encode, so if the PQ surface were enabled, the gamma-2.2 image would be sent to it unconverted (an inference). On SDR devices, E-0224's single gamma-2.2 result stands. What sets the flag, and code-built immediates of the PQ constants, were not checked.
 - **Relates to**: H-3; Q-2; E-0213, E-0215, E-0224
+
+### E-0294: The shipped ACES pack, scale and white point are byte-reproducible from A-1.10, and the encode constant `.rodata 0x3bdd38` is the exact float32 `1/2.2`, not a `0.4545f` spelling
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-4
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`), `.rodata` and `.text`
+- **Method**: `scripts/assemble_apk.sh`; `workspace/tools/venv` with LIEF 1.0.0 read PT_LOAD, then `scripts/grade_reference_dump.py` read each VA through it and compared the float32 words against `grade_reference.PARAMS`, failing on any mismatch. Python 3.11.2, LIEF 1.0.0 (commit d05b3499b), Capstone 5.0.7.
+- **Observation**: Six vectors and one immediate reproduce exactly:
+  ```
+  .rodata 0x3bdd84  0x3e0f5c29                    0.14000000059604645   ACES scale
+  .rodata 0x3beb78  0x3a83126f                    0.0010000000474974513 white-point epsilon
+  .rodata 0x3bdd38  0x3ee8ba2f                    0.4545454680919647   1/2.2
+  .rodata 0x3be190  0x3c23d70a                    0.009999999776482582 Range repair step
+  .rodata 0x314af0  0x3f800000 0x40000000 0x40a00000 0x40a00000        (1, 2, 5, 5)
+  .rodata 0x31be30  0x418f6d91 0x3e5b6d87 0x418adb57 0x4086db62        ACES pack
+  .text   0x998ae5c 0x42480000                    50.0                 white point
+  ```
+  `0x3ee8ba2f` is `1.0/2.2` rounded to float32 to the last bit; the `0.4545f` spelling `0x3ee8b439` occurs 0 times in the file, and the nearest distinct float32 to `0.45454545` in that neighbourhood is 16 ULPs away.
+- **Location**: A-1.10 `.rodata` `0x314af0`, `0x31be30`, `0x3bdd38`, `0x3bdd84`, `0x3beb78`, `0x3be190`; `.text` `0x998ae5c`
+- **Interpretation**: These seven numbers are the complete set of constants the displayed grade needs, so a preview can be built from them without reading the binary again. E-0189's pack, E-0166's `0.14`/`0.001` and E-0056's field identity are unchanged; the new part is the encode constant's provenance: `.rodata 0x3bdd38` is a true `1/2.2`, so the shader text's `0.45449999` is the shortest decimal spelling of that float32 rather than evidence of a rounded source literal. The *consumer* of `0x3bdd38` is still untraced (E-0203, E-0166), so the "the shader uses this exact constant" step remains L2 and rests on E-0224 excluding an sRGB surface. Reproducer: `python3 scripts/grade_reference_dump.py` (needs the assembled splits).
+- **Relates to**: H-3; Q-2, Q-4; E-0051, E-0056, E-0166, E-0189, E-0203, E-0224; T-59
+
+### E-0295: A-2's `ConstrainValue` clamps with `fmov s1, #-1.0` and `movi d1, #0`, so the lower-bound vector A-1 keeps at `.rodata 0x3118f0` is `(-1, 0, 0, 0)` in the comparison build
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-3
+- **Artifact**: A-2.7 `libunity.so` (`4e2e723da70deefb2cb986375645ae2fcab47343472cb7fdfcb49077b4919111`), VA `0x9bcb31c`
+- **Method**: `scripts/assemble_apk_a2.sh` (code splits only, both hashes verified), `unzip` of `config.arm64_v8a.apk` into `workspace/`, LIEF 1.0.0 PT_LOAD mapping (A-2's il2cpp has VA − offset = `0x4000`), Capstone 5.0.7 over `0x9bcb31c`–`0x9bcb430`. No packs, no execution, nothing committed from the game.
+- **Observation**: The body clamps each lane with a call to `0x52dc638` (`Mathf.Clamp`, three arguments in `s0`/`s1`/`s2`) and never loads a vector constant:
+  ```
+  09bcb3ac  fmov  s1, #-1.00000000     ; lower, lane 0 (brightnessOffset)
+  09bcb3b4  fmov  s2, #1.00000000      ; upper, lane 0
+  09bcb3c8  movi  d1, #0000000000000000 ; lower, lane 1 (saturation)
+  09bcb3cc  fmov  s2, #2.00000000
+  09bcb3e8  movi  d1, #0000000000000000 ; lower, lanes 2 and 3 (the two Range bounds)
+  09bcb3ec  fmov  s2, #5.00000000
+  ```
+  with `str s0, [x19, #0x20]`/`#0x24`/`#0x28`/`#0x2c` after each call, i.e. `(bri, sat, min, max)` in that order, matching E-0212's field read.
+- **Location**: A-2.7 VA `0x9bcb31c`–`0x9bcb430`; callee `0x52dc638`
+- **Interpretation**: The four lower bounds are `(-1, 0, 0, 0)` and the four upper bounds `(1, 2, 5, 5)`; A-1's upper bound is the same vector at `.rodata 0x314af0` (E-0158, E-0212) and the same compiler would not change a float constant's value between builds that E-0205 finds arithmetically identical on this whole path. So A-1's unread `.rodata 0x3118f0` is `(-1, 0, 0, 0)` as an L2 inference, and the reference model (`scripts/grade_reference.py`) uses it as an assumption it labels as such. This does **not** close T-41: reading A-1's own bytes is what that task asks for, and five data-only attempts plus the two open PRs (#120, #131) have not produced them. Reading A-1's page `0x311` under E-0061's `0x9E` rule gives non-float bytes and under `0x19` gives nothing usable, so the page is not stored in either form this corpus has already identified; per rule 1 the transform was not investigated further.
+- **Relates to**: Q-3; E-0158, E-0205, E-0212, E-0222; T-41, T-59; PRs #120, #131
+
+### E-0296: E-0172's remap table and the instruction E-0172 quotes as its source disagree for every temperature other than 6500 K; nothing in A-1 stores a different temperature, so the shipped look cannot depend on which reading is right
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2, H-12
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`), VA `0x99832d8`
+- **Method**: Re-derived both readings on paper from E-0172's own quoted excerpt and re-implemented each in float32; no new disassembly and no new immediate was read. The "nothing stores another temperature" claim is T-56's result (open PR #154, whose entries E-0282 to E-0284 are not on this branch) plus E-0089/E-0214's profile census, cited rather than re-done.
+- **Observation**: E-0172's prose gives `t < 6500 -> 6500 + (6500 - t) * 8500/6500` (decreasing in `t`, `t = 0 -> 15000`, and its table's `5800 -> 7415.38`), and its excerpt's `fmadd s0, s0, s1, s1` at `0x9983304` with `s1 = 6500` reads instead as `6500 + (t - 6500) * 6500/8500` (increasing, slope `+0.765`, `t = 0 -> 1500`). The two agree at exactly one point, `t = 6500`. Feeding E-0209's CCT column (`5800 -> 7415.38`, `7000 -> 6117.65`) through the second reading inverts its direction: 5800 K would land near 5965 K rather than 7415 K.
+- **Location**: A-1.10 VA `0x99832d8`–`0x9983378`; E-0172's excerpt lines `0x99832ec`–`0x9983318`
+- **Interpretation**: One of the two is a transcription error, and this entry does not decide which: the branch bodies were not re-read here, and the `+8500/6500` slope cannot be produced by the quoted four instructions as written, so either `s1`/`s2` are not `6500`/`8500` at that site or the excerpt is partial. It does not change any shipped pixel: every shipped BCGS record carries 6500 (E-0089, E-0214) and the BCGS constructor writes 6500 K (T-56, on the open PR #154 branch; those entries are not on this branch), which is the one temperature where both readings coincide — so the white balance E-0209 measures at 6500 K is unaffected, and `scripts/grade_reference.py` follows E-0172's table and says so at the call site. Recorded rather than "fixed" because third and fourth readings of the same four instructions already exist in this corpus and a correction should come from the bytes, not from prose.
+- **Relates to**: H-12; Q-2; E-0089, E-0172, E-0209, E-0214; T-56; issue #79, T-59
+
+### E-0297: The displayed path reproduces end to end from a share code in float32, and the neutral code is not an identity: its grade reduces to the 6500 K white-balance multiply alone
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-4
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); no game bytes are read at run time by the reproducer
+- **Method**: `scripts/grade_reference.py` re-implements the CPU key path (E-0044 to E-0046, E-0158, E-0176 to E-0178, E-0212), the native CCT→RGB fit (E-0209), the Uber per-pixel form (E-0050, E-0051) and the encode (E-0166, E-0224) in float32, then applies them to display pixels. `scripts/test_grade_reference.py` runs 40 assertions, each citing the entry it encodes. Gates: the ACES inverse round-trips to 4 decimals over `0.001…4.0`, the default Range reproduces `keyLerp = (3.7037, −0.1111, 2, −2)`, and the Apex code reproduces the `docs/HOW_IT_WORKS.md` §3 uniform table when the white balance is forced to identity.
+- **Observation**: With the neutral code `0_1_30_300_1000_1500_0_0_0_1000` × 4:
+  ```
+  key0      (1.03649, 0.97779, 1.01866, 1.0)
+  key1Delta (0, 0, 0, 0)        key2Delta (0, 0, 0, 0)
+  keyLerp   (3.7037, -0.11111, 2.0, -2.0)
+  ```
+  so the whole grade collapses to `rgb * (1.0365, 0.9778, 1.0187)` — E-0209's luma-normalised 6500 K vector. On already-graded display input (ACES and gamma undone, re-applied after) that is `(64,64,64) -> (65,63,64)`, `(158,158,158) -> (160,157,159)`, skin `(158,112,89) -> (160,111,90)`, i.e. `+1.9 / −1.2 / +0.8` 8-bit at worst. Also: the tone curve's `max(·, 1e-4)` floor makes display `0` come back as `4`; the Apex code composes to `key0 = (1.178, 1.140, 0.899, 0.980)`, not the `(1.137, 1.166, 0.883, 0.980)` printed in `docs/HOW_IT_WORKS.md` §3, which is the same code with the white-balance step removed (`temperature=None` returns it exactly); and a preview that skips the ACES inverse lifts `(64,64,64)` to `(104,101,103)`.
+- **Location**: `scripts/grade_reference.py`, `scripts/test_grade_reference.py`; prose contract in `docs/GRADE_REFERENCE.md`
+- **Interpretation**: The grade is a closed-form function of the 22 integers plus two inputs a share code cannot reach (exposure, bloom), so a preview needs no fitting and no LUT. Three consequences for Filter Lab, in order of size: the input must be taken back through ACES, not just through gamma (a 40-level error on a mid-grey otherwise); the shipped white balance is a fixed, non-identity multiply that even the "neutral" code applies, which `docs/HOW_IT_WORKS.md` §3's table and §5's recipe both omit; and the `1e-4` floor makes black non-zero. This is **not** L4: no number here has been compared with a screenshot of the running game, which stays T-9/T-34. New hypothesis **H-13** records the neutral-code claim.
+- **Relates to**: H-3, H-7, H-12, new H-13; Q-2, Q-4; E-0044, E-0046, E-0050, E-0051, E-0063, E-0064, E-0158, E-0166, E-0176, E-0178, E-0189, E-0209, E-0212, E-0213, E-0216, E-0224; T-42, T-59
+
+### E-0298: Re-implementing the key composition in float32 shows the Simple group's colour is a global factor on `key0` and both deltas, while its saturation cancels out of both delta alpha lanes
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`), VAs `0x998337c` (`ApplyMasterOnRuntimeData`) and `0x9983504` (`CalculateShaderUniformData`) as read in E-0176 to E-0178
+- **Method**: `scripts/grade_reference.py` `apply_master()` / `uniforms_from_code()`, asserted by `scripts/test_grade_reference.py`; the two tests vary one Simple field at a time and compare the resulting four uniforms. Base code is the E-0040 Apex code.
+- **Observation**: (1) Changing only Simple's **saturation** from `1000` to `1500` leaves `key1Delta.w` and `key2Delta.w` bit-identical and moves `key0.w`; (2) changing only Simple's **tint** (13 → 70) rescales each of `key1Delta`'s first three lanes by the same per-channel factor, equal to the ratio of the two swatch colours; (3) Simple's brightness and the band's own brightness enter as a product `(1 + b_band)(1 + b_simple)`, so a band at bri `+1000` with a neutral Simple is exactly twice the same band at bri `0` — where the first attempt at this model applied `(1 + b)` twice and doubled it to 4×.
+- **Location**: `scripts/grade_reference.py` (`apply_master`, `uniforms_from_code`); `scripts/test_grade_reference.py` `UniformTests`
+- **Interpretation**: Confirms E-0178's "Simple is a frame-wide factor, not a band term" in numbers a preview can be held to, and pins where it *does* and does not cancel: saturation cancels in the delta alphas (as `docs/HOW_IT_WORKS.md` §3 states) but colour does not cancel anywhere, because it multiplies each band before the subtraction. The brightness product is the one place a straightforward reimplementation goes wrong, and it is worth stating explicitly because a preview that folds band brightness into the stored key colour, then applies Simple's gain, doubles it.
+- **Relates to**: Q-2; E-0046, E-0176, E-0177, E-0178; T-59
+
+### E-0299: A-1's `.rodata` page classes `0x0`–`0x3` are stored under the same XOR `0x9E` as the `il2cpp` code pages, and they are not the pages that hide E-0212's lower bound
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-0
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`), `.rodata` `0x30e0e0`–`0xbdc6c0`
+- **Method**: Byte census over every 4 KiB `.rodata` page, keyed on `(VA>>12)&0xF`: counts of `0x00`, `0x9E` and `0x19`, then the E-0061 rule applied per class and the result searched for the `(1, 2, 5, 5)` upper-bound vector. Python 3.11.2, no disassembler.
+- **Observation**: Page classes `0x0`–`0x3` have a zero-byte share of `0.000`–`0.001` and an `0x9E` share of `0.538`–`0.547`; classes `0x4`–`0xf` have a zero share of `0.535`–`0.556` and an `0x9E` share of `0.000`–`0.005`. This is the complement of E-0205's `.rodata` census, and it is the same signature E-0061 found in code. Applying XOR `0x9E` to classes `0x0`–`0x3` makes `0x00314af0`'s `(1, 2, 5, 5)` sit in a dense float table with neighbours `(0.5, 0.25, 1.0, 1.0)`, `(0.1, 6.0, 3.0, 4.0)`, `(50, 10, 10, 2)`; the same rule turns `0x003be190`'s `0.01` into a table of `(0.01, 0.055, 0.999, 16383)`. `0x003118f0` under the rule reads `(1.2592e20, 0.0, 100084.23, 0.0)`, and the page `0x311000` decrypts to bytes with a zero share of `0.005` — i.e. it is not plaintext under `0x9E`.
+- **Location**: A-1.10 `.rodata` page classes `(VA>>12)&0xF` ∈ {0,1,2,3}; VAs `0x3118f0`, `0x314af0`, `0x3be190`
+- **Interpretation**: The `.rodata` transform is the same fixed XOR `0x9E` on the same four page classes as `il2cpp`, which extends E-0061 to data and explains why E-0212/E-0205 read `0x314af0` as plain while citing `0x3118f0` as unreadable: a *neighbouring* class-1 page is not plain. It does **not** recover the lower bound (T-41 stays open, and E-0295 supplies the value only as an inference from A-2): page `0x311000` decrypts to bytes that are still not floats, so it is either stored with an additional transform or not data at all. Recorded as L2 and as a tool fact for `.rodata` readers, not as a colour-filter value.
+- **Relates to**: Q-0; E-0061, E-0185, E-0205, E-0212; T-41, T-59
