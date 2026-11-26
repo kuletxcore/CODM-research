@@ -5920,3 +5920,47 @@ The section-wide `STRB [xN, #0x930]` scan finds 77 sites; exactly one lies in th
 - **Location**: VAs above
 - **Interpretation**: Read the ported entries with these corrections.
 - **Relates to**: Q-2; T-43; T-44; T-46; T-47; T-56; E-0209, E-0231, E-0232, E-0233, E-0253, E-0273 to E-0276, E-0281, E-0282 to E-0321
+
+### E-0410: A-1 installs the identity BCGS uniforms from one startup call: `SystemSetting.Init` → `SceneSetting.InitShaderGlobalValue` → `SetDefaultBCGSParam`, exposure, ACES, one-pass and keyword tables
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-4
+- **Artifact**: A-1.9 `global-metadata.dat` (`4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4`); A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`)
+- **Method**: `workspace/tools/venv/bin/python scripts/t55b_shader_global_init.py --selftest` and the same script with `--metadata workspace/a1/base/assets/bin/Data/Managed/Metadata/global-metadata.dat --libunity workspace/a1/arm64/lib/arm64-v8a/libunity.so` (capstone 5.0.7, LIEF 1.0.0-d05b3499b). Method VAs come from the 42-byte rows + `R_AARCH64_RELATIVE` pointer table (E-0043/E-0086); each 4 KiB `il2cpp` page gets the `VA + k*0x10000` shift whose first method has a stack prologue, with E-0061's XOR 0x9E applied on page classes 0/1/2/15; only then are `bl`/tail-`b` words read. Reproduction uses `scripts/assemble_apk.sh` (no `--packs`).
+- **Observation**: The metadata pointer table resolves `GameEngine.SystemSetting.Init` to `0x66b32c4` and `GameEngine.SceneSetting.InitShaderGlobalValue` to `0x9962a00`. Over the whole `il2cpp` section, the prologue-validated scan finds one direct caller of the latter:
+```
+066b3550  mov     x0, xzr
+066b3554  mov     x1, xzr
+066b3558  bl      #0x9962a00   <== SystemSetting.Init + 0x294
+066b355c  mov     x0, x19
+066b3560  bl      #0x66b4ef8
+```
+Inside `InitShaderGlobalValue` the tail block calls seven methods in this order (page `0x9962000` shifted `+0x10000`):
+```
+09962c0c  ldr x1, [x8, #0xb98]
+09962c14  bl  #0xaaaa3cc        ; UnityEngine.Shader.SetGlobalTexture
+09962c1c  bl  #0x9962de0        ; SceneSetting.SetDefaultBCGSParam
+09962c20  bl  #0x996310c        ; SceneSetting.SetDefaultExposureParam
+09962c2c  bl  #0x998bc3c        ; CODPostEffectProfile.get_Default
+09962c3c  bl  #0x99631ec        ; SceneSetting.SetACESParam
+09962c40  bl  #0x9963354        ; SceneSetting.OnePassUniformToggle
+09962c44  bl  #0x996353c        ; SceneSetting.InitShaderKeywordMismatchTable
+```
+- **Location**: `il2cpp` VAs `0x66b3558`, `0x9962a00`–`0x9962c54`; metadata method rows 197219 / 197520
+- **Interpretation**: The `(1,1,1,1)` / zero-vector default uploaded by `SetDefaultBCGSParam` (E-0251) is installed once during graphics-setting initialisation, together with the default exposure, ACES, one-pass toggle and keyword table, not on each frame or from the Customize Color UI. A later share-code grade reaches Uber through the separate per-frame `SetBCGSParam` path (E-0177), so a web preview's "neutral shortcut" corresponds to this startup default only when no custom plan/code has been applied.
+- **Relates to**: Q-2; Q-4; H-1; H-10; E-0177, E-0217, E-0251; T-55/T-55b
+
+### E-0411: The second `InitShaderGlobalValue` call and the look-dev `SetDefaultBCGSParam` copy have no prologue-validated caller in A-1; the apparent tail call at `0x99628e4` is a page-copy artifact
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-4
+- **Artifact**: A-1.9 `global-metadata.dat`; A-1.10 `libunity.so`
+- **Method**: same script and versions as E-0410, including its diagnostic all-shift scan; `LookDevEnvConfig` method names from typeDefinition row + method row `+0x14`; disassembly of `0xb8136a4`–`0xb813804` and `0xb815560`–`0xb815860` at page shift 0.
+- **Observation**: An all-shift word scan over `il2cpp` returns three branch words targeting the four tracked VAs: the real `bl` at `0x66b3558` (shift 0), the real `bl` at `0x9962c1c` (shift `+0x10000`), and `b #0x9962a00` at `0x99628e4` only when page `0x9962000` is read at shift `+0x20000`. At that page's prologue-selected shift (`+0x10000`) the same word is `lsl x0, x10, x9`; the method containing it, `SceneSetting.TraceCameraExposureWrite` (`0x9962500`), has a `sub sp, sp, #0x60` prologue only at `+0x10000`. Prologue-validated scans find zero direct `bl`/tail-`b` callers of `Lookdev.LookDevEnvConfig.SetDefaultBCGSParam` (`0xb815560`) or of `LookDevEnvConfig.InitShaderGlobalValue` (`0xb8136a4`). The latter body uploads vectors through generic `Shader.SetGlobal*` helpers (e.g. `bl #0xaaaa2fc`, `bl #0xaaaa398`) and never branches to `0xb815560`.
+- **Location**: `il2cpp` `0x99628e4`, `0x9962500`, `0x9962a00`, `0xb8136a4`–`0xb813804`, `0xb815560`
+- **Interpretation**: The apparent second entry into `InitShaderGlobalValue` is not evidence of a second runtime trigger: `±n*0x10000` page copies must be pinned by a method prologue before a branch word is counted (E-0322 item 6). The look-dev setter copy is not part of any static caller path in this build, so the displayed grade's default path is the `SceneSetting` copy in E-0410. This is a negative for direct branches only: an indirect delegate/reflection invocation cannot be excluded from static bytes.
+- **Relates to**: Q-2; Q-4; H-1; E-0251, E-0253, E-0322; E-0410; T-55b
