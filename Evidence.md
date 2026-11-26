@@ -5920,3 +5920,135 @@ The section-wide `STRB [xN, #0x930]` scan finds 77 sites; exactly one lies in th
 - **Location**: VAs above
 - **Interpretation**: Read the ported entries with these corrections.
 - **Relates to**: Q-2; T-43; T-44; T-46; T-47; T-56; E-0209, E-0231, E-0232, E-0233, E-0253, E-0273 to E-0276, E-0281, E-0282 to E-0321
+
+### E-0328: A-1's `Parse` helper is a UTF-16 code-unit loop with two sign bytes; `0xa93d174` is the exception-setup target of the loop-head length guards, not the overflow path
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena.ai Agent Mode coding agent), T-72 (issue #185)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: A-1.10 `lib/arm64-v8a/libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); `Parse` at VA `0xa93cf68` (E-0061 XOR-0x9E page rule; context in E-0149, E-0151)
+- **Method**: `workspace/tools/armdis.py` (lief 1.0.0, capstone 5.0.9, Python 3.11.2) disasm of `0xa93cf68`–`0xa93d45c`; every `cmp`/`cmn`/`tbz`/`tbnz`/`b.*` in the body enumerated over 2026-11-26; `IsWhiteSpace` `0xa8ed5a0` re-read separately (E-0330)
+- **Observation**: The loop head is `0xa93d018`. Each pass compares the index (`x23`) against the string length at `[x22, #0x10]` (`ldrsw` / `cmp` / `b.ge → 0xa93d174`; a second, word-sized compare in the sign-arm block does the same, `b.le → 0xa93d174`), so an index that runs past the end branches to `0xa93d174`. Code units are loaded as UTF-16 (`ldrh` from a `[x + 0x14]` slot). Leading whitespace is skipped by an unconditional `bl IsWhiteSpace` at `0xa93d040` (`tbnz w0, #0, #0xa93d414` advances the index by 1 and the error position by 2). Only two sign bytes exist: `-` at `0xa93d3c4` (sets `w28 = -1`, `w27 = 1`, index +1) and `+` at `0xa93d3d4` (sets `w27 = 0`, index +1); any other code unit reaches the digit path with `w27 = 0`, `w28 = 1`. Two feature bytes gate one-time init arms: `[0x105e0922]` at the function entry (`ldrb w8, [x20, #0x922]` at `0xa93cf90` / `tbz w8, #0, #0xa93d344` at `0xa93cf9c`; the init calls `0x446695c` with `w0 = 0x0001d4f0`, sets the byte to 1, and rejoins at `0xa93cfa0`) and `[0x105e0ef2]` inside the loop (`tbz w8, #0, #0xa93d3a8` at `0xa93d058`; the init calls `0x446695c` with `w0 = 0x00038194`, sets the byte to 1, rejoins at `0xa93d05c`). The block at `0xa93d174` loads a preallocated exception class reference (`[0x10559b48]`), stores token `0x80131500` to `self+0x4c`, and calls `0x44c7bac` then `0x314b0f0`. This entry corrects the working attribution of `0xa93d174` as the overflow path: the overflow dispatch is at `0xa93d230` (E-0329).
+- **Location**: `0xa93d018`–`0xa93d088`, `0xa93d174`–`0xa93d1e4`, `0xa93d3c0`–`0xa93d3d8`
+- **Excerpt**:
+  ```
+  00a93d018  ldrsw    x8, [x22, #0x10]
+  00a93d01c  cmp      x23, x8
+  00a93d020  b.ge     #0xa93d174
+  00a93d030  ldrh     w1, [x8, #0x14]
+  00a93d040  bl       #0xa8ed5a0
+  00a93d044  tbnz     w0, #0, #0xa93d414
+  00a93d07c  cmp      w8, #0x2d
+  00a93d084  cmp      w8, #0x2b
+  00a93d3c8  mov      w28, #-1
+  00a93d3cc  mov      w27, #1
+  00a93d3d4  mov      w27, wzr
+  ```
+- **Interpretation**: The loop structure is exactly the grammar documented in E-0151 — whitespace skip, one optional ASCII sign, then digits — and nothing more. Which mode (`style` bit 0 = TryParse) reaches `0xa93d174`, and which exception type it builds, were not traced; the token stored (`0x80131500`) is the same token the overflow arm uses (E-0329). `0xa93d230` is the failure arm that tests style bit 0 (`tbnz w8, #0, #0xa93d164` → return `w0 = 0`).
+- **Relates to**: Q-1; E-0149, E-0150, E-0151; H-1; T-72
+
+### E-0329: The Int32 rail of `Parse` rejects ±2147483648 (both signs, digit == 8 at acc == 0x0ccccccc) and admits 2147483649 for a leading '-' with the 32-bit result wrapped
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena.ai Agent Mode coding agent), T-72 (issue #185)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: A-1.10 `lib/arm64-v8a/libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); `Parse` at VA `0xa93cf68`
+- **Method**: `workspace/tools/armdis.py` (lief 1.0.0, capstone 5.0.9) disasm of `0xa93d0a0`–`0xa93d230`; every compare and branch in the accumulation path re-read on 2026-11-26. The battery (`scripts/sharecode_parser_audit.py`, E-0332) deliberately does NOT encode this deviation; it tests the documented grammar
+- **Observation**: `w26 = 10`, `w25 = 0x0ccccccc` (214748364). Each digit is `w20 = c & 0x0f` after the ASCII digit test, and accumulation is `madd w24, w24, w26, w20`. Before each multiply: `add w10, w25, #1` (`0x0ccccccd` = 214748365); `cmp w24, w10` / `b.ge → 0xa93d230` (fail) when acc > 0x0ccccccc. When `cmp w24, w25` is EQ the control branches to `0xa93d1e8` (the rail block) instead of the multiply:
+  ```
+  00a93d1e8  cmp      w20, #8
+  00a93d1ec  csel     w8, wzr, w27, ne
+  00a93d1f0  b.lo     #0xa93d1f8
+  00a93d1f4  cbz      w8, #0xa93d230
+  ```
+  d < 8 falls into `0xa93d1f8` (accepted). d == 8: `w20 == 8` is EQ, so `ne` is false and `w8 = wzr = 0` → `cbz` → `0xa93d230` — **no sign check is consulted**. d > 8 (i.e. 9): `ne` is true, `w8 = w27` (the sign flag: 1 for `-`, 0 for `+`/none) → accepted only for `-`. `0xa93d230` reads `[sp, #0x14]` and tests bit 0: set → return `w0 = 0`; clear → build a preallocated exception (token `0x80131500`) and call `0x409ab30`. The success epilogue computes `d + 0x7ffffff8` for `w27 == 0` and `-(0x7ffffff8 + d)` for `w27 != 0` (`neg w9, w20` / `madd w9, w28, w8, w9` with `w28 = -1` for `-` / `csel w8, w9, w8, ne` at `0xa93d214`–`0xa93d228`).
+- **Location**: `0xa93d0e4`–`0xa93d100`, `0xa93d1e8`–`0xa93d22c`, `0xa93d230`–`0xa93d248`
+- **Excerpt**:
+  ```
+  00a93d0e4  add      w10, w25, #1
+  00a93d0e8  cmp      w24, w10
+  00a93d0ec  b.ge     #0xa93d230
+  00a93d0f0  cmp      w24, w25
+  00a93d0f4  and      w20, w9, #0xf
+  00a93d0f8  b.eq     #0xa93d1e8
+  00a93d0fc  madd     w24, w24, w26, w20
+  00a93d214  mov      w8, #0x7ffffff8
+  00a93d220  madd     w9, w28, w8, w9
+  00a93d230  ldr      w8, [sp, #0x14]
+  00a93d234  tbnz     w8, #0, #0xa93d164
+  ```
+- **Interpretation**: At the top rail (`acc == 0x0ccccccc` on the final digit) this build (1) rejects `2147483648` and, with no sign consulted, also rejects `-2147483648` — exactly `Int32.MinValue`, which .NET `Int32.TryParse` accepts — and (2) accepts `-2147483649`, whose epilogue computes `-(0x7ffffff8 + 9)` = `-2147483649`, wrapping in 32 bits to `+2147483647`. Candidate defect in A-1's `Int32` parse. It is not observed at runtime, not cross-checked on A-2 (not extracted here), not reachable with colour-filter-relevant inputs (raw field magnitudes are ≤ 2000-ish), and it contradicts neither E-0151 (which documents `-2147483647..` boundary behaviour from the earlier pass) nor the H-1 grammar claim at the levels actually reachable by real codes. Not encoded in the battery (keeps it aligned with the documented grammar instead of one build's arms).
+- **Relates to**: E-0328, E-0151; Q-1; T-72
+
+### E-0330: `IsWhiteSpace` reads a runtime byte table; the arms are visible but the table contents are BSS and were not dumped — the expected whitespace set is corroborated, not verified
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena.ai Agent Mode coding agent), T-72 (issue #185)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: A-1.10 `lib/arm64-v8a/libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`) for the arms; expected set from .NET Unicode-category semantics (SpaceSeparator/LineSeparator/ParagraphSeparator, i.e. Zs/Zl/Zp plus the ASCII controls), corroborated by the arms — not read from any file in this task
+- **Method**: `workspace/tools/armdis.py` disasm of `0xa8ed5a0`–`0xa8ed640`; host-side probes: Python 3.11.2 `str.isspace()` and `unicodedata.category` over all 0x110000 code points; Node v22.23.4 `String(…).trim()` over all 0x110000 code points (`node-linux-x64`, run from `workspace/tools/node`)
+- **Observation**: `IsWhiteSpace` loads a byte table through `[obj+0x78]` (`ldr x8, [x8]`), indexes it with the code unit (`x9 = c & 0xffff`), and returns `0` (not whitespace) for table bytes `< 0x0B`. The `>= 0x0B` arm sets `w0 = 1`, distinguishes an ASCII range (`sub w10, w8, #0xe` / `cmn w10, #6` / `b.hi`), and special-cases `U+0085` and `U+205F` (`cmp w8, #0x85` / `ccmp w8, w9`, `w9 = #0x205f`). The table is BSS, runtime-initialized behind a feature byte at `[0x105e5e4]` (`0xa8ed624`, `w0 = 0xbb9d` via `0x446695c`); its contents were not dumped and were not inferred from any other file, so membership for every code unit is unverified. Host probes: Python 3.11.2 `isspace()` returns true for exactly `0009-000d 001c-001f 0020 0085 00a0 1680 2000-200a 2028 2029 202f 205f 3000` (29 code points, **not** FEFF); Node 22.23.4 `trim()` strips exactly `0009-000d 0020 00a0 1680 2000-200a 2028 2029 202f 205f 3000 feff` (25 code points, **not** 0085, **not** 001c-001f — ECMA-262 WhiteSpace includes `<FEFF>` but not NEL). Not whitespace in any source checked: U+FEFF (Cf) for the game arms and Python; U+200B, U+00AD, U+180E, U+202A/U+202E, U+2060, U+FFF9 (all Cf); U+001C–U+001F (Cc) for JS and the game arms. The referencesource expectation for this build is `{U+0009..U+000D, U+0020, U+0085} ∪ Zs ∪ Zl ∪ Zp`, which matches the ASCII arm and the NEL/U+205F second chance — but U+0085 reaching either arm requires the BSS table byte `>= 0x0B`, which was not verified.
+- **Location**: `0xa8ed5a0`–`0xa8ed640`
+- **Excerpt**:
+  ```
+  00a8ed5cc  ldr      x8, [x0, #0x78]
+  00a8ed5d0  and      x9, x1, #0xffff
+  00a8ed5d4  ldr      x8, [x8]
+  00a8ed5d8  ldrb     w9, [x8, x9]
+  00a8ed5dc  cmp      w9, #0xb
+  00a8ed5e0  b.hs     #0xa8ed5f4
+  00a8ed5e4  mov      w0, wzr
+  00a8ed610  cmp      w8, #0x85
+  00a8ed614  mov      w9, #0x205f
+  ```
+- **Interpretation**: The T-72 battery (E-0332) implements the referencesource set for its "game" column and marks it as such; it is **corroborated, not verified**. Python over-accepts relative to both (adds 001c-001f); JS over-accepts U+FEFF; neither host's set equals the referencesource set, which is why a reference-parser-only screen would mischaracterise paste handling. Any whitespace claim for the game stronger than "the arms at `0xa8ed5a0` exist and gate on the BSS table" is not supported by this task.
+- **Relates to**: E-0328, E-0332; Q-1; T-72
+
+### E-0331: The digit test is ASCII `0-9` on single UTF-16 code units; no Unicode `Nd` (BMP or astral) can reach the accumulator
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena.ai Agent Mode coding agent), T-72 (issue #185)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: A-1.10 `lib/arm64-v8a/libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); `Parse` at VA `0xa93cf68`
+- **Method**: `workspace/tools/armdis.py` (lief 1.0.0, capstone 5.0.9) disasm of `0xa93d0b4`–`0xa93d100`; `unicodedata` (Python 3.11.2) category dump of the Nd ranges used by the battery
+- **Observation**: The digit arm loads the code unit (`ldrh` at `0xa93d0d0`), and `sub w10, w9, #0x3a` / `cmn w10, #0xa` / `b.lo → 0xa93d148` routes any code unit outside `0x30–0x39` to `0xa93d148` (`ProcessTrailingWhitespace`), i.e. it ends digit accumulation; only `0x30–0x39` falls through to the accumulator. The accumulator digit is `and w20, w9, #0xf`, valid only for ASCII `0-9`. There is no table lookup, no `IsDigit` call, and no astral handling at this point — an astral digit (e.g. U+1D7D8) is two code units, each of which fails the ASCII test. A code unit failing the digit test branches to `0xa93d148` (`ProcessTrailingWhitespace`), which requires every remaining code unit to be whitespace; it fails on any `Nd` character, so `Arabic-Indic`, `Extended Arabic-Indic`, `Devanagari`, `Bengali`, `Kannada`, fullwidth, and astral double-struck digits all fail to parse
+- **Location**: `0xa93d0d4`–`0xa93d0e0`, `0xa93d0f4`
+- **Excerpt**:
+  ```
+  00a93d0d0  ldrh     w9, [x21, w9, sxtw]
+  00a93d0d4  cbz      w9, #0xa93d2d4
+  00a93d0d8  sub      w10, w9, #0x3a
+  00a93d0dc  cmn      w10, #0xa
+  00a93d0e0  b.lo     #0xa93d148
+  00a93d0f4  and      w20, w9, #0xf
+  ```
+- **Interpretation**: Binary-verified: only ASCII `0`–`9` are digits for `Parse`. Every Python-side parser in the battery that accepts Unicode `Nd` (E-0332) diverges here by construction; JavaScript and the generator already use ASCII-only classes. No non-digit ASCII letter (hex, sign-adjacent, etc.) can pass, and there is no hex/binary/octal prefix handling.
+- **Relates to**: E-0328, E-0329, E-0332; Q-1; T-72
+
+### E-0332: Battery results — the Python references over-accept Unicode `Nd` and underscore-free but out-of-Int32 fields; JS diverges on U+0085/FEFF; the generator parses and validates, it is not a plain field parser
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena.ai Agent Mode coding agent), T-72 (issue #185)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: A-1.10 `lib/arm64-v8a/libunity.so` for the arms cited (E-0328 to E-0331); the battery and its outputs are tooling (`scripts/sharecode_parser_audit.py`, 131-case matrix, grammar self-check of 14 cases) over `scripts/grade_reference.py` (`parse_code`, T-59), `scripts/bcgs_grade_model.py` (`parse`, T-42), `tools/webapp/grade.mjs` (`parseCode`, T-59) and the local generator checkout `workspace/tools/generator/src/lib/codm.ts` (`decode`)
+- **Method**: `python3 scripts/sharecode_parser_audit.py --selftest` (14 grammar-checker cases) then `python3 scripts/sharecode_parser_audit.py` (131 cases; matrix + divergence summary); `--json` for the per-column census. Python 3.11.2; Node v22.23.4 (`node-linux-x64` from npm; lookup via `shutil.which('node')`, fallback `workspace/tools/node/…/bin/node`); `parseCode` run with `node --input-type=module` against `tools/webapp/grade.mjs`; `decode` with `node --experimental-strip-types --no-warnings` against `workspace/tools/generator/src/lib/codm.ts` (the local checkout's `decode()` is what ran; no comparison against the generator repo's main branch was made). No game code, packs or footage executed; no game files read by the battery itself
+- **Observation**: Columns: `game` = the documented A-1 grammar (split `_`, exactly 22 parts, `[ws][+|-]digits[ws]` per field, ASCII-only digits, Int32 bounds `[-2**31, 2**31-1]`, ws = referencesource set of E-0330); `py-ref-a` = split, 22 parts, `int(p.strip(), 10)`, Int32 bound (`grade_reference.py`); `py-ref-b` = strip, split, no bound check, `int(p.strip())` (`bcgs_grade_model.py`); `js-ref` = split, 22 parts, `p.trim()`, `/^[+-]?\d+$/`, Int32 bound (`grade.mjs`); `generator` = `code.trim()`, split, 22 parts, `/^-?\d{1,5}$/`, then per-field semantic ranges (preset 0-4, enabled 0-1, …) (`codm.ts`). Divergences vs the documented grammar over 131 cases: py-ref-a **22** (all over-acceptance: Unicode `Nd` — Arabic-Indic, Extended Arabic-Indic, Devanagari, Bengali, Kannada, fullwidth, astral double-struck — and U+001C–U+001F, which `str.strip()` removes); py-ref-b **32** (the above **plus** no Int32 bound: `2147483648`, `2147483649`, 18-digit fields, int64-max fields, Arabic-Indic 2147483648/2147483649); js-ref **8** (false-rejects `U+0085 NEL` and `U+0085`-wrapped fields — ECMA-262 WhiteSpace excludes NEL; false-accepts `U+FEFF` in six positions — ECMA-262 WhiteSpace includes `<FEFF>`); generator **39** (38 over-rejections dominated by `/^-?\d{1,5}$/` and the absent `+` sign — e.g. `+5`, `0002147483647`, `2147483647`, ` 7 `, NBSP — plus out-of-range-but-Int32-legal fields such as field 8 = `9999` on the Master brightness slot, and its own `preset` bound; the one over-acceptance is a whole code padded with U+FEFF, which `String.prototype.trim()` strips). Field count: all four references require exactly 22 parts — no divergence. Underscores: all five reject (`1_0`, `1__0`, trailing/leading `_`, PEP 515 `1_000`); Python's `int()` would accept them, but `split('_')` creates extra parts first. `+2147483648` rejected everywhere; `2147483647`/`-2147483648` accepted by py-ref-a, py-ref-b, js-ref and (as part-count-bounded valid) the generator where its `\d{1,5}` permits — `2147483647` itself is rejected there by the 5-digit cap. Superset property on this battery only: py-ref-a accepted exactly the documented grammar's set plus the 22 over-acceptances listed (not proven in general).
+- **Location**: `scripts/sharecode_parser_audit.py` (case battery), 131 rows printed by the tool; mismatch census reproduced with `--json`
+- **Excerpt**:
+  ```
+  case                                         game  py-ref-a  py-ref-b  js-ref    generator
+  Arabic-Indic 123                             REJ   acc       acc       REJ       REJ
+  fullwidth 123                                REJ   acc       acc       REJ       REJ
+  U+0085 NEL                                   acc   acc       acc       REJ       REJ
+  U+FEFF both sides                            REJ   REJ       REJ       acc       REJ
+  max int32 + 1                                REJ   REJ       acc       REJ       REJ
+  preset 5 (game accepts, gated later)         acc   acc       acc       acc       REJ
+  whole code padded with FEFF                  REJ   REJ       REJ       acc       acc
+  ```
+- **Interpretation**: Answers issue #185, part 1 (non-ASCII digits): **yes** for both Python references (`int()` is `Nd`-aware); **no** for JS and the generator (ASCII-only classes). Part 2 (field-count/whitespace/overflow parity): field-count matches everywhere (22); whitespace does not — Python strips U+001C–U+001F, JS strips U+FEFF, neither strips U+0085, and the referencesource game set strips U+0085 but not U+FEFF (E-0330); overflow matches for py-ref-a and js-ref (exact Int32) but not py-ref-b (unbounded) or the generator (5-digit cap + semantic ranges, by design — it is `decode()` parse+validate, not a field parser). None of the four references is equivalent to the documented A-1 grammar over this battery. Consequences: a preview or validator built on any of them mischaracterises at least one paste corner (most importantly non-ASCII `Nd` in the Python references, and U+FEFF/U+0085 in all three). The references remain useful as *conservative* screens: py-ref-a rejected nothing the documented grammar accepts on this battery, js-ref's only false-accepts are U+FEFF positions. Nothing here licenses acceptance or rejection of anything at runtime in the game; the game-side arms are E-0328/E-0329/E-0330/E-0331, whose whitespace column is corroborated, not verified. Note for the branch: `docs/PROGRESS.md` on this branch has no T-52…T-72 rows; the colour-filter math module is unaffected by this finding.
+- **Relates to**: Q-1; H-1; E-0149, E-0150, E-0151, E-0328, E-0329, E-0330, E-0331; T-72; issue #185
