@@ -3809,3 +3809,21 @@ The other three stores are at `0xbbabca0`, `0xbbabcfc` and `0xbbabd54`. dark.min
 - **Location**: `workspace/rebuilt/census/`; rebuilt files `ba75980608414c34`, `17b3b4a7a590ee7c`
 - **Interpretation**: E-0206 now rests on exact files, and E-0208's "ships in both builds" is confirmed with object names. GPU histogram auto-exposure (E-0217) can run only in those 10 profiles, on high tiers with compute support. That includes some MP maps (NukeTown BO6, FiringRange, TrainingGround, Zoo) but no BR Graphic Style, so for most BR play the exposure in front of ACES is the CPU-set value (E-0059, E-0187). Crash, NukeTown and FiringRange `NEW_IN` set the Exposure block's `m_UseAutoExposure` = 1 with CSAE off; whether that is a CPU auto path is not traced. E-0221's fixed "w166" index holds only for 2-key exposure curves.
 - **Relates to**: H-7; Q-2; E-0059, E-0168, E-0187, E-0206, E-0208, E-0217, E-0220, E-0221; T-32
+
+### E-0224: A-1's backbuffer is not an sRGB surface on GLES3 or Vulkan, so the display sees Uber's single `pow(1/2.2)` (gamma 2.2)
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session; trace by a delegated agent, EGL attribute lists re-read in the main session)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`), native `.text`/`.rodata`
+- **Method**: Capstone 5.0.7 and `llvm-objdump` on the EGL window-context and Vulkan swapchain code. Immediate and constant searches for `EGL_GL_COLORSPACE_KHR` (`0x309D`), `_SRGB_KHR` (`0x3089`), `GL_FRAMEBUFFER_SRGB_EXT` (`0x8DB9`) and the `VK_FORMAT_*_SRGB` values.
+- **Observation**: `eglCreateWindowSurface` is called from `WindowContextEGL` (around `0x3774ef0`; call sites `0x3775058`–`0x3777974`). Its normal attribute lists hold no colour-space attribute; the second form adds the protected-content pair `0x32C0, 1`:
+```
+0041d3d0  3086 3084 3038             ; RENDER_BUFFER=BACK_BUFFER, NONE
+0041d3e0  32c0 0001 3086 3084 3038   ; + PROTECTED_CONTENT_EXT
+```
+`0x309D` is used only on an HDR branch gated by `[ctx+0xa8]` (`0x3774ff0` → `0x3775320`), with value `0x3340` (BT2020_PQ). `0x3089` (sRGB colour space) is never used. Vulkan swapchain format choice (`0x37eed44`–`0x37ef040`) searches the same UNORM list (37, 44, 51, 23, 30) with `colorSpace` 0 on both colour-space branches, and never selects 43 or 50 (`*_SRGB`). An HDR probe tries 58, 64 and 97. `GL_FRAMEBUFFER_SRGB` (cap 6) is toggled at `0x3163ce0`/`0x3163ce8` and enabled at `0x376d03c`, which affects only sRGB-format attachments. The bytes `0x376c000`–`0x376cffc` don't disassemble (likely transformed on disk); per rule 1 they are recorded as present only.
+- **Location**: VAs and `.rodata` addresses above
+- **Interpretation**: An EGL surface without `EGL_GL_COLORSPACE_KHR` is linear (no hardware encode), and Vulkan picks UNORM swapchain formats, so on SDR devices the final image is Uber's `pow(x, 1/2.2)` applied once: a pure gamma-2.2 encode, not piecewise sRGB. Stock Unity 5.6 requests an sRGB surface in Linear projects, so this custom build appears to have removed that. With E-0215, the TonemappingRT path cancels and nothing encodes twice. HDR (BT2020 PQ) devices take a different path, not analysed. L3 needs a runtime capture of the surface format, or a known-pixel comparison. Two `LinearToSRGB` GLSL snippets (`.rodata 0x374ebc`, `0x3ae094`) have unresolved users.
+- **Relates to**: H-3; Q-2; E-0051, E-0099, E-0213, E-0215
