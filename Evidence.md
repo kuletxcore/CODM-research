@@ -3905,3 +3905,47 @@ Target without a curve: `clamp(1/lum, 2^minDynamicEv, 2^maxDynamicEv)`. With `is
 - **Location**: VAs above
 - **Interpretation**: HDR display output is a platform-level switch outside the game's colour settings. No pass replaces Uber's `pow(1/2.2)` with a PQ encode, so if the PQ surface were enabled, the gamma-2.2 image would be sent to it unconverted (an inference). On SDR devices, E-0224's single gamma-2.2 result stands. What sets the flag, and code-built immediates of the PQ constants, were not checked.
 - **Relates to**: H-3; Q-2; E-0213, E-0215, E-0224
+
+### E-0234: The only writers of `_ExposueOffsetValue` are the Annihilator component's `SetSpecial` (−0.3f) and `OnDeactive` (0.0f), so the term Uber adds to `_CameraExposure` is not the CPU exposure
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.9 `global-metadata.dat` (`4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4`), A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`)
+- **Method**: Resolved the `_ExposueOffsetValue` string literal through E-0062's plumbing (string-literal table at metadata `0x108`, entry table `0x3565e88`, slot pointer table `0xf87e880` + `R_AARCH64_RELATIVE` addends) to its literal slot VA `0x1059f6c0`, then scanned every instruction word of the `il2cpp` section (E-0061 page rule applied) for an `adrp` whose page plus a following `[base, #imm]` load resolves to that slot, so the reference set is exhaustive rather than sampled. Method names from the pointer table at `0xf4c9848` (E-0043); declaring types from the 80-byte typedef table with `methodStart` at `+36` (checked against `CalculateShaderUniformData`/`ConstrainKeys` → `BCGSColorGradingSetting`). The raw split was also searched for the ASCII name. `scripts/exposure_offset_trace.py` reproduces every step with asserts.
+- **Observation**: The name occurs exactly **once** in the code split — as metadata string literal index **64,242** — and **zero** times as ASCII in `libunity.so`, so there is no native or engine-side user. Three `ldr x1, [x8/x9, #0x6c0]` loads from slot `0x1059f6c0` exist, and two of them feed `UnityEngine.Shader.SetGlobalFloat` (`0xaaaa1bc`, the `(string, float)` overload): `GameEngine.WeaponFireComponent_Annihilator.SetSpecial` (`0x69b3a94`) uploads the `.rodata` word at `0x3be890` (`0xbe99999a` = **−0.3f**), and `OnDeactive` (`0x69b40a8`) uploads 0.0 and clears the byte at `+0x7a4`. `SetSpecial` has one direct `bl` caller, `OnActive` (`0x69b396c`, inside a guarded branch); `OnDeactive` has no direct `bl` caller.
+```asm
+69b3b30  adrp x8, #0x1059f000        ; Annihilator.SetSpecial (0x69b3a94)
+69b3b3c  ldr  x1, [x8, #0x6c0]       ; "_ExposueOffsetValue"
+69b3b40  adrp x8, #0x3be000
+69b3b44  ldr  s0, [x8, #0x890]       ; 0xbe99999a = -0.3f
+69b3b48  bl   #0xaaaa1bc             ; UnityEngine.Shader.SetGlobalFloat(string,float)
+69b40e8  movi d0, #0000000000000000  ; Annihilator.OnDeactive (0x69b40a8): 0.0f
+69b40f4  ldr  x1, [x8, #0x6c0]       ; same name
+```
+- **Location**: VAs above; `.rodata 0x3be890`; literal index 64,242; literal slot `0x1059f6c0`
+- **Interpretation**: E-0187's open naming question is settled on one side: `_ExposueOffsetValue` is not carrying the CPU exposure, because nothing on the post-effect, profile or exposure path can reach it. No `Shader.PropertyToID` is cached for this name (E-0235 shows where the cached IDs live and that this name is not among them), the only literal references are the two `SetGlobalFloat` calls above, and the name does not occur in the binary outside the metadata. In a match without the Annihilator's special mode, `max(_ExposueOffsetValue + _CameraExposure, 0)` (E-0050, E-0208) therefore reduces to `max(_CameraExposure, 0)`, and a Filter Lab preview needs one exposure term, not two. While that mode is on, the frame's exposure is lowered by a flat 0.3 in the shader's own additive units — a **linear-gain subtraction, not −0.3 EV**, because the shader multiplies by the sum with no `exp2` (E-0050, E-0208); with E-0187's fixed branch at `2^EV = 1.0` that is a 0.7× frame. This also narrows E-0216's "exposure … comes from the active profile": no profile field reaches this uniform. The third reference (`0xa44f9a0`, in a function with no exact method row) only reads the name to log it. The gameplay component that writes the uniform is named here only to identify the writer (rule 1): nothing about its behaviour, timing in play, or effect on the player is analysed. Not claimed: whether a hotfix or a later download could add a writer (it would need its own copy of the name), and whether `OnDeactive` is reached by a vtable/state-machine call in every case.
+- **Relates to**: H-7; Q-2; E-0050, E-0059, E-0062, E-0187, E-0208, E-0216, E-0235; T-52
+
+### E-0235: `ShaderIDs` caches `_CameraExposure`'s property ID at static-field `+0x54` (neighbours `_TempLobbyDofRT` at `+0x50`, `_CameraExposureTexture` at `+0x58`), and `SetExposureParam` uploads the CPU gain through that slot
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.9 `global-metadata.dat` (`4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4`), A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`)
+- **Method**: Disassembled the `ShaderIDs` `.cctor` (`0xb227594`) around the literal loads for `_TempLobbyDofRT` (slot `0x105d13c8`), `_CameraExposure` (`0x105d13d0`), `_CameraExposureTexture` (`0x105d13d8`) and `_BloomTex` (`0x105d13e0`), and read which static-field offset each computed `Shader.PropertyToID` is stored into (the compiler writes a name's ID in the *next* block, so each store was matched to the `blr` that produced its `w0`). Then both `SetExposureParam` copies (`0x99657c8`, `0xb8149ec`) for the `SetGlobalFloat(int, float)` call (`0xaaaa1fc`) and the slot it loads.
+- **Observation**: Each name is turned into an int through a delegate (`bl 0x3bc8dbc`, then `blr x8` with the literal in `x0`) and stored into the `ShaderIDs` static block (`[x20+0xf50]` → `[x8+0x78]`), one word per name, in this order: `+0x48` ← (the name before `_Dof1`), `+0x4c` ← `_Dof1`, `+0x50` ← `_TempLobbyDofRT`, `+0x54` ← `_CameraExposure`, `+0x58` ← `_CameraExposureTexture`, `+0x5c` ← `_BloomTex`. The second `SetExposureParam` (`0xb8149ec`), after `CalcExposureParam` (`0xb8152c8`) and the clamps, loads `[x8, #0x54]` and calls `Shader.SetGlobalFloat(int, float)` with the gain in `s0`.
+```asm
+b2278b0  ldr  x19, [x9, #0x3d0]      ; "_CameraExposure" literal
+b2278b8  str  w0, [x8, #0x50]        ; +0x50 <- PropertyToID("_TempLobbyDofRT")
+b2278c8  blr  x8                     ; w0 <- PropertyToID("_CameraExposure")
+b2278dc  str  w0, [x8, #0x54]        ; +0x54 <- PropertyToID("_CameraExposure")
+b814ae4  fmov s0, s8                 ; SetExposureParam (0xb8149ec), computed gain
+b814af0  ldr  w1, [x8, #0x54]        ; ShaderIDs._CameraExposure
+b814af4  bl   #0xaaaa1fc             ; Shader.SetGlobalFloat(int,float)
+```
+- **Location**: `0xb227860`–`0xb227928` (`.cctor`), `0xb814ae0`–`0xb814af4` (`SetExposureParam`), static-field offsets `+0x50`, `+0x54`, `+0x58`
+- **Interpretation**: The CPU exposure of E-0059/E-0187 lands in `_CameraExposure` — the float every Uber grade program declares (E-0208) — and not in `_ExposueOffsetValue` (E-0234). The `cmp`/`b.ge` pairs in these methods against `.data 0x1083c010`/`0x1083c018` with indices near `0xaab9`–`0xdad8` read as IL2CPP metadata-usage initialisation guards (a usage count and an initialised-byte array, the same shape as the literal-init guard in every method that takes a literal), so they are initialisation checks, not debug-build, quality or mode gates; that identification is an inference from the pattern, not a second view. Unread: the writer of `_CameraExposureTexture` (`+0x58`) on the `EXPOSURE_WITH_TEXTURE` path, which stays with T-32, and the first `SetExposureParam` copy's upload, which goes through a hotfix delegate. This entry supplies no new colour maths; it only fixes which uniform carries the exposure, which is what a preview has to multiply by.
+- **Relates to**: H-7; Q-2; E-0059, E-0187, E-0208, E-0234; T-52
