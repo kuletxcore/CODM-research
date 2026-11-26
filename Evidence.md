@@ -4014,3 +4014,16 @@ u_xlat16_16 = _CameraExposure * 1.20000005;
 - **Location**: shader `Unlit/Transparent Colored DeACES 1PWeapon` (A-1 path id 1695, A-2 1697)
 - **Interpretation**: The two region builds do not differ on the displayed colour path, consistent with E-0206 and E-0223. The DeACES shader is not an inverse ACES curve: in its log2/exp2 form it raises the colour to the power 2.2 and divides by `_CameraExposure × 1.2`, so UI drawn in the scene near the first-person weapon enters the HDR buffer pre-linearised and pre-divided and comes out of Uber close to its authored colour, while still taking the ACES curve and the Graphic Style grade (L1 for that role; material and caller not traced). Open: the two unmatched shadow-caster texts.
 - **Relates to**: Q-2; T-49; E-0206, E-0220, E-0223
+
+### E-0237: In-match profile zones are BR-only distance blends: `PostProcessTransitionVolume`s in 28 BR Desert4K scenes blend into the Zombie or CodmKG profile over the outer 30% of their radius; they have no duration field
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session; census by a delegated agent, `CountShowRange` re-read in the main session)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: E-0220 rebuilt A-1 Main bundles; A-1.10 `libunity.so`
+- **Method**: UnityPy type-tree read of every `PostProcessTransitionVolume` in the rebuilt A-1 files (class name found in 28 scene bundles out of 18,951 files); profile path IDs from a manual parse of the style bundle's container, checked against E-0221's IDs; `Bin` disassembly.
+- **Observation**: Each volume serialises `use2DTransition = 1`, `transitionRadiusPercent = 0.3`, a `transitionCurve` and a `profile`, and no duration. The curve is the same everywhere: keys (0, 0, in 0, out 1) and (1, 1, in 1, out 0), clamped, which as a Hermite curve is `t + t² − t³` (computed from the keys). BR_Desert4K_LD and its 26 mode variants hold four volumes each, pointing at `Zombie_Post-EffectProfile`; BR_Desert4K_Light_CodmKG holds one, pointing at `BR_isolated_CodmKG_Post-EffectProfile`. No MP or DMZ scene has a transition volume, and `PostProcessSwitchVolume`, `BrGraphicStyleArea` and `StarLerpPostEffectSwitch` appear in no bundle data. In code, `CheckInPostProcessTransitionVolume` (`0x95bbd5c`) compares the squared distance to the volume centre with its radius, and `CountShowRange` (`0xc0ac224`) returns `1 − d/r` inside its range (`fsqrt`/`fdiv`/`fsub` at `0xc0ac2ec`–`0xc0ac2f8`, re-read in the main session), which `UpdatePostProcessParams` (`0xc0ac480`) feeds into `BCGSColorGradingSetting.Lerp` (`0x99837d4`). A separate time-based blender (`0x9904c00`) advances `t += deltaTime / [cfg+0x14]`, clamped and linear, but no serialised config for it was found.
+- **Location**: VAs above; scene bundles named above
+- **Interpretation**: The easing E-0219 found is spatial, not timed: walking into a BR zone blends the grade into the zone's profile across the outer 30% of the radius with an ease-out curve. Built-in style switches and share-code applies stay instant (E-0219). Not yet tied together: `CountShowRange`'s owner class and where `transitionCurve`/`transitionRadiusPercent` are read (L1 for that link), the volume radii, and the owner and config of the time-based blender.
+- **Relates to**: Q-6; T-47; E-0219, E-0221
