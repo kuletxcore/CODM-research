@@ -3949,3 +3949,58 @@ b814af4  bl   #0xaaaa1fc             ; Shader.SetGlobalFloat(int,float)
 - **Location**: `0xb227860`–`0xb227928` (`.cctor`), `0xb814ae0`–`0xb814af4` (`SetExposureParam`), static-field offsets `+0x50`, `+0x54`, `+0x58`
 - **Interpretation**: The CPU exposure of E-0059/E-0187 lands in `_CameraExposure` — the float every Uber grade program declares (E-0208) — and not in `_ExposueOffsetValue` (E-0234). The `cmp`/`b.ge` pairs in these methods against `.data 0x1083c010`/`0x1083c018` with indices near `0xaab9`–`0xdad8` read as IL2CPP metadata-usage initialisation guards (a usage count and an initialised-byte array, the same shape as the literal-init guard in every method that takes a literal), so they are initialisation checks, not debug-build, quality or mode gates; that identification is an inference from the pattern, not a second view. Unread: the writer of `_CameraExposureTexture` (`+0x58`) on the `EXPOSURE_WITH_TEXTURE` path, which stays with T-32, and the first `SetExposureParam` copy's upload, which goes through a hotfix delegate. This entry supplies no new colour maths; it only fixes which uniform carries the exposure, which is what a preview has to multiply by.
 - **Relates to**: H-7; Q-2; E-0059, E-0187, E-0208, E-0234; T-52
+
+### E-0236: `ApplyPlanProfile` pushes a deep copy of the same-index used Graphic Style's `BCGSColorGradingSetting` to `PlayerCamera.SetOverrideBCGS`, so a plan slot carries that style's white balance but no ACES or exposure value
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: A-1.9 `global-metadata.dat` (`4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4`), A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`)
+- **Method**: `Bin` + Capstone 5.0.7 on plain pages. Disassembled `GameUI.BRColorLabController.ApplyPlanProfile` (`0xbbae624`), `GetTargetProfiles` (`0xbbae720`), `CopyProfiles` (`0xbbab5a8`), `BCGSColorGradingSetting.CopyFrom` (`0x9984028`) and the helper tail `0xbbae834`, then followed each `bl` target through `name_at` (method rows → pointer table `0xf4c9848`). Neighbour checked: `CheckGetInitProfile` (`0xbbab268`), which E-0225 read as seeding five plan defaults from `GetUsedGraphicStyles()[i].BCGS`.
+- **Observation**: `ApplyPlanProfile(planIdx, arg)` resolves the plan's stored profiles with `GetTargetProfiles(planIdx)`, which is a five-way switch over cached profile lists; it then copies twice (`CopyProfiles`), passes the list, plan index and `arg` to helper `0x8387998`, and finally indexes `[this+0xc8]` at the plan index and tail-calls `GameEngine.PlayerCamera.SetOverrideBCGS`. `CopyProfiles` builds each element with `new` + `BCGSColorGradingSetting.CopyFrom`, and `CopyFrom` recurses into the four key sub-objects and copies the float at `+0x20` and the flag byte at `+0x11`. Nothing on this path calls ACES (`GameEngine.SceneSetting.SetACESParam`, `0x99631ec`) or the exposure setters (`SetExposureParam`, `0x99657c8`).
+```
+bbae674  bl   #0xbbae720            ; GetTargetProfiles(planIdx)
+bbae69c  bl   #0xbbab5a8            ; CopyProfiles(this, [this+0x98], target)
+bbae6b4  bl   #0x8387998            ; (target, planIdx, arg, element type)
+bbae6c4  bl   #0xbbab5a8            ; CopyProfiles(this, target, [this+0xc8])
+bbae8cc  b    #0x707f1b8            ; GameEngine.PlayerCamera.SetOverrideBCGS
+bbae760  cmp  w20, #2               ; GetTargetProfiles: 1 -> [x19+0xa0], 2 -> [x19+0xa8],
+bbae770  b.eq #0xbbae7a4            ;   3 -> [x19+0xb0], 4 -> [x19+0xb8], 5 -> [x19+0xc0], else null
+998405c  ldr  x0, [x20, #0x18]      ; CopyFrom: +0x18 (master), +0x28, +0x30, +0x38 keys
+998409c  ldr  s0, [x19, #0x20]
+99840a4  strb w8, [x20, #0x11]
+99840a8  str  s0, [x20, #0x20]      ; masterTemperature
+```
+- **Location**: `0xbbae624`–`0xbbae8cc` (`ApplyPlanProfile`, `0xbbae834`), `0xbbae760`–`0xbbae7b4` (`GetTargetProfiles`), `0x998405c`–`0x99840a8` (`CopyFrom`), `0xbbab5a8`–`0xbbab69c` (`CopyProfiles`), tail target `0x707f1b8`; `BCGSColorGradingSetting+0x20`
+- **Interpretation**: T-48's question answers yes for the base style and no for ACES/exposure. A plan slot is not a self-contained look: when it is applied the controller takes the cached profile list for that slot (seeded per E-0225 from `GetUsedGraphicStyles()[i].BCGS`, i.e. the *same index* in the active map's Graphic Style list), deep-copies it, and hands the copy to the camera as the BCGS override. Because `masterTemperature` lives in the copied struct (`+0x20`, E-0046's white-balance input), the white balance in effect follows that Graphic Style, so in a map whose used styles differ (BR maps with a non-empty `graphicStyles_EN`, E-0225) switching plan slot can shift the white balance, while in MP — where all five defaults are profile 0's BCGS — it cannot. ACES and exposure are not on this path at all: the ACES curve is `CODPostEffectProfile.ACES`/`SceneSetting` state and the exposure gain is uploaded by `SetExposureParam` (E-0234, E-0235), neither of which `ApplyPlanProfile` reaches, so E-0158/E-0159's "`ProfileIdx` does not switch Exposure/ACES/Bloom" now has a second, mechanical reason. The helper `0x8387998` was called with the list, index, `arg` and an element type; it begins by dereferencing `[type+0x18]`, so it reads as a generic collection helper, and its exact role is not claimed. Unread: the body of `PlayerCamera.SetOverrideBCGS` (`0x707f1b8`) and the meaning of `CopyFrom`'s `+0x11` byte.
+- **Relates to**: Q-6; H-12; E-0021, E-0046, E-0158, E-0159, E-0189, E-0225, E-0234, E-0235, E-0237; T-48
+
+### E-0237: A Custom Color plan is persisted as exactly 22 integers — `_ProfileIdx`, a `_Profile{n}` marker, four `_Range` luma bounds and 16 zone values — and all 16 zone values are HSV with V fixed at 1, so no stored number is a white balance
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: A-1.9 `global-metadata.dat` (`4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4`), A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`)
+- **Method**: Disassembled the plan store `GameUI.BRColorLabController.SaveToLocal_New` (`0xbbafcd0`), `SaveColorKeyToPrefs` (`0xbbb01e8`), `GetOnePlanProfileFromLocal_New` (`0xbbaba30`) and `LoadColorKeyFromPrefs` (`0xbbb0548`), decoding every literal-format slot they load from the metadata's literal list (e.g. `0x105a3898`, `0x105a38a0`, `0x105a38a8`–`0x105a38c0`, `0x105a38d8`–`0x105a38f0`, `0x105a38f8`–`0x105a3910`) and the enum-like zone names (`0x105a38f8`…`0x105a3910`). Call sites and their arguments were read at each `bl`.
+- **Observation**: `SaveToLocal_New(prefix)` writes, in order, `Format("{0}_ProfileIdx", prefix)` ← the current plan index, `("{0}_Profile{1}", prefix, idx)` ← `1`, `("{0}_Range0..3", prefix)` ← `(int)(f × 1000f)` taken from the plan's key objects (`ColorKey+0x28`/`+0x2c`, the min/max effect-luma pair), and then calls `SaveColorKeyToPrefs(prefix, zone, key)` four times with the literals `"Master"`, `"Dark"`, `"Middle"`, `"Bright"` and the key objects at `BCGS+0x18`, `+0x28`, `+0x30`, `+0x38`. `SaveColorKeyToPrefs` converts the stored colour to HSV and writes four ints `"{0}_{1}0..3"` = `(int)(h × 1000f)`, `(int)(s × 1000f)`, `(int)(key+0x20 × 1000f)`, `(int)(sat × 1000f)` via `SetCurrentPlayerInt`. The load side mirrors it: four `LoadColorKeyFromPrefs(prefix, zone, key)` calls in the same order, `HSVToRGB(h, s, 1)` into `+0x10`, `v/1000` into `+0x20` and `+0x24`, and the four `_Range` values back into the keys' `+0x28`/`+0x2c`; `GetOnePlanProfileFromLocal_New` gates the whole load on `HasCurrentPlayerKey("{0}_ProfileIdx")` and returns the defaults when the key is absent.
+```
+bbafe44  Format("{0}_ProfileIdx", prefix)   -> SetCurrentPlayerInt([this+0xd4])
+bbafecc  Format("{0}_Profile{1}", prefix, idx) -> SetCurrentPlayerInt(1)
+bbafef4  Format("{0}_Range0", prefix)      -> (int)(f * 1000) from ColorKey+0x2c
+bbb0038  SaveColorKeyToPrefs(prefix, "Master", [x22+0x18])
+bbb004c  SaveColorKeyToPrefs(prefix, "Dark",   [x22+0x28])
+bbb007c  SaveColorKeyToPrefs(prefix, "Middle", [x22+0x30])
+bbb0094  SaveColorKeyToPrefs(prefix, "Bright", [x22+0x38])
+bbb0260  bl  #0xaa46548           ; RGBToHSV(key+0x10, key+0x18)
+bbb0310  bl  #0x9ac74d8           ; SetCurrentPlayerInt("{0}_{1}0", h*1000)
+bbb038c  bl  #0x9ac74d8           ; SetCurrentPlayerInt("{0}_{1}1", s*1000)
+bbabef0  bl  #0x9ac7798           ; HasCurrentPlayerKey("{0}_ProfileIdx") gate
+bbb0680  bl  #0xaa46700           ; HSVToRGB(h, s, 1)
+bbb0700  str  s0, [x8, #0x20]     ; "{0}_{1}2" / 1000
+bbb0748  str  s0, [x8, #0x24]     ; "{0}_{1}3" / 1000
+```
+- **Location**: `0xbbafdcc`–`0xbbb0100` (`SaveToLocal_New`), `0xbbb0254`–`0xbbb04a0` (`SaveColorKeyToPrefs`), `0xbbabd30`–`0xbbabf00` (`GetOnePlanProfileFromLocal_New`), `0xbbb0600`–`0xbbb0764` (`LoadColorKeyFromPrefs`); slots `0x105a3898`–`0x105a3910`
+- **Interpretation**: The per-plan store has the same width as the share code: 1 + 1 + 4 + 16 = 22 integers (E-0063/E-0064's field order), written through the same five templates `ApplyPlanProfileCode` uses, so a share code is a plan slot's numbers, not a separate channel. It is also strictly narrower than a `BCGSColorGradingSetting`: the saved state carries no `masterTemperature` (`+0x20`), no ACES or exposure value, and no cluster of the `Master` key's own luma bounds, so those fields can only come from the profile the slot was seeded with (E-0225, E-0236). The 16 zone numbers are lossless only inside HSV-with-V=1: the code converts the colour back with `RGBToHSV` and keeps (hue, HSV saturation), so `Tint` and hue survive the round trip while any colour whose HSV value is not 1 does not (the reader rebuilds it with value 1). Scaling is `×1000` with `fcvtzs` truncation toward zero on save and an exact `/1000` on load, which matches E-0161's quantization rather than introducing a second one. The four `_Range` numbers are the four luma ramp edges of E-0186/E-0212 (each boundary stored once on each neighbouring key) and so are consistent with E-0045's `(end, end+0.1, start, start+0.1)` panel formula; which index carries which edge was not pinned, because the save and load sides read the pairs in a different order. Not claimed: whether a later `SaveCurProfiles` (its only caller) rewrites the same keys, and any behaviour of the store after a hotfix.
+- **Relates to**: Q-6; H-1, H-12; E-0045, E-0063, E-0064, E-0155, E-0161, E-0186, E-0212, E-0225, E-0236; T-48
