@@ -3980,3 +3980,29 @@ Target without a curve: `clamp(1/lum, 2^minDynamicEv, 2^maxDynamicEv)`. With `is
 - **Location**: VAs above
 - **Interpretation**: With E-0212's closed form, a Range of `(d, m0, m1, b0)` becomes `keyLerp = (1/(m0−d), −d/(m0−d), 1/(b0−m1), −m1/(b0−m1))`. Interpolating the four handles and then forming the reciprocals is **not** the same as interpolating the four `keyLerp` components, so a mid-ramp frame's band edges move non-linearly even though the handles move linearly; the same holds for the per-band products `(1+bri)·colour·L601(colour)` and for the `key0`/`key1Delta`/`key2Delta` differences, which are contrasts between two interpolated keys. Two consequences worth stating for the webapp: a preview that wants to show a transition must re-derive the uniforms from the interpolated *keys* each frame rather than cross-fading the two rendered images' uniforms, and a single still frame captured mid-transition cannot be decomposed into "X % of style A" without the transition's `t` and duration. The magnitude at the default Range is small because both endpoints share it; it is not zero when a code or zone moves the Range. Nothing here changes the steady-state model in `docs/FILTERLAB_MODEL.md` §3.
 - **Relates to**: Q-2, Q-3; E-0046, E-0176, E-0184, E-0186, E-0212, E-0285, E-0286; T-47
+
+### E-0288: `EnableAutoExposureInCurrentScene` is not a per-map authoring field: its setter recomputes it as `requested && !chain.IsEffectEnabled(9)`, tying the CPU probe path to the post-effect chain's own auto-exposure effect bit
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent; model: Arena Agent Mode's default coding model)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2, Q-6
+- **Artifact**: A-1.2 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); A-1.1 `global-metadata.dat`
+- **Method**: `tools/coi/elf_meta.py --disasm` around the two `set_EnableAutoExposureInCurrentScene` copies (`0xb81349c`, `0x9961a20`) and the one-line getter `0xb813494`; direct-`bl` cross-references decoded from real branch encodings over the whole `il2cpp` section for the setter; method names from the A-1.1 method table. The callers were resolved to owning methods from `/tmp/vamap.json` (493,116 rows, E-0043's code-pointer table).
+- **Observation**: The B copy (`0xb81349c`) is readable end to end: it loads the post-effect chain singleton (`bl 0x9a0d0c0`, `get_Instance`), calls `bl 0x9a18790` (`IsEffectEnabled`, `mov w8,#1; lsl x8,x8,x1; ldp x9,x10,[x0,#0x1a8]; tst` — a bit test on the chain's enabling mask) with `w1 = 9`, XORs the result with 1, ANDs it with the incoming `w1`, and stores the byte at `[this+0x74]`. The getter is `ldrb w0,[x0,#0x74]; ret` (`0xb813494`). The setter has **no direct caller** anywhere in the section (the state is written once at scene setup and then only flipped by the callers below). The A-pair copy is called from seven sites, all inside gameplay controller methods that bracket a special camera: `StartVTOLController+0x1f8` and `EndVTOLController+0x4a8`, `StartChopperGunnerController+0x1f8` and `EndChopperGunnerController+0x3f8`, `StartAC130Controller+0x32c` and `EndAC130Controller+0x2f4`, and `Reset+0x394` — with `w1 = 0` at the three `Start*` sites and `w1 = 1` at the three `End*` sites plus `Reset`.
+- **Excerpt**:
+  ```
+  b813558: mov      x0, xzr
+  b81355c: mov      x1, xzr
+  b813560: bl       #0x9a0d0c0        ; get_Instance (CODPostEffectChain)
+  b813564: cbz      x0, #0xb813590
+  b813568: mov      w1, #9
+  b81356c: mov      x2, xzr
+  b813570: bl       #0x9a18790        ; IsEffectEnabled(9)
+  b813574: eor      w8, w0, #1
+  b813578: and      w8, w8, #1
+  b813580: strb     w8, [x19, #0x74]
+  ```
+- **Location**: VAs above
+- **Interpretation**: This answers the "who sets it" half of T-44, and it is not a per-map asset: the field is a **runtime suppression latch**. The only writes are (a) the scripted killstreak cameras — `Start*` passes `0` and `End*` passes `1` for VTOL / Chopper Gunner / AC130, with `Reset` also passing `1` — which switch the CPU probe metering off while the player is looking through one of those views and back on afterwards, and (b) the B-copy setter, which recomputes the byte from the post-effect chain's effect bit 9 rather than from any scene or map data. So CPU auto-exposure follows the chain's own auto-exposure effect enablement, and E-0226's probe path is what runs when that bit is clear. Level is L2 rather than L3 because the A pair's `set_` VA (`0x9961a20`) resolves into the middle of a much larger routine whose field store at `0x99621bc` (`ApplyProbeAnchorForRenderers`) is a *different* `+0x74` on a *different* object (`[x19+0x220]`, a probe-anchor block, adjacent to `+0x70` and `+0x6c`), so the A-pair setter's own store was not located; the B pair is clean and self-contained. Not checked: what sets chain effect bit 9 (that is T-32's `m_UseAutoExposure` consumer side, E-0217/E-0226) and whether any asset can set the scene byte directly through a serialization path that does not go through this setter.
+- **Relates to**: Q-2, Q-6; E-0187, E-0217, E-0226; T-32, T-44
