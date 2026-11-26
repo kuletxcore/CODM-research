@@ -17,19 +17,19 @@ written to disk, and nothing is executed or patched (AGENTS.md rules 1-3).
 
 What each check asserts, and the drift that would catch it:
 
-  E-0290  `HasCustomColorProfile` (0x7e17018) is a *pure* pref read: after its hotfix-dispatch
+  E-0305  `HasCustomColorProfile` (0x7e17018) is a *pure* pref read: after its hotfix-dispatch
           prologue, its only external calls are `GamePlay.get_IsInOpenWorldGame` (the fallback)
           and the `PlayerPrefsManager` boolean getter, which is handed the literal
           "ApplyColorLabToPVP" and a `mov w2, wzr` (false) default. Fails if the fallback or the
           false default disappears, or if a third external call appears in the body.
-  E-0291  That literal has exactly three (slot, encoder) entries in metadata's string-literal
+  E-0306  That literal has exactly three (slot, encoder) entries in metadata's string-literal
           table, all sharing one relocation-filled slot (VA 0x10591ce0). Exactly one site in the
           whole `il2cpp` section materialises that slot: 0x7e170c4, in `HasCustomColorProfile`.
           The pref's writers are the `SettingsDataManager_Base.ColorLabForPVP` accessors, which
           sit on the relocated 0x9770 page and only decode at stored +0x10000 (E-0227's method).
           Fails if a second reader site appears, or if the shift that yields both a prologue
           and the pref slot changes.
-  E-0292  The consumer is not statically placed: no `R_AARCH64_RELATIVE` addend in the binary
+  E-0307  The consumer is not statically placed: no `R_AARCH64_RELATIVE` addend in the binary
           equals `HasCustomColorProfile`'s MethodInfo VA (0xf63ff58), so no interface/delegate
           table holds it; and its own class's per-type vtable block (base 1566098, count 379)
           lists 124 of the class's 285 method rows but not row 472780. Fails if either placement
@@ -52,7 +52,7 @@ STR_OFF, STR_SIZE = 0x2c9efc, 0x952a00
 TD_OFF, TD_COUNT = 0x2fb3214, 53219   # E-0086 type-definition table, 80-byte rows
 VT_TABLE = 0x29661bc                # pair 17: per-type vtable entry table (u32 words)
 
-# E-0062 literal plumbing, with the widths measured in E-0291: 67,721 * 8-byte rows from
+# E-0062 literal plumbing, with the widths measured in E-0306: 67,721 * 8-byte rows from
 # 0x108 (length, data offset) and 979,378 * 8-byte {slot, u32 encoder} entries from 0x3565e88.
 LIT_ROWS, LIT_ENT, LIT_SLOT = 0x108, 0x3565e88, 0xf87e880
 LIT_NENT = 979378
@@ -250,8 +250,8 @@ def main():
     ok = []
     print('A-1.10 il2cpp VA %#x size %#x; A-1.9 metadata %d bytes' % (b.base, b.size, len(b.meta)))
 
-    # --- E-0290 ---------------------------------------------------------------------------
-    print('\nE-0290  MatchGameUIScene.HasCustomColorProfile (%#x)' % HCCP_VA)
+    # --- E-0305 ---------------------------------------------------------------------------
+    print('\nE-0305  MatchGameUIScene.HasCustomColorProfile (%#x)' % HCCP_VA)
     seen = []
     for ins in b.dis(HCCP_VA, 0xd0):
         if ins.mnemonic == 'blr':
@@ -262,22 +262,22 @@ def main():
         print('   %#x -> %s' % (a, n))
     want = {0x7E17080: 'get_IsInOpenWorldGame', 0x7E17090: 'get_IsInPVPGame',
             0x7E170DC: 'GetCurrentPlayerBool'}
-    ok.append(('E-0290 the three resolved calls are the open-world, PVP and pref getters',
+    ok.append(('E-0305 the three resolved calls are the open-world, PVP and pref getters',
                {a: (n or '').split('.')[-1] for a, n in seen if a in want} == want))
-    ok.append(('E-0290 non-hotfix path: IsInOpenWorldGame kept in w19, PVP decides the return',
+    ok.append(('E-0305 non-hotfix path: IsInOpenWorldGame kept in w19, PVP decides the return',
                b.word(0x7E17084) == 0x2a0003f3 and b.word(0x7E17094) == 0x36000260))
-    ok.append(('E-0290 not-in-PVP returns `and w0, w19, #1` (the open-world flag)',
+    ok.append(('E-0305 not-in-PVP returns `and w0, w19, #1` (the open-world flag)',
                b.word(0x7E170E0) == 0x12000260 and b.word(0x7E170EC) == 0xd65f03c0))
-    ok.append(('E-0290 in-PVP returns GetCurrentPlayerBool(pref, false) as a tail call',
+    ok.append(('E-0305 in-PVP returns GetCurrentPlayerBool(pref, false) as a tail call',
                b.word(GETBOOL_SITE) == 0x1472C238 and b.word(0x7E170D0) == 0x2A1F03E2))
-    ok.append(('E-0290 hotfix branch: id 0x3c73b dispatched through HotfixDelegateBridge.Get, then a tail call',
+    ok.append(('E-0305 hotfix branch: id 0x3c73b dispatched through HotfixDelegateBridge.Get, then a tail call',
                b.word(0x7E17120) == 0x72A00061 and b.word(0x7E17124) == 0x9466CCA2
                and (b.word(0x7E17138) >> 26) == 0x05))
-    ok.append(('E-0290 pref literal load at 0x7e170cc is `ldr x1, [x8, #0xce0]`',
+    ok.append(('E-0305 pref literal load at 0x7e170cc is `ldr x1, [x8, #0xce0]`',
                b.word(0x7E170CC) == 0xF9467101))
 
-    # --- E-0291 ---------------------------------------------------------------------------
-    print('\nE-0291  literal %r: entries, slot, reader site' % PREF_TEXT)
+    # --- E-0306 ---------------------------------------------------------------------------
+    print('\nE-0306  literal %r: entries, slot, reader site' % PREF_TEXT)
     doff = b.meta.find(PREF_TEXT.encode(), LIT_DATA) - LIT_DATA
     rows = [r for r in range(70000)
             if struct.unpack_from('<i', b.meta, LIT_ROWS + 8 * r + 4)[0] == doff]
@@ -287,11 +287,11 @@ def main():
     vas = {b.addend.get(LIT_SLOT + 8 * s) for _, s, _ in ents}
     print('   entries %s -> slot VA(s) %s' % ([(i, hex(s), k) for i, s, k in ents],
                                               [hex(v) for v in vas if v]))
-    ok.append(('E-0291 three entries share one slot', len(ents) == 3))
-    ok.append(('E-0291 that slot resolves to %#x' % PREF_SLOT_VA, vas == {PREF_SLOT_VA}))
+    ok.append(('E-0306 three entries share one slot', len(ents) == 3))
+    ok.append(('E-0306 that slot resolves to %#x' % PREF_SLOT_VA, vas == {PREF_SLOT_VA}))
     sites = [a for a, _l, _ad, _k in scan_addresses(b, lambda a: a == PREF_SLOT_VA)]
     print('   code sites marking the slot: %s' % [hex(a) for a in sites])
-    ok.append(('E-0291 exactly one reader, 0x7e170c4', sites == [0x7e170C4]))
+    ok.append(('E-0306 exactly one reader, 0x7e170c4', sites == [0x7e170C4]))
     for label, va in (('get_ColorLabForPVP', SETTINGS_GETTER), ('set_ColorLabForPVP', SETTINGS_SETTER)):
         shift = next((k for k in (RELOCATED_PAGE_SHIFT, 0)
                       if any(ins.mnemonic == 'ldr' and '#0xce0' in ins.op_str
@@ -301,17 +301,17 @@ def main():
                  if i.mnemonic in ('bl', 'b') and i.op_str.startswith('#')]
         print('   %-20s stored %#x  placement %s  calls %s'
               % (label, va + (shift or 0), ('+%#x' % shift) if shift else 'none', calls[:5]))
-        ok.append(('E-0291 %s decodes at +0x10000 and touches the pref slot' % label,
+        ok.append(('E-0306 %s decodes at +0x10000 and touches the pref slot' % label,
                    shift == RELOCATED_PAGE_SHIFT))
 
-    # --- E-0292 ---------------------------------------------------------------------------
-    print('\nE-0292  the consumer is not statically placed')
+    # --- E-0307 ---------------------------------------------------------------------------
+    print('\nE-0307  the consumer is not statically placed')
     mi = [hex(a) for a, add in b.addend.items() if add == HCCP_MI_SLOT]
     print('   relocation addends == %#x : %s' % (HCCP_MI_SLOT, mi or 'none'))
     print('   methodPointers[%d] = %#x (row %d %r)'
           % (HCCP_MI, b.ptrs.get(HCCP_MI, 0), HCCP_ROW, b.row_name(HCCP_ROW)))
-    ok.append(('E-0292 no table places the MethodInfo', not mi))
-    ok.append(('E-0292 methodIndex 191714 -> row 472780 -> %#x' % HCCP_VA,
+    ok.append(('E-0307 no table places the MethodInfo', not mi))
+    ok.append(('E-0307 methodIndex 191714 -> row 472780 -> %#x' % HCCP_VA,
                b.ptrs.get(HCCP_MI) == b.row_va(HCCP_ROW) == HCCP_VA))
     vt = [struct.unpack_from('<I', b.meta, VT_TABLE + 4 * (MGS_VT_BASE + i))[0]
           for i in range(MGS_VT_COUNT)]
@@ -326,12 +326,12 @@ def main():
     slot_of = {r: 472754 + i for i, r in enumerate(covered)}
     missing = [r for r in (472759, 472780, 472781, 472782, 472964, 472966) if r not in slot_of]
     present = [r for r in (472783,) if r in slot_of]
-    ok.append(("E-0292 block covers %d of 285 rows; absent: {472759 Init, 472780-82, 472964, 472966}"
+    ok.append(("E-0307 block covers %d of 285 rows; absent: {472759 Init, 472780-82, 472964, 472966}"
                % len(covered),
                len(vt) == 379 and len(covered) == 124 and not has
                and missing == [472759, 472780, 472781, 472782, 472964, 472966]
                and present == [472783]))
-    ok.append(('E-0292 methodIndex 191714 is in no interfaceMethod table (see E-0292 notes)',
+    ok.append(('E-0307 methodIndex 191714 is in no interfaceMethod table (see E-0307 notes)',
                not [hex(a) for a, add in b.addend.items() if add == HCCP_MI_SLOT]))
     del covered
 
@@ -349,7 +349,7 @@ def main():
 def selftest():
     """Exercise the two decoders that gate everything else, with fixed vectors."""
     import capstone
-    # verified words from A-1 (E-0290/E-0291): 0xD0043BC8 = `adrp x8, #0x10591000` at 0x7e170c4,
+    # verified words from A-1 (E-0305/E-0306): 0xD0043BC8 = `adrp x8, #0x10591000` at 0x7e170c4,
     # 0xF9467101 = `ldr x1, [x8, #0xce0]` at 0x7e170cc
     assert adrp_target(0x7E170C4, 0xD0043BC8) == 0x10591000, 'adrp x8,#0x10591000'
     assert ((0xF9467101 >> 10) & 0xFFF) * 8 == 0xCE0, 'ldr #0xce0 offset decode'
