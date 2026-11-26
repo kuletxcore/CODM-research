@@ -3905,3 +3905,67 @@ Target without a curve: `clamp(1/lum, 2^minDynamicEv, 2^maxDynamicEv)`. With `is
 - **Location**: VAs above
 - **Interpretation**: HDR display output is a platform-level switch outside the game's colour settings. No pass replaces Uber's `pow(1/2.2)` with a PQ encode, so if the PQ surface were enabled, the gamma-2.2 image would be sent to it unconverted (an inference). On SDR devices, E-0224's single gamma-2.2 result stands. What sets the flag, and code-built immediates of the PQ constants, were not checked.
 - **Relates to**: H-3; Q-2; E-0213, E-0215, E-0224
+
+### E-0258: `TonemappingRT` exists only while `flags & mask & 0x40800000` survives, and only bit 23 of that mask is fed by a field (`CheckSupportSGSR`'s `+0x71e`, ANDed with `!UseQNSS`); a plain match frame creates no 8-bit sRGB intermediate
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent; Arena.ai Agent Mode)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-4
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); A-1.9 `global-metadata.dat` (`4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4`)
+- **Method**: `scripts/chain_flag_bits.py` (16 asserts, all passing) over the repo's existing `Bin` reader (LIEF through PT_LOAD, E-0061 XOR `0x9E` page rule, method-pointer table at `0xf4c9848`), Capstone 5.0.7. Method and field names from `global-metadata.dat` method rows (`+0x14` is `declaringType`) and from the class's own one-instruction `get_`/`set_` accessors; the `TonemappingRT` name from the string-literal list `0xd443` that `UpdateEffectRT` primes (E-0062's list plumbing).
+- **Observation**: `UpdateEffectRT` (`0x9a1b9d0`) ANDs two words, tests the mask, and only then creates the RT into `chain+0x168`:
+```
+09a1c628  ldr  w8, [x19, #0x1a8]     ; flags
+09a1c62c  ldr  w9, [x19, #0x1b0]     ; disable mask
+09a1c634  and  w8, w8, w9
+09a1c638  mov  w9, #0x40800000
+09a1c63c  tst  x8, x9
+09a1c640  b.eq #0x9a1c66c            ; no TonemappingRT
+09a1c650  ldr  x4, [x8, #0xc10]      ; literal 0x10574c10 = "TonemappingRT"
+09a1c65c  mov  w5, wzr               ; format 0 (ARGB32)
+09a1c660  mov  w6, #1                ; read/write 1
+09a1c664  bl   #0x9a14a54            ; CreateRT
+```
+`UpdateFlag` (`0x9a1e638`) is the only method that builds `+0x1a8` field by field; it starts from zero (`str xzr` at `0x9a1e694`) and ORs one bit per boolean. Of the 30 bits it can set, bits 22 and 23 are the only ones inside `0x40800000` (the other writers of the word are whole-word assignments in `SetEffectType` `0x9a1edf8`, `UpdateParam` `0x9a322a8` and `DoVRSCalc` `0x9a4f1cc`):
+```
+09a1e990  mov  w9, #0x400000        ; bit 22, ORed whenever the capture branch above is taken
+09a1e994  ldrb w10, [x19, #0x71e]   ; CheckSupportSGSR wrote it
+09a1e998  orr  x8, x8, x9
+09a1e9a0  ldrb w9, [x19, #0x730]    ; get_UseQNSS
+09a1e9a4  cmp  w9, #0
+09a1e9a8  cset w9, eq
+09a1e9ac  ubfiz x9, x9, #0x17, #0x20   ; bit 23 = (+0x71e != 0) && (UseQNSS == 0)
+```
+The mask word `+0x1b0` is `~0` in `.ctor` (`0x9a0c560`-`0x9a0c568`) and is only ever ANDed, by `InitializeSupport` (`0x9a106e0`), with six `GetDisableMask(n)` results for `n = 1, 2, 0xc, 0xf, 0x11, 8`; `GetDisableMask` (`0x9a163b4`) returns `mvn(1 << n)` unless a hotfix delegate answers. Writers of the fields: `+0x71e` and `+0x71f` only `CheckSupportSGSR` (`0x9a117fc`, `0x9a11808`), `+0x71c` only `set_UseGrabCamera` (`0x9a4a4b4`), `+0x730` only `set_UseQNSS` (`0x9a4a8e4`, which also sets dirty byte `+0x1a1`).
+- **Location**: VAs above; `+0x168` = `TonemappingRT`, `+0x1a8` = flags, `+0x1b0` = disable mask, `+0x140` = currentRT
+- **Interpretation**: The 8-bit sRGB intermediate is gated by **the spatial upscaler and a frame-rate-control path, not by any colour effect**. SGSR off and FRC off leaves the mask test at zero, and Uber then renders straight to `CameraTarget` (E-0215). E-0215's quantisation therefore applies only to the SGSR and FRC configurations; the grade arithmetic is unchanged either way. `+0x71e` is `CheckSupportSGSR`'s answer — its callees are `IsEnableSuperResolution`, `GetSuperResolutionScale`, `IsExtremeQualityUpscale` and `get_EnableSGSR` — so it reads as "vendor super-resolution is on", and bit 23 additionally requires QNSS to be off because the two upscalers are exclusive. Still open: whether any device or quality preset enables SGSR by default (a runtime setting), what `+0x330` disables (its only writers are `StartUICapture`/`EndUICapture`), and the `+0x188`/`+0x18c` RT size fields passed into `CreateRT`.
+- **Relates to**: Q-2, Q-4; H-3; E-0051, E-0168, E-0169, E-0213, E-0215, E-0224; T-45, issue #144
+
+### E-0259: `PostFinalPass` picks one of six tails, and only the four upscaler/FRC tails render Uber into `TonemappingRT`; the BCGS uniform upload is not in the final pass at all but in `UpdateParam`, next to `SetACESParam`
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-4
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`)
+- **Method**: `scripts/chain_flag_bits.py` steps 1 and 5, plus a direct-`bl` caller scan (`Bin.callers`) over the decoded `il2cpp` section; Capstone 5.0.7 on plain pages. Method names from the metadata rows.
+- **Observation**: `CODPostEffectChain.PostFinalPass` (`0x9a2c00c`) draws Uber once and then hands the frame to one of six tails, chosen in this order:
+```
+09a2c05c  bl   #0x9a1de94       ; get_UseUber - false returns without drawing
+09a2c0d0  ldrb w8, [x20, #0x730]  ; UseQNSS  -> DoPostFinalPassWithQNSS (0x9a4143c)
+09a2c108  ldrb w8, [x20, #0x71e]  ; SGSR     -> +0x71f ? WithBlit (0x9a41f34) : WithSGSR (0x9a4211c)
+09a2c158  bl   #0x9aa0f78       ; get_isFRCDualOn -> WithFRC (0x9a423f4)
+09a2c164  bl   #0x9a1e124       ; HasPostUberEffect, one level down
+09a2c1b0  b    #0x9a427f0       ; else plain DoPostFinalPass
+```
+Plain `DoPostFinalPass` (`0x9a427f0`) renders Uber to `mDeviceTarget` (`+0x18`, `orr x2, x8, #0xffffffff00000000` at `0x9a424e4`) unless `HasPostAllEffect()`/`HasPostUberEffect()`/SMAA is set, in which case it goes through `GetNextRT()`. `HasPostUberEffect` has six callers, all in this family. `TonemappingRT` (`+0x168`) is read only by these tails and created only under E-0258's mask. Separately, `GameEngine.SceneSetting.SetBCGSParam` (`0x9965324`) has six callers, and the chain's live one is `CODPostEffectChain.UpdateParam` (`0x9a31c60`), which uploads the ACES and BCGS uniforms in sequence:
+```
+09a31f7c  bl   #0x99631ec       ; SetACESParam
+09a31f84  bl   #0x9a16714       ; GetBCGS
+09a31fb8  bl   #0x9965324       ; SetBCGSParam
+```
+Nothing in the `DoPostFinalPass*` bodies calls either setter; they consume the materials Uber was already given (`UpdateParam` also reads `get_Bloom`'s fields at `0x9a321e8`-`0x9a32238`). `UpdateParam` opens by ANDing `+0x1a8` with `+0x1b0` and testing bit 14 (`tbz w10, #0xe` at `0x9a31cb4`), so the upload sits behind a flag gate.
+- **Location**: VAs above
+- **Interpretation**: Because the grade and the tone curve are uploaded before the final pass, the choice of tail cannot change the grade's inputs — it only changes where the finished pixels land (E-0215's encode/decode cancel). That is the answer to T-45 as asked: bits `0x40800000` are an upscaler/FRC routing switch, not a colour-filter switch. The correction worth carrying is that E-0215/E-0168's "final pass" framing is one level late: the uniforms are set in `UpdateParam`, so any future question about which bits gate the grade belongs in `UpdateParam`, not `PostFinalPass`. New narrow question for the board: which of the ~30 `UpdateFlag` bits gates the `SetACESParam`/`SetBCGSParam` sequence. The entry gate is bit 14, which `UpdateFlag` feeds from `+0x498` (a byte with no one-instruction accessor, so its field name is unread).
+- **Relates to**: Q-4; H-3; E-0050, E-0168, E-0215, E-0216; T-45, issue #144
