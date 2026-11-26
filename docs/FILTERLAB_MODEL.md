@@ -103,6 +103,21 @@ rgb = max( x(ax+b) / (x(cx+d) + 0.14), 1e-4 )    // x = the clamped pixel
 rgb = pow(rgb, 1/2.2)                            // single encode; backbuffer is not sRGB
 ```
 
+### 2.1a Blends: what the CPU does while a profile is in flight (T-47, E-0235 to E-0237)
+
+The four uniforms above are rebuilt from whichever profile the post-effect component currently points at. That pointer is not always a finished profile: a three-field record under `+0xe0` holds a blend.
+
+| Field | Meaning | Read as |
+| --- | --- | --- |
+| `[+0xe0] + 0x10` | float progress `f` | every consumer tests `f < 1.0` **strictly**; `f ≥ 1` means "finished, use the target" |
+| `[+0xe0] + 0x18` | target `CODPostEffectProfile` | what the grade uses once `f ≥ 1` |
+| `[+0xe0] + 0x20` | source profile | kept for the reverse blend |
+
+- **The grade re-reads this record every frame.** `SetBCGSParam` calls `GetBCGS`, then computes the uniforms from the result, so a mid-blend frame is graded with the **interpolated** profile, not with a stale one and not with a shader-side fade (E-0236).
+- **So a preview must interpolate settings, then recompute.** Lerp the `CODPostEffectProfile` sub-settings (the ring/radial-blur/distortion/exposure groups and the four colour keys), then run §2.1 steps 2–4 again. Do **not** average `key0/key1Δ/key2Δ` or `keyLerpData`: `keyLerpData` is a reciprocal of the band edges (E-0212), so the average of two uniforms is not the uniform of the average.
+- **Two drivers, no shared state.** The style blend ramps `[+0xe0]+0x10` by `dt / duration`, `duration = [cfg+0x14]` in seconds; the zone/range blend keeps its own progress (`+0x78`) and its weight is `1 − sqrt(sqrDist)/radius`, clamped. Both are linear in time or distance, not eased (E-0236).
+- **Where a preview stops.** `duration` is per-trigger-zone asset data (`[cfg+0x14]`), not a compiled constant and not in the share code, so "how fast does a zone fade in" is unreadable from the code alone. And `Lerp 0x73b1488`, the only writer of the fraction, has no direct caller in the readable image, so *what* starts a style blend is unproven (E-0236).
+
 `_aces_pack` is uploaded as the profile's stored quadruple **× 0.14**, which cancels the shader's `+0.14`; the shipped quadruple is `(17.9285, 0.214285, 17.3571, 4.21428)`, i.e. Narkowicz `(2.51, 0.03, 2.43, 0.59)` over `0.14` (E-0056, E-0188, E-0189). On tiers without the R11G11B10F target the grade and the ACES stage are stripped and a separate one-pass curve runs instead (E-0095, E-0102).
 
 Three things Filter Lab's model does differently, and what each costs, are quantified in §6. Two are worth stating here because they change the *shape*, not a constant:

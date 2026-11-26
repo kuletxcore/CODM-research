@@ -4050,3 +4050,95 @@ keyLerp    (3.704, -0.111, 2.000, -2.000)   <- agrees
 - **Location**: `scripts/bcgs_grade_model.py`; `.github/workflows/check.yml`
 - **Interpretation**: This is the T-42 deliverable in executable form. It turns the prose chain in docs/HOW_IT_WORKS.md §2–4 into a float32 program with regression gates, so a disagreement with the webapp can be localised to one stage instead of argued about. The `> 1` display value above shows the model does not clip at the ACES stage; only the final 8-bit write does. It is not an L4 claim: nothing here is compared with a game screenshot.
 - **Relates to**: Q-2, Q-4; E-0045, E-0046, E-0050, E-0051, E-0056, E-0176, E-0184, E-0188, E-0209, E-0212, E-0213, E-0224; H-3, H-7, H-8, H-12
+
+### E-0235: The `[+0xe0]` blend record is one object with the progress fraction at `+0x10`, target at `+0x18` and source at `+0x20`; every reader branches on `fraction < 1.0`, and in the readable image exactly one site writes the fraction
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena.ai Agent Mode)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.10 `lib/arm64-v8a/libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); A-1.9 `global-metadata.dat` (`4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4`)
+- **Method**: `Bin`/Capstone 5.0.7 with `workspace/recon/dv.py` for targeted disassembly and a resyncing linear sweep (`scripts/text_sweep.py`, `frac-read` and `frac-write` modes) for whole-image patterns, because `capstone.disasm(whole_text)` stops at the first word it cannot decode (see E-0237). Method names from `elf_meta.py methods` and the row→VA table. Sweep pattern for the readers: `fmov s0, #1.0` → `ldr s1, [xN, #0x10]` → `fcmp s1, s0`.
+- **Observation**: the writer, in `0x73b1488` (`Lerp`, dtype 100684947), which is the last block before the function returns:
+```asm
+0x73b1dcc  bl   CopyFrom 0x998bea0          ; lerpProfile <- current
+0x73b1dec  str  x20, [x8, #0x18]!           ; this = target profile   (inlined set_TargetProfile 0x98fd13c)
+0x73b1e38  str  x21, [x8, #0x20]!           ; from = previous profile (inlined set_FromProfile 0x98fd194)
+0x73b1e88  str  s8,  [x8, #0x10]            ; fraction <- the `t` argument
+```
+  and the reader, `GetBCGS` `0x9a16714` (dtype 100778046):
+```asm
+0x9a16740  ldr   x8, [x19, #0xe0]
+0x9a16744  cbz   x8, 0x9a16760              ; no record -> [this+0xd0]
+0x9a16748  fmov  s0, #1.00000000
+0x9a1674c  ldr   s1, [x8, #0x10]            ; fraction
+0x9a16750  fcmp  s1, s0
+0x9a16754  b.lt  0x9a16824                  ; fraction < 1:  bl get_LerpProfile 0x998bd18
+0x9a16758  ldr   x0, [x8, #0x18]            ; fraction >= 1: the target profile
+```
+  The same three-instruction test occurs **22 times** in the 179 MB `il2cpp` text, in `DoLerp` (`0x99067e8`), `get_realProfile` (`0x9a0f1e4`), `CheckSupportGodRay` (`0x9a10d68`), `CheckSupport` (`0x9a115a8`), `CheckSupportBloom` (6 sites), `GetBCGS` (2), `Update` and `UpdateParam` (2 each) at `0x9a306d4`–`0x9a31f2c`, `UpdateGodRayParam`, and the two bloom getters — i.e. every consumer of the post-effect profile, not just the grader. `get_LerpProfile` `0x998bd18` (dtype 100778178) and `get_Default` `0x998bc3c` (dtype 100778177) take no `this` in AArch64 (`x0 = x1 = xzr` at both call sites): they are static accessors returning the shared singleton.
+- **Location**: VAs above; sweep in `scripts/text_sweep.py` (`frac-read`; `--check` re-runs the count)
+- **Interpretation**: The layout is a three-field record, not a nested struct: `+0x10` float progress, `+0x18` target `CODPostEffectProfile`, `+0x20` source. The predicate is a **strict** `fraction < 1`, so `f = 1` and any value above it read as "finished", and a negative fraction reads as "not finished" and would hand back the lerp copy — a port must clamp, the game does not have to because `Lerp` clamps its own argument before storing it (E-0236). Ownership matters for T-33/T-47: the fraction is not advanced by the post-effect component or by `ApplyPostEffectProfile` (`0x9a16a9c` writes only `+0x18` via `set_TargetProfile`), it is advanced by one `Lerp` entry point that also writes both profile pointers, which makes "start a blend" and "advance a blend" the same call. That is a single-caller write in a 179 MB image, so the L3 caveat is narrow but real: a hotfix or a method on a relocated page could also write `+0x10`.
+- **Relates to**: Q-2; E-0219; T-33, T-47
+
+### E-0236: A blend **can** be mid-flight while the frame is graded, because the grade path re-reads the blend record every frame: `SetBCGSParam` calls `GetBCGS` and computes the uniforms from whatever it returns, and there are two independent blend drivers (style blend on the fraction, zone/range blend on its own timer)
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena.ai Agent Mode)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-6
+- **Artifact**: A-1.10 `lib/arm64-v8a/libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`)
+- **Method**: Disassembled the four callers of `ApplyPostEffectProfile` and the three callers of `SetBCGSParam 0x9965324` (dtype 100814079), followed each blend driver's ramp arithmetic, and read the duration field out of the trigger-zone config list. All VAs from `elf_meta.py methods`.
+- **Observation**: the grade path re-reads the record on every call, `SetBCGSParam 0x9965324`:
+```asm
+0x9965420  ldrb  w8, [x21, #0x930]        ; skip if the component is disabled
+0x9965430  bl    GetBCGS 0x9a16714        ; -> the lerp copy, or the target
+0x9965434  mov   x20, x0
+0x9965454  bl    CalcUniforms 0x9983504   ; key0/key1/key2/keyLerp from THAT profile
+```
+  Driver 1, the style blend, `0x73b1488` `Lerp`: `t` arrives in `s0`, is stored to `+0x10` (E-0235), then `DoLerp 0x73b23c0` writes the interpolated sub-settings, and the same call ends with `SetBCGSParam`. It has **no** direct caller in the readable image. Driver 2, the zone/range blend, `Update` `0xc0ac0d0`–`0xc0ac1bc`:
+```asm
+0xc0ac170  bl    CountShowRange 0xc0ac224
+0xc0ac1a0  fmov  s0, #1.00000000
+0xc0ac1b0  fcsel s0, s0, s8, gt           ; clamp01(...)
+0xc0ac1b8  fcsel s0, s1, s0, mi
+0xc0ac1bc  bl    UpdatePostProcess 0xc0ac36c -> SetBCGSParam
+```
+  with `CountShowRange` returning `1 − sqrt(sqrDist)/radius`, and the ticker's own time ramp in `Update` `0x9904e48`–`0x9904eb0`:
+```asm
+0x9904e60  ldr   s9, [x8, #0x14]           ; duration, seconds
+0x9904e8c  fdiv  s0, s8, s9                ; deltaTime / duration
+0x9904e9c  fadd  s0, s10, s0               ; progress + that
+0x9904eac  fcsel s0, s2, s1, mi            ; clamp to [0, 1]
+0x9904eb0  str   s0, [x19, #0x78]          ; the ticker's own progress
+```
+- **Location**: VAs above; `Lerp 0x99053f4` (ticker, `t` at `+0x78`), `UpdatePostProcess 0xc0ac36c`, `UpdatePostProcessParams 0xc0ac480`, `CountShowRange 0xc0ac224`
+- **Interpretation**: The answer to both halves of T-47 is **yes**. A blend is not a shader-side fade and not a queued swap: the CPU re-reads the blend record at grade time, so a mid-blend frame is graded with a profile that is itself the interpolated one, and `0 < f < 1` coexists with grading for the whole blend. Two drivers can be mid-flight at once and they do not share state — the style blend owns `[+0xe0]+0x10`, the zone/range blend owns its own `+0x78` and lerps into its own `BCGSColorGradingSetting` before pushing it. Consequences a webapp must copy: (1) interpolate the **profiles**, then recompute `key0/key1Δ/key2Δ/keyLerp` — never interpolate the uniforms, since `keyLerp = (1/(m0−d), …)` is a reciprocal of the band edges (E-0212) and a straight average of two uniforms is not the uniform of the average; (2) the zone ramp is `1 − dist/radius`, linear in distance, and the enter ramp is `dt/duration` clamped, linear in time; (3) duration lives in the trigger-zone config (`cfg+0x14`), i.e. per-zone asset data, not a compiled constant, so a preview's "blend speed" is a per-zone setting it cannot read from the share code. Everything here is L3; the one gap is that the style driver's caller list is empty, so **what** calls `Lerp 0x73b1488` (a hotfix, a UI action, or a serialized Unity message) is unproven.
+- **Relates to**: Q-2, Q-6; E-0212, E-0219, E-0235; T-33, T-47
+
+### E-0237: Correction — `0x9a0c4b0` is not the blend record's constructor; it belongs to a class that stores the float pair `(100, 150)` at `+0x18`, and two tooling traps (Capstone stops at the first undecodable word; `elf_meta.type_def` misreads type indices)
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena.ai Agent Mode)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.10 `lib/arm64-v8a/libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); A-1.9 `global-metadata.dat` (`4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4`)
+- **Method**: Followed the constructor's own class-pointer load, read the `.rodata` literal it copies, and compared with what `set_TargetProfile 0x98fd13c` stores at the same displacement. Then re-ran two sweeps that had returned implausible results and checked the disassembler's coverage.
+- **Observation**: the constructor's own body:
+```asm
+0x9a0c4b0  .ctor
+0x9a0c4e4  adrp  x8, #0x3bb000
+0x9a0c4ec  ldr   d0, [x8, #0x3c0]      ; .rodata 0x3bb3c0 = 100.0, 150.0
+0x9a0c4f0  ldr   x0, [x9, #0x730]      ; its own class pointer, 0x1044e730
+0x9a0c4f4  str   d0, [x19, #0x18]      ; a pair of floats
+```
+  against the setter that the blend record actually uses, `set_TargetProfile 0x98fd13c`: `str x1, [x0, #0x18]!` — a managed object reference at the same displacement. And the two tooling traps, measured:
+```
+capstone.disasm(whole 179,512,660-byte text)  -> 1993 instructions, stops at 0x450effc
+resyncing 4-byte sweep, same text            -> 22 matches for the +0x10 test (E-0235)
+elf_meta.Metadata.type_def(100779139)        -> unpack_from needs 8,112,347,916 bytes (buffer 63,951,972)
+```
+- **Location**: `0x9a0c4b0`, `.rodata 0x3bb3c0`, `0x98fd13c`; `scripts/text_sweep.py`, `tools/coi/elf_meta.py:122`
+- **Interpretation**: Two claims from the T-47 reconnaissance are withdrawn. First, `0x9a0c4b0` cannot be the blend record's constructor: it initialises `+0x18`/`+0x1c` with `(100.0, 150.0)`, which are a range pair, and the same `+0x18` slot holds a profile pointer everywhere else; its class pointer (`0x1044e730`) is also not the one the profile setters use. The blend record is therefore constructed somewhere this image does not reach (the type row 160949's declaring type has only this one method bound), and its `+0x10` starts at whatever `set_instance_Profile 0x9a0f18c` hands it. Treat "fraction initial value = 0" as **unproven**. Second, the tooling: `Bin.code` is 179 MB of decoded text that is not uniformly decodable, so any `for ins in md.disasm(b.code, b.base)` sweep silently truncates after a few kilobytes — two of this session's sweeps returned 0 hits for that reason alone, and the same trap applies to `sweep`-style scripts written by other agents. The reliable form is a 4-byte resyncing loop (or a byte-word filter), as used for E-0235's 22-site count. Both caveats are recorded here rather than only in a chat log so a later agent does not trust a zero-hit result from a single `disasm` pass.
+- **Corrects**: the 2026-11-26 T-47 reconnaissance notes, which recorded `0x9a0c4b0` as the blend record's constructor (`+0x18` from `.rodata 0x3bb3c0`)
+- **Relates to**: Q-2; E-0235, E-0236; T-47
