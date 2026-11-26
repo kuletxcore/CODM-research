@@ -3424,3 +3424,25 @@ DMZ_PlanProfiles{0}_ProfileIdx
   ```
 - **Interpretation**: This is nighttime BR, so it is in the same broad setting as E-0103, but this footage cannot show whether the match was one of the three capped modes (`PVP_NIGHT_TDM`, `PVP_NIGHT_INF`, `PVP_BR_CAT`) or ordinary `PVP_BR` with night lighting. E-0103's cap would only pull Very High/Extreme (`>= 5`) down to High (`4`); it would not make Low look like Max, so a Low-vs-Very-High difference is expected either way. Sharper water and deeper shadows on Very High are consistent with lighting/reflection quality, texture LOD, or a different tone-mapping path (E-0102 one-pass vs full Uber, including bloom). The nearly equal mean luma argues against a simple global exposure lift. The 4K YouTube encode and unmatched High/Max shots cannot test whether High, Very High and Max collapsed together, so this does not confirm or refute the night cap, and it is not a same-device owner capture (T-19 / issue #59 stay open). The creator's "basic one" reply is consistent with no posted share code; the colour differences are not attributed to a custom filter. The `120 FPS` overlay and the later "60 fps" comment are both recorded as written and are not reconciled here.
 - **Relates to**: Q-6, E-0102, E-0103, E-0169, E-0196, E-0197, E-0198, E-0199, T-19
+
+### E-0203: `.rodata 0x3bdd38` (`1/2.2`) is read only by Unity `.text` linear-to-sRGB helpers and one `il2cpp` `Mathf.Pow` tail-branch (`0xda35dd8`), not by any BCGS/ACES setter
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode
+- **Level**: L3
+- **Status**: supported
+- **Question**: Q-2
+- **Artifact**: A-1.2 (`libunity.so`)
+- **Method**: Scanned all executable sections (`.text`, `il2cpp` with E-0061 page-XOR `0x9E` applied, `.plt`) of `libunity.so` using `lief` 1.0.0 and `capstone` 5.0.9 for `ADRP` instructions targeting page `0x3bd000` followed within 8 instructions by offset `0xd38` (`.rodata 0x3bdd38`, float32 `0x3ee8ba2f` = `0.45454547`). Disassembled the `il2cpp` match and representative `.text` matches.
+- **Observation**: `.rodata 0x3bdd38` holds `0x3ee8ba2f` (`0.4545454680919647`). Scanning `.text` (`0x3127a00`–`0x450d0dc`) finds 24 `adrp x*, #0x3bd000` + `ldr s*, [x*, #0xd38]` pairs (e.g. `0x3244aa0`, `0x32450a0`, `0x3266064`, `0x3277ec4`, `0x32b233c`, `0x3356b2c`, `0x34e0ce0`, `0x34e4518`, `0x3bbe8f8`), which call native `powf` (`0x4015a44`) alongside `0x3be848` (`12.92f`) in Unity's piecewise linear-to-sRGB conversion helpers. Scanning `il2cpp` (`0x450d0dc`–`0xf03f630`) finds 1 `ldr s1, [x8, #0xd38]` site at `0xda35dd8` (`0xda35de0: ldr s1, [x8, #0xd38]`, `0xda35dec: b #0xc4ba5a0`, tail-branching to `Mathf.Pow`). None of the `SetACESParam` (`0x99631ec`, `0x9966c68`, `0xb8146fc`, `0xb815454`), `SetBCGSParam`, or `CalculateShaderUniformData` paths reference `0x3bdd38`.
+- **Location**: `.rodata 0x3bdd38`; `.text` e.g. `0x3244aa0`, `0x3bbe8f8`; `il2cpp 0xda35dd8`
+- **Excerpt**:
+  ```
+  0da35dd8  adrp  x8, #0x3bd000
+  0da35ddc  ldp   x30, x19, [sp, #0x10]
+  0xda35de0 ldr   s1, [x8, #0xd38]
+  0da35de4  fmov  s0, s8
+  0da35de8  ldr   d8, [sp], #0x20
+  0da35dec  b     #0xc4ba5a0
+  ```
+- **Interpretation**: Confirms that `.rodata 0x3bdd38` (`1/2.2`) is used by CPU-side Unity linear-to-sRGB helpers and one `il2cpp` `Mathf.Pow` site, not by the CPU BCGS/ACES uniform setters. On the Graphic Style / Uber grade path, the `pow(1/2.2)` encode is performed on the GPU inside `CODM/PostEffect/Uber` (E-0051).
+- **Relates to**: E-0166, E-0051, T-20c, Q-2
