@@ -77,7 +77,7 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 
 | ID | Claim | Current level | Entries |
 | --- | --- | --- | --- |
-| H-1 | The share code is 22 integers: preset slot, enabled, 4 Range values (shadows handle, shadows falloff, highlights handle, highlights falloff), then 4 groups (Simple, Shadows, Midtones, Highlights) of `hue_tint_brightness_saturation`. | L3 in shape, count, order and runtime clamps: 22 decimal ints joined by `_` (E-0063, E-0064, E-0180), copied verbatim on Share (E-0155); no literal neutral 22-int code ships in A-1.1 (E-0164, E-0165). Field 0 (`ProfileIdx`) must be in `0..4` or `CheckSinglePlanProfile` / `ApplyCustomColor` fall back to unmodified scene defaults and selects `CurProfiles[ProfileIdx]` into `m_OverrideBCGS` without mutating profile assets (E-0156, E-0191, E-0192); field 1's integer value is ignored on read (`HasCurrentPlayerKey` only; E-0156). Import rejects the whole code on first bad field and stores `0` from that field onward (E-0149), has no range checks (E-0150), and accepts `[ws][+|-]digits[ws]` per field (E-0151). Groups are Master/Dark/Middle/Bright; Range/falloff clamp to `<= 5000` with `+10` monotonic separation in the shader (E-0158) and `[0, 1000]` in the UI (E-0159), while `Hue` outside `[-166, 1166]` with `Tint != 0` collapses to black (E-0157). | E-0002, E-0042, E-0044, E-0045, E-0049, E-0061 to E-0064, E-0149 to E-0165, E-0180, E-0191, E-0192 |
+| H-1 | The share code is 22 integers: preset slot, enabled, 4 Range values (shadows handle, shadows falloff, highlights handle, highlights falloff), then 4 groups (Simple, Shadows, Midtones, Highlights) of `hue_tint_brightness_saturation`. | L3 in shape, count, order and runtime clamps: 22 decimal ints joined by `_` (E-0063, E-0064, E-0180), copied verbatim on Share (E-0155); no literal neutral 22-int code ships in A-1.1 (E-0164, E-0165); the shipped default BCGS uniform set is `key0=(1,1,1,1)` plus three zero vectors, an exact identity under E-0050's formula (E-0251). Field 0 (`ProfileIdx`) must be in `0..4` or `CheckSinglePlanProfile` / `ApplyCustomColor` fall back to unmodified scene defaults and selects `CurProfiles[ProfileIdx]` into `m_OverrideBCGS` without mutating profile assets (E-0156, E-0191, E-0192); field 1's integer value is ignored on read (`HasCurrentPlayerKey` only; E-0156). Import rejects the whole code on first bad field and stores `0` from that field onward (E-0149), has no range checks (E-0150), and accepts `[ws][+|-]digits[ws]` per field (E-0151). Groups are Master/Dark/Middle/Bright; Range/falloff clamp to `<= 5000` with `+10` monotonic separation in the shader (E-0158) and `[0, 1000]` in the UI (E-0159), while `Hue` outside `[-166, 1166]` with `Tint != 0` collapses to black (E-0157). | E-0002, E-0042, E-0044, E-0045, E-0049, E-0061 to E-0064, E-0149 to E-0165, E-0180, E-0191, E-0192, E-0251 |
 | H-2 | Hue is stored as `swatch × 125 + slider × 1.25` over 8 swatches 45° apart. | L3 supported with wrap/truncation caveats: 8 swatches × 45°, `H = (swatch + slider) × 45 / 360` (E-0044, E-0163) quantized via `fcvtzs(H × 1000)` toward zero rather than `RoundToInt` (E-0161). Red@100 and Orange@0 both store `125` and reopen as Orange@0; `Hue = 1000` and `Tint = 0` reopen as Red@0, and `TintBar` floors at `1%` (`10` raw) when reopened (E-0160). | E-0002, E-0044, E-0160, E-0161, E-0163 |
 | H-3 | Grading runs in linear HDR light **before** a Reinhard-style tone map (`v = l / (1 − l)` undoes it). | L3 refuted as written (Reinhard): grade runs in linear light before an ACES-family tone map + `pow(1/2.2)` (E-0050, E-0051). The `+0.14` denominator is a `.rodata` load multiplied into the four settings fields on upload (`_aces_pack = (a,b,c,d)×0.14`, E-0056, E-0166). The Narkowicz literals `2.51/0.03/2.43/0.59` are absent from the binary (E-0057, E-0077), yet `CODPostEffectProfile.ACES` (`SimpleACESSetting` + `RuntimeData.Default()`) loads the 6-digit Narkowicz/0.14 defaults `(17.9285f, 0.214285f, 17.3571f, 4.21428f)` from `.rodata` `0x0031be30` with `whitePoint = 50.0f` (E-0188, E-0189), which 12/14 inline profiles retain (E-0072, E-0089); WinnerCircle and GameFrontEnd differ. Post-`Uber` `SGSR`/`SMAA`/`QNSS` run in display space, while `mUICamera` HUD skips `Uber` and `mFPCamera` optics remain BCGS-graded (E-0168 to E-0170). Linear-before-tonemap half stands. | E-0003, E-0022, E-0034, E-0050, E-0051, E-0056, E-0057, E-0072, E-0077, E-0089, E-0148, E-0166, E-0168 to E-0170, E-0188, E-0189 |
 | H-4 | Tint multiplies by a per-swatch colour with weight `1 − (1 − tint/100)^1.5`; the swatch colours are not a plain hue wheel. | L3 refuted as written: colour is `HSVToRGB(hue, tint, 1)`, linear in tint (E-0046) | E-0003, E-0046 |
@@ -86,7 +86,7 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 | H-7 | Brightness is an exposure gain: 0 is black, linear rise above 50 to ≈2.4× at 100 (≈3.3× for Shadows). | L3 partly refuted: key gain `1 + bri`, 0–2×, same for every zone; 2.4/3.3 are ACES+gamma artefacts (E-0051). Camera exposure is a separate stage (`2^EV` on fixed EV via `Exp2`, `1/(100·1.2·s0·s2²/s1)` on auto, or per-frame, all clamped by `max(·, 0.1)` and `ClampMatchOBAndFreeViewExposure`, E-0059, E-0187). | E-0003, E-0046, E-0051, E-0059, E-0187 |
 | H-8 | Range handles are positions in linear light; with the default highlights range (1000, 1500) the Highlights group has no effect. | L3 supported for the ramps, qualified for default Highlights: linear `saturate` ramps on Rec.709 luma (`1/(midMin−darkMax)` and `1/(brightMin−midMax)` in E-0186); default Highlights weight 0 for every *un-bloomed* LDR pixel (E-0050, E-0054), but bloom is added before the grade and the sum is not clamped, so luma can exceed 1 (E-0071) | E-0003, E-0021, E-0045, E-0047, E-0050, E-0054, E-0071, E-0185, E-0186 |
 | H-9 | The game is built on Unity with IL2CPP, so filter logic splits between C# (compiled native code + `global-metadata.dat`) and shaders/LUTs in asset bundles. Refined by E-0008: there is no `libil2cpp.so`; the compiled code is most likely inside a 275 MB `libunity.so`. | L2 | E-0004, E-0008, E-0010, E-0011, E-0025, E-0026, E-0061 |
-| H-10 | The filter is built on Unity's own "Shadows, Midtones, Highlights" colour adjustment (which also has 4 range values: shadows start/end, highlights start/end), probably baked into a LUT. | L3 refuted for the displayed path: no LUT sampler in `Uber` or in any of `CODPostEffectProfile`'s 15 sub-settings (E-0050, E-0188), custom BCGS uniforms (`key0`, `key1Delta`, `key2Delta`, `keyLerpData`, E-0177) into `Uber`; tone map after grade (E-0050, E-0051, E-0055). Stock Unity SMH exists unused (E-0048). | E-0004, E-0021, E-0022, E-0023, E-0027, E-0030, E-0047, E-0048, E-0050, E-0051, E-0055, E-0060, E-0177, E-0188 |
+| H-10 | The filter is built on Unity's own "Shadows, Midtones, Highlights" colour adjustment (which also has 4 range values: shadows start/end, highlights start/end), probably baked into a LUT. | L3 refuted for the displayed path: no LUT sampler in `Uber` or in any of `CODPostEffectProfile`'s 15 sub-settings (E-0050, E-0188), custom BCGS uniforms (`key0`, `key1Delta`, `key2Delta`, `keyLerpData`, E-0177) into `Uber`; tone map after grade (E-0050, E-0051, E-0055). Stock Unity SMH exists unused (E-0048). | E-0004, E-0021, E-0022, E-0023, E-0027, E-0030, E-0047, E-0048, E-0050, E-0051, E-0055, E-0060, E-0177, E-0188, E-0250, E-0251, E-0253 |
 
 ## Entries
 
@@ -3905,3 +3905,89 @@ Target without a curve: `clamp(1/lum, 2^minDynamicEv, 2^maxDynamicEv)`. With `is
 - **Location**: VAs above
 - **Interpretation**: HDR display output is a platform-level switch outside the game's colour settings. No pass replaces Uber's `pow(1/2.2)` with a PQ encode, so if the PQ surface were enabled, the gamma-2.2 image would be sent to it unconverted (an inference). On SDR devices, E-0224's single gamma-2.2 result stands. What sets the flag, and code-built immediates of the PQ constants, were not checked.
 - **Relates to**: H-3; Q-2; E-0213, E-0215, E-0224
+
+### E-0250: A-1.9 ships exactly six BCGS/ACES shader-property literals in one adjacent run, and no LUT or 3D-texture property name
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena.ai Agent Mode)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2, Q-4
+- **Artifact**: A-1.9 `global-metadata.dat` (`4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4`), extracted from the hash-verified A-1.1 rebuilt by `scripts/assemble_apk.sh`
+- **Method**: `scripts/assemble_apk.sh` (no `--packs`) rebuilt and SHA-256-verified `base.apk` into `workspace/apk/splits/`; `unzip` extracted `assets/bin/Data/Managed/Metadata/global-metadata.dat` into `workspace/` only. `python3 scripts/bcgs_default_uniforms.py --metadata workspace/a1/base/assets/bin/Data/Managed/Metadata/global-metadata.dat` walks the IL2CPP v23 header (sanity `0xFAB11BAF`, version 23, (offset,size) pairs at `0x08`): pair 0 = literal rows (8 bytes: uint32 length, int32 dataIndex), pair 1 = literal data. All 66,721 rows decoded; property-name matches collected with `^(_aces|key[0-9]|keyLerp)`, LUT-like names with `\blut|_lut|lut3d|grading.?tex|color.?grading.?tex|texture3d|_3dtex` (case-insensitive). `--selftest` passes. Python 3.11.2, standard library only; no game file leaves `workspace/`.
+- **Observation**: Of 66,721 literal rows, exactly six match the BCGS/ACES property-name pattern, and they are consecutive literal indices 34255–34260 at file offsets `0x1b5d7b`–`0x1b5db2`. Zero literals match the LUT / 3D-texture / grading-texture pattern. A bare `lut` substring does appear inside unrelated words such as "resolution", so the census uses word-boundary or prefixed forms to avoid those false positives.
+- **Location**: literal-row table `0x108`/size `0x82508`; literal data `0x82610`/size `0x2478ec`
+- **Excerpt**:
+  ```
+  literal 34255: _aces_pack
+  literal 34256: _aces_whitePoint_scalar
+  literal 34257: key0
+  literal 34258: key1Delta
+  literal 34259: key2Delta
+  literal 34260: keyLerpData
+  ```
+- **Interpretation**: A whole-table second view of E-0177's binding order and E-0216's "only four uniforms a share code reaches": the colour-grade shader-property vocabulary shipped in A-1.9 is exactly those six strings, in that fixed order, with no named LUT or 3D-texture property. This is consistent with H-10's no-LUT reading of the Uber fragment (E-0050) but is a name census only: a texture property built at runtime without a literal would not appear here, so the census alone cannot prove the shader samples no LUT.
+- **Relates to**: H-1, H-10; E-0050, E-0177, E-0216
+
+### E-0251: `SetDefaultBCGSParam` uploads `key0=(1,1,1,1)` and three zero vectors, which E-0050's Uber formula reduces to an exact identity grade
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena.ai Agent Mode)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-4
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); A-1.9 `global-metadata.dat` (`4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4`); interpretation also uses E-0050's Uber GLES3 fragment
+- **Method**: `scripts/assemble_apk.sh` (no `--packs`) + `unzip`, both files in `workspace/` only. `python3 scripts/bcgs_default_uniforms.py --metadata … --libunity …`: method VAs from the v23 42-byte method rows through `methodIndex` into the `R_AARCH64_RELATIVE` pointer table at VA `0xf4c9848` (LIEF 1.0.0, 1,743,329 relocations) give `SetDefaultBCGSParam` at `0x9962de0` and `0xb815560`. Code read with E-0061's XOR `0x9E` on page classes `(VA>>12)&0xF ∈ {0,1,2,15}` plus the per-page ±`0x10000` relocation of E-0252; disassembled with the Capstone 5.0.9 wheel (its bundled engine reports `capstone.__version__ = 5.0.7`). Native `.text` `0x4015640` disassembled to identify the zero-fill helper. Call sites found with the same script's `--callers` mode: a vectorised `bl` scan of the whole `il2cpp` section (E-0061 page rule, file offsets `VA + k*0x10000` for k in {0, ±1, ±2}). `--selftest` passes. Second view: both setter copies decoded independently (E-0252), and the four cached property IDs cross-checked against E-0177's order.
+- **Observation**: Each copy zeroes six 16-byte stack slots at entry and writes four `Vector4`s twice — a material path (`0xaa79288`, `x0 = material`) and a shader-global path (`0xaaaa294`, `x0 = xzr`), selected by a bool from `0xaa584a8`. The cached property IDs are loaded from `0x1059d668`, `0x670`, `0x678`, `0x680`, i.e. `key0`, `key1Delta`, `key2Delta`, `keyLerpData` (E-0177). In both paths the first vector is four `fmov s0..s3, #1.0` = `(1,1,1,1)`; the other three are `movi d0..d3, #0` plus a lazy `memset(dest, 0, size)` at native `0x4015640` (`bti c; dup v0.16b, w1`, `w1 = wzr`) = `(0,0,0,0)`. Copy B `0xb815560`: `(1,1,1,1)` sites `0xb8155fc`/`0xb81571c`, ID loads `0xb81560c/668/6b0/704` and `0xb81572c/788/7d0/81c`. Copy A `0x9962de0`: `0x9962e7c`/`0x9962f9c`, ID loads `0x9962e8c/ee8/f30/f84` and `0x9962fac/9963008/9963050/996309c`. The `--callers` scan found exactly one direct `bl` caller: `0x9962c1c` inside `InitShaderGlobalValue` (VA `0x9962a00`), stored on a page relocated by +`0x10000`; immediately after it the same routine calls `SetDefaultExposureParam` (`0x996310c`) and `SetACESParam` (`0x99631ec`). No direct `bl` caller of copy B (`0xb815560`) was found within ±2 page shifts.
+- **Location**: `libunity.so` `il2cpp` section (VA `0x450d0dc`), VAs above; native `.text` `0x4015640`
+- **Excerpt**:
+  ```
+  0xb8155fc: fmov s0, #1.00000000
+  0xb815600: fmov s1, #1.00000000
+  0xb815604: fmov s2, #1.00000000
+  0xb815608: fmov s3, #1.00000000
+  0xb81560c: ldr  x1, [x8, #0x668]   ; key0 property ID
+  0xb815618: bl   #0xaa79288         ; Material.SetVector (material path)
+  0xb815624: movi d3, #0             ; three zero vectors follow
+  0xb815630: movi d1, #0
+  0xb815634: movi d0, #0
+  0xb815668: ldr  x1, [x8, #0x670]   ; key1Delta property ID
+  0xb81566c: bl   #0xaa79288
+  ```
+- **Interpretation**: Substituting `key0=(1,1,1,1)` and `key1Delta=key2Delta=keyLerpData=(0,0,0,0)` into E-0050's fragment gives `t=(0,0)`, `k=(1,1,1,1)`, `Ls = L*1-L = 0`, `rgb = rgb*1-0`, `rgb = (1,1,1)*rgb`: the BCGS stage is exactly `rgb = rgb` for every pixel, independent of luma, so the game's neutral grade is shipped as data rather than merely fitted as Filter Lab's neutral code (E-0078). This refines E-0047's one-line note "`SetDefaultBCGSParam` sets (1, 1, 1, 1) vectors": only `key0` is `(1,1,1,1)`; the other three uniforms are zero. The name and values identify this as the default/neutral uniform set, and the `InitShaderGlobalValue` caller puts it on the shader-global initialisation path alongside the default exposure and ACES parameters. What triggers that initialisation, and why copy B has no direct caller, remain unread; the "no share code or Custom Color plan active" wiring stays open. This is a static reading, not L4.
+- **Relates to**: H-1, H-10; E-0047, E-0050, E-0078, E-0177, E-0216, E-0252
+
+### E-0252: The ±`0x10000` page relocation is per 4 KiB page — adjacent pages of one `SetDefaultBCGSParam` copy need different shifts
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena.ai Agent Mode)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-0, Q-2
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`)
+- **Method**: `python3 scripts/bcgs_default_uniforms.py --metadata … --libunity …` (Capstone 5.0.9 wheel / bundled engine 5.0.7, LIEF 1.0.0). `prologue_shift` tries file offsets `VA + k*0x10000` for k in {0, ±1..±4} and keeps the one whose first instruction is `sub sp, sp, #imm`; `continuation_shift` scores each later page's first `0x100` bytes by structural anchors (`ldr x1,[x8,#0x668/670/678/680]`, `bl` to `0xaa79288`/`0xaaaa294`/`0x4015640`) and penalises stray prologues. E-0061's XOR `0x9E` is applied on read in both cases. Cross-checked by disassembling copy A's two setter paths under both candidate shifts.
+- **Observation**: The pointer table gives copy A's entry VA `0x9962de0`. Reading file offset `0x9962de0` with only the E-0061 XOR yields mid-function code with no prologue; reading file offset `0x9972de0` (= VA + `0x10000`) yields `sub sp,sp,#0x80; str d8,[sp,#0x60]; str x30,[sp,#0x68]; …; adrp x20,#0x105ff000; bl #0x446695c`, matching the neighbouring copy-A `SetBCGSParam` prologue at `0x9965324`. The very next page, `0x9963000`, must instead be read at shift 0: there `0x9963000` continues copy A's global path (`mov x0,xzr; mov x2,xzr; ldr x1,[x8,#0x670]; bl #0xaaaa294`), while its +`0x10000` variant decodes to unrelated code (`bl #0x3179188; fmul s1,s10,s11`). Copy B (`0xb815560`) lies entirely in page `0xb815000` and needs shift 0.
+- **Location**: `libunity.so` `il2cpp` pages `0x9962000`, `0x9963000`, `0xb815000`
+- **Excerpt**:
+  ```
+  file offset 0x9972de0, decoded as VA 0x9962de0 (XOR 0x9E):
+  9962de0: sub  sp, sp, #0x80
+  9962de4: str  d8, [sp, #0x60]
+  9962de8: str  x30, [sp, #0x68]
+  9962df0: adrp x20, #0x105ff000
+  9962e08: bl   #0x446695c
+  file offset 0x9962de0, decoded as VA 0x9962de0 (no shift):
+  9962de0: bl   #0xa7152d4        ; no prologue
+  ```
+- **Interpretation**: Extends E-0061's XOR rule and corroborates the relocation notes in E-0207 (A-2) and E-0227 (A-1) by pinning the ±`0x10000` storage shift to the 4 KiB page: a single method can straddle a boundary at which the shift changes. A reader that assumes one shift per function, or per 64 KiB group, misdecodes the second half of such a method. This is a reading/tooling fact about the colour-filter code, not a claim about displayed colour; it is also the independent second view used before E-0251 is written at L3.
+- **Relates to**: Q-0; E-0061, E-0185, E-0207, E-0227, E-0251
+
+### E-0253: A-2.6 (Garena, comparison only) ships the same six colour-grade property literals in the same order
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena.ai Agent Mode)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2, Q-4
+- **Artifact**: A-2.6 `global-metadata.dat` (`0f4546625b24f33493ae83f7b2c37ed639eb72f4e3b8535619814db0e9f32ff5`), extracted from the hash-verified A-2.1 rebuilt by `scripts/assemble_apk_a2.sh`
+- **Method**: `scripts/assemble_apk_a2.sh` (no `--packs`) rebuilt and SHA-256-verified `com.garena.game.codm.apk` into `workspace/apk/a2/`; `unzip` extracted `global-metadata.dat` into `workspace/` only. Same census as E-0250, via `python3 scripts/bcgs_default_uniforms.py --metadata … --a2-metadata workspace/a2/base/assets/bin/Data/Managed/Metadata/global-metadata.dat`.
+- **Observation**: Of 66,501 literal rows, exactly six match the BCGS/ACES property-name pattern, consecutive indices 34042–34047 at file offsets `0x1b4516`–`0x1b454d`, in the same order as A-1.9 (`_aces_pack`, `_aces_whitePoint_scalar`, `key0`, `key1Delta`, `key2Delta`, `keyLerpData`). Zero LUT/3D-texture-like names.
+- **Location**: literal-row table `0x108`/size `0x81e28`; literal data `0x81f30`/size `0x24670c` (A-2.6 header)
+- **Interpretation**: Names-only corroboration of E-0204 ("A-2 ships the same colour-filter names as A-1") for the six uniform identifiers, and of E-0206's byte-identical Uber shader. No A-2 native code was disassembled here and no claim about Garena behaviour beyond the shipped names is made; issue #55's full comparison stays with the owner's session.
+- **Relates to**: H-10; E-0204, E-0206, E-0250
