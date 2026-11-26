@@ -3708,3 +3708,50 @@ The other three stores are at `0xbbabca0`, `0xbbabcfc` and `0xbbabd54`. dark.min
 - **Location**: VAs above
 - **Interpretation**: On the override path, a share code changes only the four BCGS uniforms. `_OnePassToggle` depends on the tier and RT format (E-0060, E-0102). Vignette, exposure (`_ExposueOffsetValue`, `_CameraExposure`) and ACES (`_aces_pack`, `_aces_whitePoint_scalar`) come from the active Graphic Style profile, not the plan. A Filter Lab preview therefore needs only the BCGS uniforms from the code, plus the base style's ACES and exposure. Caveat (L2): whether a plan also selects a base Graphic Style (which would change those uniforms indirectly) depends on `ApplyPlanProfile`'s helpers `0x8387998`, `0x83878f4` and `0xc4b93f4`, which were not traced. The FullScreenRed variant builds on the same base BCGS.
 - **Relates to**: Q-1; Q-2; E-0095, E-0098, E-0171, E-0177, E-0207, E-0210, E-0211, E-0212; issue #115
+
+### E-0217: `EXPOSURE_WITH_TEXTURE` is a global keyword set each frame from `isCSAE`, which needs quality index > 4, the profile's auto-exposure enable byte, and a compute-capable device
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session; trace by a delegated agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.2 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); A-1.1 `global-metadata.dat`
+- **Method**: `Bin`, Capstone 5.0.7. `SetupWorldCommandBuffer` (`0x9a22110`) sits on a relocated page, stored at `+0x30000` (`0x9a52110`). That delta was chosen because it is the only one whose `bl` targets land on method starts (30 hits, next best 26). It was then read at its runtime VA.
+- **Observation**:
+```
+09a223fc  ldrb w8, [x19, #0xd8]     ; isCSAE
+09a2241c  bl   #0x9a25b3c           ; DoAutoExposureComputeShaderPass(profile+0x78, cmd)
+09a22440  ldr  x22, [x19, #0x268]   ; "EXPOSURE_WITH_TEXTURE" (field set by .ctor, E-0208)
+09a22448  bl   #0x3bc8c84           ; isCSAE: Shader.EnableKeyword resolver
+09a22470  bl   #0x3bc8c90           ; else: Shader.DisableKeyword resolver
+```
+`UpdateFlag` (`0x9a1e638`) writes `UseComputeShaderForAutoExposure()` into `+0xd8` (and into flag `0x200` of `+0x1a8`); it is skipped while byte `+0x4c8` is set, a flag not identified. `UseComputeShaderForAutoExposure` (`0x9a1ee00`) is `ShouldUseAutoExposureInCurrentQuality` (`0x9a3add0`: `[chain+0xec] > 4`) && `BeAbleToUseComputeShaderForAutoExposure` (`0x9a3ae30`: `m_Profile->[+0x78]->byte[+0x10] != 0` and `DeviceFitForComputeShader` `0x9a1dabc`). `Update` (`0x9a306bc`) calls `UpdateCSAEParam` (`0x9a3257c`). No method named `BR_GroupAFixExposure*` exists in A-1.
+- **Location**: VAs above
+- **Interpretation**: GPU histogram auto-exposure, which drives `_CameraExposureTexture` into Uber after the grade (E-0208), runs only when the chain's quality index is 5 or more, the bound profile's exposure sub-setting has its enable byte set, and the device supports compute. Otherwise Uber uses the CPU scalar (E-0059, E-0187). This answers T-32's "who enables it". Whether it is on in a given MP/BR/DMZ match depends on that profile byte, not yet read from the assets (E-0214's unlabelled w47 is a candidate), and on which named tiers map to index ≥ 5. Each method has a hotfix-delegate escape. `SetGlobalTexture(_CameraExposureTexture)` is presumed in `DoAutoExposureComputeShaderPass`'s tail (L2).
+- **Relates to**: H-7; Q-2; E-0059, E-0147, E-0187, E-0207, E-0208, E-0211, E-0214; T-32; issue #112
+
+### E-0218: Night vision swaps in `postEffectProfile_Night` as a temporary override, which clears the share-code BCGS and suspends the user's Graphic Style
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session; trace by a delegated agent, `ApplyTemporaryOverridePostProfile` re-read in the main session)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: A-1.2 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); A-1.1 `global-metadata.dat`
+- **Method**: `Bin`, Capstone 5.0.7. SceneInfo field order from metadata.
+- **Observation**: `ToggleGameNightVision(on)` (`0xe218a20`, class not resolved) takes SceneInfo `+0x90` (`postEffectProfile_Night`) when on and `+0x98` (`postEffectProfile_Night_Normal`) when off, and calls `SystemSetting.ApplyTemporaryOverridePostProfile` (`0x66c689c`). That stores the profile at `SystemSetting+0x288` (`str x20, [x19, #0x288]` at `0x66c68ec`). If the profile is non-null (`op_Inequality` at `0x66c695c`), it calls `PlayerCamera.ApplyPostEffectProfile`; if null, it calls `ApplyGraphicsStyle`. `ApplyGraphicsStyle` returns early while `+0x288` is set (E-0210). `SceneInfo.Start` calls `ResetTemporaryOverridePostProfile` (`0x66c69f0`). `OnCutsceneStarted` (`0x8a9a804`), `StopEffect` (`0x8f5c0ac`) and `OnStage2` (`0xc127934`) use the same override.
+- **Location**: VAs above
+- **Interpretation**: With night vision on, the night profile replaces the bound profile, and E-0211's `SetOverrideBCGS(null)` drops the custom-colour BCGS. The Graphic Style index is ignored while the override slot is set. Turning night vision off applies `_Night_Normal` if that profile exists, still not the user's style, and keeps the slot set. Only a null `_Night_Normal` (or the next `SceneInfo.Start`) restores the user's style. No path from night vision back to `MatchGameUIScene.OnChangeColorStyle` was found (not exhaustive), so the custom colour likely stays off until the UI re-applies it. Cutscenes and some events use the same mechanism. Which scenes ship a non-null night pair, and which modes call `ToggleGameNightVision`, was not checked.
+- **Relates to**: Q-6; E-0103, E-0171, E-0210, E-0211, E-0214; issue #115
+
+### E-0219: Built-in style switches and share-code applies snap in one frame; only zone and range blends ease, and they lerp raw keys, not uniforms
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session; trace by a delegated agent, `Lerp` callers re-counted in the main session)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2, Q-6
+- **Artifact**: A-1.2 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`)
+- **Method**: `Bin`, Capstone 5.0.7; a direct-`bl` caller scan over the decoded `il2cpp`.
+- **Observation**: `BCGSColorGradingSetting.Lerp(dst, a, b, t)` (`0x99837d4`) sets `dst+0x20 = a + (b−a)·clamp01(t)` and calls `ColorKey.Lerp` (`0x99839fc`: `Color.Lerp` on `+0x10..+0x1c`, then clamped scalar lerps from `+0x20` on) for master/dark/middle/bright. It has exactly four direct callers: `DoLerp` `0x73b24c0`, `DoLerp` `0x9906858`, and `UpdatePostProcessParams` `0xc0ac5c8`/`0xc20a91c`. The `0x9906858` path is a trigger-zone blender whose `t` at `[this+0x78]` moves by `deltaTime/duration` (`[cfg+0x14]`) while entering or leaving (`0x9904e68`–`0x9904eb0`, `0x9905348`–`0x9905388`), with profiles from `GetPostProfileByStyle`. `UpdatePostProcessParams` uses `t = clamp01(CountShowRange(...))` from pawn position each frame and then calls `SetBCGSParam`. Neither `ApplyPostEffectProfile`, `SetOverrideBCGS`, `ForceUpdate` nor the style setters calls `Lerp`.
+- **Location**: VAs above
+- **Interpretation**: Changing Graphic Style or applying a share code takes effect in one frame. That rests on the absence of a direct call, hence L2: callers on relocated pages, or hotfix replacements, would be missed. Gradual transitions happen only in style-aware trigger zones (linear in time over a configured duration) and in position-based range effects. Both interpolate the raw ColorKey fields, and the uniforms are rebuilt afterwards, so in-between frames are linear in keys but nonlinear in `keyLerpData` (E-0212). This bears on T-33 (in-match brightness ramps).
+- **Relates to**: Q-2; Q-6; E-0186, E-0211, E-0212; T-33; issue #115
