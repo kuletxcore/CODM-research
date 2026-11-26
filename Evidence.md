@@ -4202,3 +4202,34 @@ Target without a curve: `clamp(1/lum, 2^minDynamicEv, 2^maxDynamicEv)`. With `is
 - **Location**: VAs above
 - **Interpretation**: E-0293 described the poll as clearing the byte when `[+0x658]` is null and otherwise tail-calling `OnChangeColorStyle`; that is backwards on both counts — the zero case is the `OnChangeColorStyle` tail call, and the set case goes through `OpenPanelForce`. The substance of E-0293 (the poll is dirty-flagged, and the apply chain ends in `ApplyCustomColor` / `SetOverrideBCGS` on the plan index) stands, but the branch polarity in it does not, so this entry supersedes that part rather than being folded into it (rule 4). It also explains why the re-apply is safe to poll: the clamp turns "no plan" into plan 1 for the panel path, and only `ApplyCustomColor` itself keeps the `index < 1` early-out.
 - **Relates to**: Q-1; E-0293, E-0294; T-43, T-57
+
+### E-0298: On the tiers that can grade, MainRT is R11G11B10F and every scratch target in the post chain is float or half-float, so the only route to a Highlights band above the default Range is bloom added before the grade — not the scene target itself
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent; model: Arena Agent Mode's default coding model)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-6
+- **Artifact**: A-1.2 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`): `CheckShouldUseHDR` `0x9a16958`, `CheckRTFormat` `0x9a16628`, `UpdateRT` `0x9a193e0`, `UpdateEffectRT` `0x9a1b9d0`, `CreateScreenRT` `0x9a1a5f4`, `CreateRT` `0x9a14a54`, `DoAutoExposureComputeShaderPass` `0x9a25b40`
+- **Method**: Full disassembly of the two format decisions and of every `CreateScreenRT`/`CreateRT` call in the chain's RT maintenance methods, reading the format operand from the instruction that actually reaches the callee rather than from a fixed register name; branch targets decoded from the encoded `b.cond`/`tbz` immediates. Reproducer `scripts/hdr_grade_reachability.py --selftest` (5 assert groups).
+- **Observation**: `CheckShouldUseHDR` (`0x9a16958`) returns `false` when `mDeviceLevel` (`+0xec`) is `< 4`, `false` again when `UseOnePassWithHigh` (`+0x204`) is `1`, `InLobby (+0xe8) || UseOnePassWithHigh` at level `4`, and `true` above `4`. `CheckRTFormat` (`0x9a16628`) then writes `0x16` (RGB111110Float) to `mRTFormat` (`+0x1c`) whenever that returned true, otherwise falls through `0x8` (RGBAFloat) → `0x2` (ARGBHalf) → `0x7` (RGHalf); the final value is also copied to `+0x65c`. `UpdateRT` creates `MainRT` through `CreateScreenRT` with `w4 = [this+0x1c]` and stores it at `+0x118`, so the graded scene target *is* `mRTFormat`. In `UpdateEffectRT`, the `0x40800000` branch creates `TonemappingRT` through `CreateRT` with `w5 = wzr` (format `0` = ARGB32) and the neighbouring branch creates an RFloat (`w5 = 0xd`) RT at `+0x740`; the RT at `+0x708` is created with `w4 = 4`. `DoAutoExposureComputeShaderPass` creates its two targets (`0x9a26544`, `0x9a266f8`) with `w4 = 2` (ARGBHalf). The two helpers take the format in *different* argument slots: `CreateRT` forwards `w5` into the `RenderTexture..ctor` (`mov w4, w22` at `0x9a14b98`), while `CreateScreenRT` keeps `w4`.
+- **Excerpt**:
+  ```
+  9a1696c  ldr      w8, [x0, #0xec]        ; mDeviceLevel
+  9a16970  cmp      w8, #4
+  9a16974  b.lt     #0x9a16984           ; < 4 -> return false
+  9a16978  ldr      w9, [x0, #0x204]      ; UseOnePassWithHigh
+  9a1697c  cmp      w9, #1
+  9a16980  b.ne     #0x9a1698c
+  9a16994  ldrb     w8, [x0, #0xe8]        ; InLobby
+  9a16998  orr      w8, w9, w8
+  9a169a0  cset     w0, ne
+  9a16650  mov      w8, #0x16              ; RGB111110Float
+  9a16654  str      w8, [x19, #0x1c]      ; mRTFormat
+  9a19b28  ldr      w4, [x19, #0x1c]      ; MainRT format = mRTFormat
+  9a19b60  bl       #0x9a1a5f4            ; CreateScreenRT
+  9a1c65c  mov      w5, wzr                ; TonemappingRT format = 0 (ARGB32)
+  9a1c664  bl       #0x9a14a54            ; CreateRT
+  ```
+- **Location**: VAs above; `scripts/hdr_grade_reachability.py`
+- **Interpretation**: This closes issue #51's file half against its own hypothesis. Highlights (`saturate(2L − 2)` at the default Range) is unreachable through the *scene target* on any tier that grades at all, and by two independent reasons: the grade only runs when `mRTFormat == 0x16` (E-0096, E-0102), and on exactly that path the target is float, so `L ≤ 1` is not enforced by the format. The remaining route, already recorded at L3 in E-0071, is the Uber composite's own `scene + max(bloom, 0)` with no clamp, and the bloom scratch RTs here are RFloat/ARGBHalf rather than LDR, so they can carry values above 1. What this does **not** settle: whether a given map's bloom intensity actually pushes any pixel over 1.0 — that needs the profile's `Bloom.intensity`/`threshold` per map (A-1.4, not read here) or the owner's in-game test, which stays with T-50. I am leaving #51 open for that half rather than claiming the level.
+- **Relates to**: Q-2, Q-6; E-0071, E-0096, E-0102, E-0213, E-0215; H-8; issue #51

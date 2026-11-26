@@ -152,6 +152,7 @@ Filter Lab (and any web preview) grades **already-tonemapped LDR screenshots**. 
 | HUD coverage | L1: scene only, not HUD | E-0067 |
 | Quality / API variants | L3: GLES=Vulkan variant set; grade always with ACES; `ONEPASS_TONEMAPPING` strips both | E-0069, E-0070 |
 | Malformed-code toast | L1: "Invalid Share code" | E-0065, E-0068 |
+| HDR gate for the grade | `CheckShouldUseHDR`: `mDeviceLevel ≥ 5`, or `== 4` with `InLobby || UseOnePassWithHigh`. Allowed → `mRTFormat = 0x16` (R11G11B10F); denied → `2` (ARGBHalf) or `7` (RGHalf). `MainRT` uses that format; `TonemappingRT` is ARGB32, and bloom/AE scratch RTs are RFloat/ARGBHalf | E-0298 |
 | Plan index per mode | `GetGraphicStylePlanIndex(manager, mode)` switches on the mode: `1` → MP field `+0x70`, `2` → BR `+0x78`, `10` → DMZ `+0x80`, anything else → `0` (no custom colour). Three separate saved keys behind one share-code slot | E-0296 |
 | Mode value | `GetCurrentGameModeType` = `1` in a PVP game, `10` when the game-mode object's virtual (`vtbl+0x710`) is true, else `2`; match-side callers forward it, the colour-lab UI pins `2` | E-0296 |
 | Colour-lab apply path | L3: dirty-flagged poll → `OnChangeColorStyle` (see E-0297 for the corrected branch polarity) → `ApplyCustomColor` (index ≥ 1) / `SetOverrideBCGS` (index < 1); `HasCustomColorProfile` is a save query, not a caller | E-0293, E-0294 |
