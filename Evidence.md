@@ -4103,3 +4103,52 @@ Target without a curve: `clamp(1/lum, 2^minDynamicEv, 2^maxDynamicEv)`. With `is
 - **Location**: VAs above
 - **Interpretation**: T-30's second half: there is no scene gate on the Graphic Style path. The only gates are "a plan asset is attached" (`+0x278`) and "its progression index is non-zero", and the two fields it reads are the same pair the temporary-override API writes — which is consistent with E-0285's finding that applying a style never starts a ramp. So the honest statement is weaker than "match-only": the path is reachable in any scene where the plan/progression data is present, and what keeps Graphic Style out of the lobby in practice is the data (a plan and progression index), not a branch. Level L2 because the gate's *inputs* (`+0x278`'s identity as a `PlanData` asset and the `+0x18` index's meaning) are inferred from the call shape and the `PlanData`/`GetGraphicStylePlanIndex` naming in A-1.1, not read from a struct definition. Where `+0x278` is populated, and whether any lobby scene ever has a non-zero progression index, are open.
 - **Relates to**: Q-6; E-0171, E-0192, E-0291; T-27, T-30
+
+### E-0293: `HasCustomColorProfile` is a per-player save check, and its consumer is `DelayCheckColorLab` → `OnChangeColorStyle`, which re-applies the colour lab on a style or player change
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent; model: Arena Agent Mode's default coding model)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1, Q-6
+- **Artifact**: A-1.2 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`): `HasCustomColorProfile` `0x7e17018`, `DelayCheckColorLab` `0x7e16bd0`, `OnChangeColorStyle` `0x7e16ed4`, `GetCurrentGameModeType` `0x7e16d7c`, `GetPlayerBool` `0x9ac79bc`
+- **Method**: Full disassembly of the three methods, `bl` targets decoded from real encodings and resolved to metadata names, and a whole-section `bl` cross-reference scan for `0x7e17018` (zero hits) and for `OnChangeColorStyle`. Method adjacency from the A-1.1 table shows the three are siblings in one class (rows 472779, 472780, 472782).
+- **Observation**: `HasCustomColorProfile` (`0x7e17018`) reads two engine calls with null arguments — `bl 0x71322d4` (`get_IsInOpenWorldGame`) into `w19`, and `bl 0x71338b4` (`get_IsInPVPGame`), whose result it tests with `tbz w0,#0`; if not in a PVP game it returns `and w0,w19,#1` (open-world only), and otherwise it fetches a singleton from `0x10442b78`, takes its per-player save block at `[+0x78]→[+0]`, and tail-calls `GetCurrentPlayerBool` (`0x9ac79bc`) with a key from `.rodata` `0x10591ce0`. `DelayCheckColorLab` (`0x7e16bd0`) is a deferred poll: it fetches a manager singleton from `0x104431e8` (`[+0x78]→[+8]`), tests a dirty byte at `[manager+0x180]`, clears it (`strb wzr,[x8,#0x180]`, `0x7e16c78`) when this object's `[+0x658]` is null, and otherwise tail-calls `OnChangeColorStyle` (`b 0x7e16ed4`). `OnChangeColorStyle` (`0x7e16ed4`) computes `GetGraphicStylePlanIndex` on the manager (`bl 0x9763ddc`), and if this object's `[+0x658]` is non-null and the index is `>= 1` tail-calls `ApplyCustomColor` (`b 0xbbae4f0`) on it.
+- **Excerpt**:
+  ```
+  7e17080  bl       0x71322d4     ; get_IsInOpenWorldGame
+  7e17090  bl       0x71338b4     ; get_IsInPVPGame
+  7e17094  tbz      w0, #0, #0x7e170e0   ; not PVP -> return open-world bit
+  7e170dc  b        #0x9ac79bc    ; GetCurrentPlayerBool(singleton, key)
+  7e16c78  strb     wzr, [x8, #0x180]    ; DelayCheckColorLab clears the dirty byte
+  7e16c94  b        #0x7e16ed4    ; ... else OnChangeColorStyle(this)
+  7e16f5c  bl       0x9763ddc     ; GetGraphicStylePlanIndex(manager)
+  7e16f6c  cmp      w0, #1
+  7e16f84  b        #0xbbae4f0    ; ApplyCustomColor(lab, planIndex) when index >= 1
+  ```
+- **Location**: VAs above
+- **Interpretation**: This answers T-43's consumer half. The method has no direct caller because it is not called directly at all in this build — it is the query side of a save flag, and the code that *acts* on a colour-lab state is the poll-and-apply pair `DelayCheckColorLab` → `OnChangeColorStyle` → `ApplyCustomColor`. The poll is dirty-flagged rather than unconditional (`[manager+0x180]`), so a colour-lab re-apply happens when the style data changes, not every frame. The save flag's meaning is "in a PVP game, the current player's `<key>` bool is set; in an open-world game, the open-world bit" — i.e. it is a per-player, per-mode ownership check, not a per-style one. What I did not do: read the `.rodata` key's string (it is a managed string object, so it needs the metadata usage table rather than a byte read), and enumerate `DelayCheckColorLab`'s own callers (zero direct `bl` targets in the section, so it is invoked through the delegate/flow machinery the surrounding `On*` handlers use).
+- **Relates to**: Q-1, Q-6; E-0229, E-0292; T-43
+
+### E-0294: the colour lab reaches the grade through `ApplyCustomColor`, which gates on a plan index `>= 1` and pushes both halves of that index into `+0xd8` before refreshing the profile
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent; model: Arena Agent Mode's default coding model)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1, Q-2
+- **Artifact**: A-1.2 `libunity.so`: `ApplyCustomColor` `0xbbae4f0`, `CheckGetInitProfile` `0xbbab268`, `SetOverrideBCGS` `0x707f1b8`
+- **Method**: Disassembly of `ApplyCustomColor` from entry through its two early-exit paths; the field write was located by reading the store operand rather than by a displacement scan (`stp w19,w19,[x20,#0xd8]` is a pair store, which a single-register scan misses).
+- **Observation**: `ApplyCustomColor` (`0xbbae4f0`) takes the lab object and an `int` in `w1`; `cmp w19,#1; b.lt` returns immediately when that int is `< 1` (`0xbbae534`–`0xbbae548`). On the success path it stores the index into **both** halves of a pair at `[lab+0xd8]` (`stp w19,w19,[x20,#0xd8]`, `0xbbae550`), calls `CheckGetInitProfile` (`0xbbab268`), and then requires a non-null `[lab+0x98]` whose `+0x18` int is non-zero (`ldr x8,[x20,#0x98]; ldr w8,[x8,#0x18]; cbz`), reading a `-1` sentinel into `w8` before a stack-passed call at `0xbbae570`. The other colour-lab entry point, `OnChangeColorStyle`'s fall-through, tail-calls `SetOverrideBCGS` (`0x707f1b8`, `b 0x707f1b8` at `0x7e16fc4`) when the plan index is below 1.
+- **Excerpt**:
+  ```
+  bbae534  cmp      w19, #1
+  bbae538  b.ge     #0xbbae54c        ; index >= 1 -> proceed
+  bbae548  ret                        ; index < 1 -> no-op
+  bbae550  stp      w19, w19, [x20, #0xd8]   ; the plan index, in both halves
+  bbae554  bl       0xbbab268         ; CheckGetInitProfile
+  bbae558  ldr      x8, [x20, #0x98]
+  bbae560  ldr      w8, [x8, #0x18]   ; same "plan asset + non-zero index" shape as E-0292
+  7e16fc4  b        0x707f1b8         ; plan index < 1 -> SetOverrideBCGS instead
+  ```
+- **Location**: VAs above
+- **Interpretation**: The colour lab's effect on the grade is structurally the same gate as Graphic Style's (E-0292): an asset plus a non-zero progression/plan index, with the `index < 1` case falling back to clearing the BCGS override rather than to a default profile. The one new fact is that the index is written to `[lab+0xd8]` as a 64-bit pair, i.e. the object keeps the index in two int slots (likely "requested" and "applied", the usual applied-state pattern), which is why the re-apply is idempotent-safe on a repeat poll. What is not established: what `+0xd8` does downstream (whether the second half is the applied mirror), which specific `CODPostEffectProfile` the colour lab swaps in (`ApplyPostEffectProfile` is not called in this body — the profile refresh is `CheckGetInitProfile`'s job), and where `[lab+0x98]` is populated. I am calling this L3 for the gate and the store, and leaving the profile-plumbing half explicitly open rather than inferring it.
+- **Relates to**: Q-1, Q-2; E-0156, E-0191, E-0192, E-0292, E-0293; T-43, T-57
