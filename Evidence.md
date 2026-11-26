@@ -3717,7 +3717,7 @@ The other three stores are at `0xbbabca0`, `0xbbabcfc` and `0xbbabd54`. dark.min
 - **Question**: Q-2
 - **Artifact**: A-1.2 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); A-1.1 `global-metadata.dat`
 - **Method**: `Bin`, Capstone 5.0.7. `SetupWorldCommandBuffer` (`0x9a22110`) sits on a relocated page, stored at `+0x30000` (`0x9a52110`). That delta was chosen because it is the only one whose `bl` targets land on method starts (30 hits, next best 26). It was then read at its runtime VA.
-- **Observation**:
+- **Observation**: `SetupWorldCommandBuffer` runs the compute auto-exposure pass and sets the keyword from field `+0xd8`:
 ```
 09a223fc  ldrb w8, [x19, #0xd8]     ; isCSAE
 09a2241c  bl   #0x9a25b3c           ; DoAutoExposureComputeShaderPass(profile+0x78, cmd)
