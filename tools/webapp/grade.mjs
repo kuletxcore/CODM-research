@@ -177,30 +177,38 @@ export function keyLerp(r0, r1, r2, r3) {
 // 3. White balance (E-0172, E-0209)
 // ---------------------------------------------------------------------------------------------
 
-/** WhiteBalanceToColorTemperature, following E-0172's table; see E-0296 for the caveat. */
-export function whiteBalanceTemperature(t) {
+/**
+ * WhiteBalanceToColorTemperature, both arms re-read from the bytes (E-0301).
+ *
+ * `0x998330c` is the `t < 6500` arm (`b.mi` jumps there), so:
+ *   t <  6500 -> 6500 + (6500 - t) * 8500 / 6500
+ *   t >= 6500 -> 6500 + (6500 - t) * 6500 / 8500     (reaches 0 at 15000 K)
+ * Continuous and strictly decreasing through 6500 K (E-0302).
+ */
+export function whiteBalanceTemperature(t, balancePoint = 6500, maxKelvin = 15000) {
   t = f(t);
-  const k0 = f(6500), span = f(8500);
-  if (t < k0) return f(f(f(f(k0 - t) * span) / k0) + k0);
-  return f(k0 - f(f(f(t - k0) * k0) / span));
+  const k0 = f(balancePoint), kmax = f(maxKelvin);
+  if (t < k0) return f(f(f(f(k0 - t) / k0) * f(kmax - k0)) + k0);
+  return f(f(f(f(k0 - t) / f(kmax - k0)) * k0) + k0);
 }
 
-/** The native CorrelatedColorTemperatureToRGB fit, in float32 (E-0209). */
+/** The native CorrelatedColorTemperatureToRGB fit, in float32 (E-0209, corrected by E-0301). */
 export function cctToRgb(kelvin) {
   let K = f(kelvin);
   if (K > 40000) K = f(40000);
   const t = K < 1000 ? f(1) : f(K / 1000);
   let r, g, b;
-  if (t < 6.57) {
+  const t2 = f(t * t);            // one rounding per fmadd, never the folded polynomial
+  if (t < f(6.57)) {
     r = f(1);
-    g = f(f(f(-399.809 + f(414.271 * t)) + f(111.543 * f(t * t)))
-      / f(f(2779.24 + f(164.143 * t)) + f(84.7356 * f(t * t))));
-    b = f(f(f(348.963 - f(523.53 * t)) + f(183.62 * f(t * t)))
-      / f(f(2848.82 - f(214.52 * t)) + f(78.8614 * f(t * t))));
+    g = f(f(f(-399.809 + f(414.271 * t)) + f(111.543 * t2))
+      / f(f(2779.24 + f(164.143 * t)) + f(84.7356 * t2)));
+    b = f(f(f(348.963 - f(523.53 * t)) + f(183.62 * t2))
+      / f(f(2848.82 - f(214.52 * t)) + f(78.8614 * t2)));
   } else {
-    r = f(f(f(1.35651 + f(0.216422 * t)) + f(0.000633687 * f(t * t)))
+    r = f(f(f(1.35651 + f(0.216422 * t)) + f(0.000633715 * t2))
       / f(-3.24223 + f(0.918711 * t)));
-    g = f(f(f(1370.38 + f(734.616 * t)) + f(0.689955 * f(t * t)))
+    g = f(f(f(1370.38 + f(734.616 * t)) + f(0.689955 * t2))
       / f(-4625.69 + f(1699.87 * t)));
     b = f(1);
   }
@@ -362,8 +370,8 @@ export const PARITY_CASES = (
 "code": "neutral",
 "uniforms": [
 [
-1.036492943763733,
-0.9777886271476746,
+1.0364930629730225,
+0.9777886867523193,
 1.0186553001403809,
 1.0
 ],
@@ -476,14 +484,14 @@ export const PARITY_CASES = (
 "code": "apex",
 "uniforms": [
 [
-1.178200364112854,
+1.1782004833221436,
 1.1403757333755493,
 0.8992257118225098,
 0.9800000190734863
 ],
 [
 0.26276516914367676,
-0.13810503482818604,
+0.13810515403747559,
 -0.04286634922027588,
 0.039999961853027344
 ],
@@ -583,6 +591,96 @@ export const PARITY_CASES = (
 0.016704,
 0.016457,
 0.015199
+]
+},
+{
+"kind": "wb",
+"temperature": 0,
+"wb": [
+0.7486957311630249,
+0.9993107318878174,
+1.6626709699630737
+]
+},
+{
+"kind": "wb",
+"temperature": 5800,
+"wb": [
+0.9654138684272766,
+0.9884055852890015,
+1.1504137516021729
+]
+},
+{
+"kind": "wb",
+"temperature": 6434,
+"wb": [
+1.0305174589157104,
+0.978528618812561,
+1.0305174589157104
+]
+},
+{
+"kind": "wb",
+"temperature": 6440,
+"wb": [
+1.029868483543396,
+0.9789851307868958,
+1.029868483543396
+]
+},
+{
+"kind": "wb",
+"temperature": 6500,
+"wb": [
+1.0364930629730225,
+0.9777886867523193,
+1.0186553001403809
+]
+},
+{
+"kind": "wb",
+"temperature": 7000,
+"wb": [
+1.071142554283142,
+0.9717134237289429,
+0.9590574502944946
+]
+},
+{
+"kind": "wb",
+"temperature": 12662,
+"wb": [
+2.3728299140930176,
+0.4949299693107605,
+0.0
+]
+},
+{
+"kind": "wb",
+"temperature": 13692,
+"wb": [
+3.088008403778076,
+0.12864674627780914,
+0.010261940769851208
+]
+},
+{
+"kind": "wb",
+"temperature": 13693,
+"wb": [
+3.0882647037506104,
+0.12850777804851532,
+0.010304564610123634
+]
+},
+{
+"kind": "wb",
+"temperature": 15000,
+"wb": [
+3.0882647037506104,
+0.12850777804851532,
+0.010304564610123634
 ]
 }
 ]

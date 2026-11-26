@@ -88,7 +88,9 @@ PARAMS: dict[str, dict] = {
         "cites": "E-0050",
     },
     "luma601": {
-        "value": (0.299, 0.587, 0.114),
+        # f32'd: the native dot product rounds each fmadd, and 0.299/0.587/0.114 are not exact
+        # in binary32, so leaving these as Python doubles shifts the luma by an ULP (E-0301).
+        "value": (0.29899999499320984, 0.5870000123977661, 0.11400000005960464),
         "source": "the zone-key dot product in Color.grayscale",
         "level": "L3",
         "cites": "E-0046, E-0181, E-0205",
@@ -170,8 +172,13 @@ def luma709(rgb) -> float:
 
 
 def luma601(rgb) -> float:
+    """Rec.601 dot product, rounded per `fmadd` like the native code (E-0046, E-0301).
+
+    Rounding only at the end would leave this in float64 and disagree with the hardware -- and
+    with `tools/webapp/grade.mjs` -- in the last ULP, which the parity test caught.
+    """
     k = PARAMS["luma601"]["value"]
-    return rgb[0] * k[0] + rgb[1] * k[1] + rgb[2] * k[2]
+    return f32(f32(f32(rgb[0] * k[0]) + f32(rgb[1] * k[1])) + f32(rgb[2] * k[2]))
 
 
 # ---------------------------------------------------------------------------------------------
@@ -347,52 +354,62 @@ def key_lerp(r0: int, r1: int, r2: int, r3: int):
 SHIPPED_TEMPERATURE = 6500.0
 
 
-def white_balance_temperature(t: float) -> float:
-    """WhiteBalanceToColorTemperature: a decreasing piecewise remap of the Kelvin value (E-0172).
+def white_balance_temperature(t, balance_point=6500.0, max_kelvin=15000.0):
+    """`WhiteBalanceToColorTemperature`, re-read from both arms of the branch (E-0301).
 
-    Read as the documented table (E-0172, which E-0209's RGB column is built from):
+    The entry test is `fcmp s0, s1; b.mi 0x998330c`, so `0x998330c` is the **t < balancePoint**
+    arm. Both arms are `(s1 - s0)/d * m + s1` with `s1 = 6500`:
 
-        t <  6500 -> 6500 + (6500 - t) * 8500 / 6500   (t = 0     -> 15000)
-        t >= 6500 -> 6500 - (t - 6500) * 6500 / 8500   (t = 15000 -> 0)
+        t <  6500  0x998330c  s0 = s1 - t; s2 = s2 - s1 (8500, `0x9983310`);
+                              s0 = s0/s1 (6500); s0 = s0*s2 + s1
+                              => 6500 + (6500 - t) * 8500/6500
+        t >= 6500  0x99832f4  s0 = t - s1; s2 = s2 - s1 (8500); s0 = -s0;
+                              s0 = s0/s2; s0 = s0*s1 + s1
+                              => 6500 + (6500 - t) * 6500/8500
 
-    So the output CCT runs the opposite way to the master temperature: a *lower* master
-    temperature asks for a *higher* (cooler) CCT. 6500 K is the fixed point, which is why the
-    shipped default is the one value the direction cannot affect.
+    which is E-0172's table, continuous and strictly decreasing through 6500 K: a *lower* master
+    temperature asks for a *cooler* CCT. `t = 0 -> 15000`, `t = 15000 -> -13076.9`, and the
+    negative end is floored by the callee's `K < 1000` guard (E-0209).
 
-    Caveat, recorded rather than hidden: the instruction sequence E-0172 quotes
-    (`fmadd s0, s0, s1, s1` at `0x9983304`) puts `s1 = 6500` on both the multiplicand and the
-    addend, which as a naive read gives `6500 + (t-6500)*6500/8500` (slope +0.76) rather than
-    the table's `-8500/6500`. The two readings agree only at 6500 K. T-56 finds nothing stores
-    a non-6500 temperature, so this cannot change the shipped look; it is a lead, not a fix.
+    E-0296 read these arms the other way round and claimed the table contradicted the code; that
+    entry is withdrawn (E-0301). Only the `t^2` coefficient of one CCT branch was ever wrong: the
+    binary holds `0.000633715` (`0x3be3c8`), not the `0.000633687` E-0209 transcribed.
     """
     t = f32(t)
-    k0 = f32(6500.0)
-    span = f32(8500.0)
-    if t < k0:
-        return f32(f32(f32(f32(k0 - t) * span) / k0) + k0)
-    return f32(k0 - f32(f32(f32(t - k0) * k0) / span))
+    k0 = f32(balance_point)
+    kmax = f32(max_kelvin)
+    if t < k0:                                            # b.mi -> 0x998330c
+        return f32(f32(f32(f32(k0 - t) / k0) * f32(kmax - k0)) + k0)
+    return f32(f32(f32(f32(k0 - t) / f32(kmax - k0)) * k0) + k0)
 
 
 def cct_to_rgb(kelvin: float):
     """A-1.10's native CorrelatedColorTemperatureToRGB fit, re-implemented in float32 (E-0209).
 
-    Coefficients are the 23 immediates E-0209 read out of `.text 0x348e2b4`. `K` is clamped to
-    40000 and `t = K/1000` (or 1.0 when `K < 1000`); the branch point is `t < 6.57`.
+    Coefficients are the 23 immediates E-0209 read out of `.text 0x348e2b4`, each re-checked
+    against its `.rodata` word in E-0301. `K` is clamped to 40000 and `t = K/1000` (or 1.0 when
+    `K < 1000`, which is what makes every master temperature past ~13693 K render identically);
+    the branch point is `t < 6.57`. The `t^2` coefficient of the upper branch is `0.000633715`
+    (`0x3be3c8`), not the `0.000633687` E-0209 first transcribed: a 1.2e-9 difference that
+    changes the white-balance vector bitwise at 6434 of 15001 temperatures, none published.
     """
     K = f32(kelvin)
     if K > 40000.0:
         K = f32(40000.0)
     t = f32(1.0) if K < 1000.0 else f32(K / 1000.0)
-    if t < 6.57:
+    # Every step is rounded to float32 on its own: the hardware does an `fmadd` per coefficient,
+    # and folding the polynomial in float64 before rounding once moves the last ULP (E-0301).
+    t2 = f32(t * t)
+    if t < f32(6.57):
         r = f32(1.0)
-        g = f32(f32(-399.809 + f32(414.271 * t) + f32(111.543 * f32(t * t))) /
-                f32(2779.24 + f32(164.143 * t) + f32(84.7356 * f32(t * t))))
-        b = f32(f32(348.963 - f32(523.53 * t) + f32(183.62 * f32(t * t))) /
-                f32(2848.82 - f32(214.52 * t) + f32(78.8614 * f32(t * t))))
+        g = f32(f32(f32(-399.809 + f32(414.271 * t)) + f32(111.543 * t2)) /
+                f32(f32(2779.24 + f32(164.143 * t)) + f32(84.7356 * t2)))
+        b = f32(f32(f32(348.963 - f32(523.53 * t)) + f32(183.62 * t2)) /
+                f32(f32(2848.82 - f32(214.52 * t)) + f32(78.8614 * t2)))
     else:
-        r = f32(f32(1.35651 + f32(0.216422 * t) + f32(0.000633687 * f32(t * t))) /
+        r = f32(f32(f32(1.35651 + f32(0.216422 * t)) + f32(0.000633715 * t2)) /
                 f32(-3.24223 + f32(0.918711 * t)))
-        g = f32(f32(1370.38 + f32(734.616 * t) + f32(0.689955 * f32(t * t))) /
+        g = f32(f32(f32(1370.38 + f32(734.616 * t)) + f32(0.689955 * t2)) /
                 f32(-4625.69 + f32(1699.87 * t)))
         b = f32(1.0)
     out = []
@@ -402,6 +419,12 @@ def cct_to_rgb(kelvin: float):
         out.append(0.0 if c < 0.0 else 1.0 if c > 1.0 else c)
     return tuple(out)
 
+
+#: The master-temperature span the shipped UI advertises; the shipped value is 6500 (E-0089).
+TEMPERATURE_SPAN = (0.0, 15000.0)
+#: Last integer temperature whose white balance still moves: past this the callee's `K < 1000`
+#: guard pins `t` to 1.0 and the vector is the constant `(3.0883, 0.1285, 0.0103)` (E-0302).
+TEMPERATURE_LAST_USEFUL = 13692
 
 IDENTITY_WB = (1.0, 1.0, 1.0)
 

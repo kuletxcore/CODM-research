@@ -154,6 +154,25 @@ class KeyTests(unittest.TestCase):
         self.assertNotEqual(G.constrain(float("nan"), -1.0, 1.0), 1.0)
 
 
+def _raw_cct(kelvin):
+    """`cct_to_rgb` without the `[0, 1]` clamp, so a test can see which lane binds (E-0302)."""
+    K = G.f32(kelvin)
+    if K > 40000.0:
+        K = G.f32(40000.0)
+    t = G.f32(1.0) if K < 1000.0 else G.f32(K / 1000.0)
+    if t < 6.57:
+        return (1.0,
+                G.f32(G.f32(-399.809 + G.f32(414.271 * t) + G.f32(111.543 * G.f32(t * t))) /
+                      G.f32(2779.24 + G.f32(164.143 * t) + G.f32(84.7356 * G.f32(t * t)))),
+                G.f32(G.f32(348.963 - G.f32(523.53 * t) + G.f32(183.62 * G.f32(t * t))) /
+                      G.f32(2848.82 - G.f32(214.52 * t) + G.f32(78.8614 * G.f32(t * t)))))
+    return (G.f32(G.f32(1.35651 + G.f32(0.216422 * t) + G.f32(0.000633715 * G.f32(t * t))) /
+                  G.f32(-3.24223 + G.f32(0.918711 * t))),
+            G.f32(G.f32(1370.38 + G.f32(734.616 * t) + G.f32(0.689955 * G.f32(t * t))) /
+                  G.f32(-4625.69 + G.f32(1699.87 * t))),
+            1.0)
+
+
 class WhiteBalanceTests(unittest.TestCase):
     def test_remap_anchors(self):
         # E-0172's algebra: 6500 is the fixed point; the shift is subtracted on both sides
@@ -167,11 +186,56 @@ class WhiteBalanceTests(unittest.TestCase):
         self.assertGreater(G.white_balance_temperature(5800.0), 6500.0)
         self.assertLess(G.white_balance_temperature(7000.0), 6500.0)
 
+    def test_remap_is_monotone_and_continuous_over_the_whole_span(self):
+        # E-0301/E-0302: the map is strictly decreasing for every integer Kelvin in the
+        # advertised span, so the white balance never reverses direction.
+        prev = G.white_balance_temperature(G.TEMPERATURE_SPAN[0])
+        for t in range(1, 15001):
+            cur = G.white_balance_temperature(t)
+            self.assertLess(cur, prev, f"not decreasing at {t} K")
+            prev = cur
+
+    def test_dead_band_above_the_callee_floor(self):
+        # E-0302: the callee's `K < 1000 -> t = 1` guard pins every temperature past 13692 to the
+        # same white-balance vector, so the top of the slider cannot change a pixel.
+        for t in (13693, 14000, 15000):
+            self.assertEqual(G.white_balance(t), G.white_balance(15000), f"{t} K")
+        self.assertNotEqual(G.white_balance(13692), G.white_balance(13693))
+        self.assertTrue(G.white_balance_temperature(13693) < 1000.0)
+        self.assertTrue(G.white_balance_temperature(13692) >= 1000.0)
+        self.assertAlmostEqual(G.white_balance(G.TEMPERATURE_LAST_USEFUL)[0], 3.0880, places=3)
+
+    def test_channel_clamp_windows(self):
+        # E-0302: only red ever hits the 1.0 ceiling, and only blue ever hits the 0.0 floor.
+        hi = [t for t in range(15001)
+              if any(c > 1.0 for c in _raw_cct(G.white_balance_temperature(t)))]
+        lo = [t for t in range(15001)
+              if any(c < 0.0 for c in _raw_cct(G.white_balance_temperature(t)))]
+        self.assertEqual((min(hi), max(hi)), (6434, 6446))
+        self.assertEqual((min(lo), max(lo)), (12662, 13610))
+        # inside the 13 K window the clamped red equals blue to 6 decimals, as observed
+        for t in range(6436, 6445):
+            wb = G.white_balance(t)
+            self.assertAlmostEqual(wb[0], wb[2], places=6, msg=f"{t} K")
+
+    def test_useful_range_of_a_mid_grey(self):
+        # E-0302: a mid-grey tears by >1/255 outside about 6400..6700 K, and by >3/255 outside
+        # about 6050..7150 K -- the number a UI should be designed around.
+        code = G.parse_code(G.NEUTRAL_CODE)
+        base = [c * 255 for c in G.grade_code((0.25, 0.25, 0.25), code, temperature=6500)]
+        def spread(t):
+            out = [c * 255 for c in G.grade_code((0.25, 0.25, 0.25), code, temperature=t)]
+            return max(abs(a - b) for a, b in zip(out, base))
+        self.assertLessEqual(spread(6400), 1.01)
+        self.assertLessEqual(spread(6700), 1.01)
+        self.assertGreater(spread(6300), 1.0)
+        self.assertLessEqual(spread(7150), 3.01)
+        self.assertGreater(spread(7300), 3.0)
+
     def test_shipped_profile_temperatures(self):
-        # E-0172's table is internally inconsistent with E-0172's own formula (it is the mirror
-        # image of it), and E-0209's RGB column is what that table was built from. This test
-        # pins the formula, and the *ranking* E-0209 depends on: a lower master temperature
-        # gives a redder vector after the CCT conversion.
+        # E-0172's table, byte-confirmed in both arms by E-0301 (which withdraws E-0296's reading
+        # of the branch): a lower master temperature gives a redder vector after the CCT
+        # conversion, and 6500 K is the map's fixed point.
         table = {5800: 7415.384766, 6200: 6892.307617, 6500: 6500.0,
                  6800: 6270.588379, 7000: 6117.646973}
         for kelvin, want in table.items():

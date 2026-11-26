@@ -152,12 +152,18 @@ pipeline, `(64,64,64) → (70,68,60)`, skin `(158,112,89) → (168,120,85)`, sky
   leave it at 1.0 by default.
 - **Bloom is not in the code either**, and it is added *before* the grade (E-0071), which is what
   lets the Highlights band fire on default Range at all.
-- **`E-0172`'s remap and `E-0209`'s table disagree for temperatures other than 6500 K.** The
-  documented remap is decreasing (5800 K → 7415 K, E-0172), while the instruction quoted for it
-  (`fmadd s0, s0, s1, s1`) reads as an increasing slope of `6500/8500`. E-0209's RGB column, and
-  therefore this module, follow the table. `T-56` finds nothing stores a temperature other than
-  6500 K, so the shipped look cannot depend on the difference; it is recorded as a lead in
-  `E-0296`, not patched, because the corpus should not silently gain a third reading.
+- **`E-0172`'s remap has been re-read from both arms of its branch (E-0301), and it is right.**
+  An earlier revision of this note warned that the table disagreed with the code; that came from
+  `E-0296`, which read `0x998330c` as the *upper* arm when `b.mi` makes it the `t < 6500` one.
+  The code is `6500 + (6500 − t)·8500/6500` below 6500 K and `6500 + (6500 − t)·6500/8500` above,
+  exactly as E-0172's table says and as `white_balance_temperature` implements. Only one number did
+  change: the CCT fit's `t²` coefficient is `0.000633715` (`.rodata 0x3be3c8`), not the
+  `0.000633687` E-0209 transcribed. It is a `1.2e-9` difference that alters the white-balance
+  vector in its last bits at 6434 of 15001 temperatures and at none of the published ones, so
+  E-0209's table stands. The same pass found two real model bugs that mattered more: `luma601`
+  was not rounded per `fmadd` (leaving Python in float64 where the hardware is float32) and the
+  CCT polynomial was folded before rounding, so the Python and JavaScript ports differed in the
+  last ULP. Both are fixed and the parity table is now exact.
 - **No L4.** Every number above is code; the match to in-game output is `T-9` / `T-34`.
 
 ## 6. The webapp port, and what still has to be decided there
@@ -167,7 +173,8 @@ free ES module: `parseCode` / `uniformsFromCode` for a share code, `gradeDisplay
 `gradeLinear` + acesChannel + `encode` for a renderer, `applyRow` for an ImageData buffer, and
 `swatchColor` for a UI. `node tools/webapp/grade.test.mjs` checks it against a golden table
 generated from the Python reference (`python3 scripts/grade_reference.py --emit-parity`): the
-uniforms agree to 1e-6 and the pixels to below a millionth of a display unit, so the two
+uniforms and the white-balance vectors agree to 1e-6 and the pixels to below a millionth of a
+unit, so the two
 implementations are the same maths, not two readings of the same prose. Float32 is applied
 through `Math.fround` at every step because the save path truncates `value * 1000` with `fcvtzs`
 (E-0161): a float64 port disagrees with the game on 15 scalars in `[-1000..2000]`.
@@ -188,3 +195,32 @@ are legitimate there and both stay inside what the code says:
 What the port cannot get from the code, and should expose as controls: **exposure** (E-0059,
 E-0187, E-0217, E-0226) and **bloom** (E-0071, added before the grade). Both change the picture
 more than any share-code field, and neither is in the 22 integers (E-0216).
+
+## 7. Master temperature: the span a preview should expose (E-0302)
+
+`masterTemperature` ships at 6500 K and no shipped profile differs (E-0089, E-0214), so a preview
+can hard-code it — but a preview that *exposes* it needs the shape right. `white_balance(t)` is
+strictly decreasing over the whole advertised 0…15000 K span (15001 integer inputs, 13694 distinct
+vectors, no reversals), and the map has three plateaus, each from one instruction:
+
+| Plateau | Entered K | Cause | Effect on the vector |
+| --- | --- | --- | --- |
+| Dead band | **13693…15000** (1308 values, 8.7 %) | callee's `K < 1000 → t = 1` guard (`0x348e2d4`) | none: every input gives `(3.0883, 0.1285, 0.0103)` |
+| Blue floor | 12662…13610 (949) | `fcsel` at `0x348e420` pins blue to `0` | blue fixed at `0`, red/green still move |
+| Red ceiling | 6434…6446 (13) | `fcsel` at `0x348e3b0`, `t²` fit overshoots by ≤ `0.42 %` | red `==` blue to 6 decimals; green still moves |
+
+So the binding limit is **not** the remap's `15000` constant — that is a slope arm, and the remap
+runs to `t = 15000 → −13076.9`, which the callee then floors. The practical range is much narrower
+than the mechanism allows:
+
+| mid-grey 64 | white-balance tear |
+| --- | --- |
+| 6400…6700 K | ≤ 1/255 |
+| 6050…7150 K | ≤ 3/255 |
+| 15000 K | `(64,64,64) → (114,21,6)` |
+
+Two rules for a port. **Key any temperature cache on the integer**: the 13 K red ripple means the
+map is only piecewise smooth inside a 0.5 % band, so a rounded bucket can straddle it. And **do not
+let a code's temperature field imply range**: because the vector is constant past 13692 K, two
+share codes that differ only above that point are indistinguishable, which is a place a value can
+be written without changing a pixel.

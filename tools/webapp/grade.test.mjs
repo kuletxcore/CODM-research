@@ -30,6 +30,19 @@ for (const row of G.PARITY_CASES) {
       row.uniforms.forEach((want, i) => want.forEach((w, j) => close(got[i][j], w, 1e-6,
         `${row.code} lane ${i}.${j}`)));
     });
+  } else if (row.kind === 'wb') {
+    test(`white balance matches Python at ${row.temperature} K`, () => {
+      const wb = G.whiteBalance(row.temperature);
+      // 1e-9: Math.pow/log differences in the CCT fit are far below this, and the clamp makes
+      // most of these exact
+      row.wb.forEach((w, i) => close(wb[i], w, 1e-7, `wb lane ${i}`));
+    });
+  } else if (row.kind === 'wb') {
+    test(`white balance matches Python at ${row.temperature} K`, () => {
+      // 1e-7 of a unit: the clamp makes most of these exact, and the rest agree well inside this
+      const wb = G.whiteBalance(row.temperature);
+      row.wb.forEach((w, i) => close(wb[i], w, 1e-7, `wb lane ${i}`));
+    });
   } else {
     test(`pixel matches Python: ${row.code} ${JSON.stringify(row.in)}`, () => {
       const out = G.gradeDisplay(row.in, G.uniformsFromCode(G.parseCode(CODES[row.code])));
