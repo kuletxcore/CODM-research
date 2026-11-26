@@ -3850,3 +3850,25 @@ There is no language, region or server test, only the standard hotfix stub. A nu
 - **Location**: VAs above
 - **Interpretation**: On unpatched code, those BR maps grade from the `_EN` profiles, including `_EN`'s `02MW` with its own ACES curve (E-0221) and `01AW` with a different `exposureEV`. With 3–4 entries, a higher style index resets to `_EN[0]`. E-0221's "styles never change ACES" holds only for the plain `graphicStyles` list, so a Filter Lab preview of BR should use `_EN` where the map has one. MP scenes list one profile, so the style index has no colour effect there beyond profile 0 (plus a logged error). In MP all five plan defaults are profile 0's BCGS, and per-style colour in MP can come only from the Custom Color override (E-0210, E-0216). This corrects E-0190's "when localized" reading of `_EN`. Lead (L1): a `GraphicStyleCoverToMp` / `ColorLabForPVP` setting; its getter (`0x977000c`) is on a relocated page and its match-side consumer was not found. A server hotfix could replace either function at runtime.
 - **Relates to**: Q-6; E-0029, E-0190, E-0210, E-0216, E-0218, E-0221; T-23
+
+### E-0226: `m_UseAutoExposure` selects a CPU auto-exposure path that meters a light probe ahead of the camera, with a one-frame lag and no speed-based easing; this corrects E-0187's branch labels
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session; trace by a delegated agent, the luma step re-read in the main session)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.9 `global-metadata.dat`; A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`)
+- **Method**: `ExposureSetting` field offsets from the IL2CPP `fieldOffsets` table (`0x101373b0`), matching declaration order. `Bin` and Capstone 5.0.7 on `GetExposureScale` and the `AutoExposureProcessor` methods (`0x998607c`–`0x9987b40`). Icall identities (raycast, probe lookup, SH evaluate, curve) are inferred from argument shapes (L2).
+- **Observation**: Fields: `+0x14 exposureEV`, `+0x18 noTargetCamEV`, `+0x1c useRealCameraParameter`, `+0x20/24/28` shutter/ISO/aperture, `+0x2c m_UseAutoExposure`, `+0x30 neutralGrey`, `+0x34/38` max/minDynamicEv, `+0x3c/40` lit2dark/dark2lit speed, `+0x44 probeForwardDistance`, `+0x48 probeHitBackwardOffset`, `+0x55 isUseCurve`, `+0x58 curve`. `GetExposureScale` (`0xb814ed4`): if `m_UseAutoExposure` is set and the manager is null or its `EnableAutoExposureInCurrentScene` (`+0x74`) is set, it runs `CopyFromSetting` (`0x99879d4`) then `PerFrameUpdateAutoEv` (`0x9987038`). Else, if `useRealCameraParameter` is set, it uses `CalculateExposureParam` (E-0059). Else `Exp2(exposureEV)`. `PerFrameUpdateAutoEv` sets the observe point to the camera position + horizontal forward × `probeForwardDistance` (optionally pulled back by a raycast), evaluates the light-probe SH there, and takes Rec.601 luma:
+```
+09987630  ldr   s0, [x8, #0x24]      ; G
+09987634  ldr   s1, [x9, #0x64c]     ; 0.587
+0998763c  ldr   s2, [x9, #0x828]     ; 0.299
+0998764c  fmadd s0, s1, s2, s0       ; + 0.299·R
+09987654  ldr   s2, [x9, #0x360]     ; 0.114
+0998765c  fmadd s8, s1, s2, s0       ; + 0.114·B -> lum
+```
+Target without a curve: `clamp(1/lum, 2^minDynamicEv, 2^maxDynamicEv)`. With `isUseCurve` (and `lum > 0.01`): `1/(1.2·2^curve(log2(lum·100/18)))`, with no clamp. Output is the previous frame's target × `neutralGrey` (`current = target` at entry, `0x99870a8`; return `0x9987938`). The speed fields are written only by `CopyFromSetting` and never read.
+- **Location**: VAs above
+- **Interpretation**: Profiles with `m_UseAutoExposure` = 1 and CSAE off (Crash, NukeTown, FiringRange `NEW_IN`, E-0223) meter scene brightness from baked light probes ahead of the player, not from rendered pixels. The value steps from frame to frame (one-frame lag) with no adaptation speed, then passes through E-0187's `CalcExposureParam` clamp into `_CameraExposure`. This corrects E-0187's labels: `[+0x1c]` is the physical-camera mode, not "auto", and `[+0x2c]` is the auto mode. It bears on T-33: brightness changes come from probe lighting at the observe point, as discrete steps. Whether the scene enable flag is on at runtime in those maps is open (its setter has no direct `bl` caller).
+- **Relates to**: H-7; Q-2; E-0059, E-0187, E-0208, E-0217, E-0223; T-31, T-33

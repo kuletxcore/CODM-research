@@ -9,7 +9,7 @@ Read-only research into how Call of Duty: Mobile computes and displays its Graph
 ## Quick start
 
 ```bash
-git clone https://github.com/kuletxcore/CODM-research && cd CODM-research   # plain git, no LFS needed
+git clone --single-branch --branch main --depth 1 https://github.com/kuletxcore/CODM-research && cd CODM-research   # main only, no history: other branches carry several GB of chunks and media
 scripts/assemble_apk.sh            # A-1 base.apk + arm64 split -> workspace/apk/splits/, hash-checked
 scripts/assemble_apk.sh --packs    # also the Main/Patch1/Config asset packs (~1.6 GB more), for shader/LUT work
 scripts/assemble_apk_a2.sh         # A-2 (Garena 1.6.59) code splits -> workspace/apk/a2/; --packs for its packs
