@@ -43,6 +43,31 @@ class CodecTests(unittest.TestCase):
             with self.assertRaises(ValueError, msg=bad):
                 G.parse_code("_".join(parts))
 
+    def test_grammar_is_ascii_digits_and_signs_only_but_dotnet_whitespace(self):
+        """T-72 / E-0323: the digit/sign bytes in E-0151 are ASCII-only; the whitespace skip
+        calls a function named IsWhiteSpace, so it is wider than ASCII space. Using plain
+        Python `int(str)` for this field (the pre-E-0323 shape of `parse_code`) over-accepts
+        Unicode decimal digits that the game's byte-range check cannot reach; verify the fixed
+        parser rejects them, and separately accepts the extra whitespace characters."""
+        accepted_ws = ("\u00a0", "\u0085", "\u1680", "\u2000", "\u2028", "\u2029",
+                       "\u202f", "\u205f", "\u3000")
+        for ws in accepted_ws:
+            parts = G.NEUTRAL_CODE.split("_")
+            parts[6] = f"{ws}123{ws}"
+            self.assertEqual(G.parse_code("_".join(parts))[6], 123, msg=repr(ws))
+        rejected = ("\u0660\u0661\u0662",  # Arabic-Indic digits
+                    "\uff11\uff12\uff13",  # fullwidth digits
+                    "\u0966\u0967\u0968",  # Devanagari digits
+                    "\u2212123",           # Unicode minus sign U+2212
+                    "\uff0b123",           # fullwidth plus
+                    "\u200b123",           # zero-width space is not whitespace
+                    "\ufeff123")           # ZWNBSP/BOM is not whitespace either
+        for bad in rejected:
+            parts = G.NEUTRAL_CODE.split("_")
+            parts[6] = bad
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                G.parse_code("_".join(parts))
+
     def test_no_range_check_but_late_clamp(self):
         # field 2 = Range0 = 9999 parses, and only the shader-side clamp bounds it (E-0158)
         parts = G.NEUTRAL_CODE.split("_")

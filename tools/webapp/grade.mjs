@@ -63,11 +63,24 @@ export const SWATCHES = ['Red', 'Orange', 'Yellow', 'Lime', 'Cyan', 'Blue', 'Pur
 // 1. Share code
 // ---------------------------------------------------------------------------------------------
 
+// E-0151 disassembled the digit and sign tests as raw byte-range compares (0x30-0x39, 0x2b,
+// 0x2d), ASCII-only at L3; `String.prototype.trim()` is the wrong whitespace set either way --
+// it strips U+FEFF (ZWNBSP, an ECMAScript-only "whitespace") that the game's parser (a function
+// the disassembly names IsWhiteSpace) is not shown to treat as whitespace, and it does *not*
+// strip U+0085 (NEL), which the documented .NET Char.IsWhiteSpace table does include (T-72 /
+// E-0323). That .NET table is an L2 assumption here, not a re-disassembly of the callee; the
+// ASCII digit/sign ranges stay L3 per E-0151.
+const DOTNET_WS = '\\t\\n\\x0b\\f\\r \\x85\\xa0\\u1680' +
+  '\\u2000\\u2001\\u2002\\u2003\\u2004\\u2005\\u2006\\u2007\\u2008\\u2009\\u200a' +
+  '\\u2028\\u2029\\u202f\\u205f\\u3000';
+const FIELD_RE = new RegExp(`^[${DOTNET_WS}]*([+-]?[0-9]+)[${DOTNET_WS}]*$`);
+
 /**
- * Parse the game's own grammar (E-0149 to E-0151): split on '_', require exactly 22 parts,
- * `[ws][+|-]digits[ws]` inside Int32, and **no range checks** -- the clamps happen later, in
- * ConstrainValue. A preview that rejects out-of-range codes at parse time will disagree with
- * the game about what an imported code does.
+ * Parse the game's own grammar (E-0149 to E-0151, E-0323): split on '_', require exactly 22
+ * parts, `[dotnet-ws][+|-]digits[dotnet-ws]` inside Int32, and **no range checks** -- the
+ * clamps happen later, in ConstrainValue. A preview that rejects out-of-range codes at parse
+ * time will disagree with the game about what an imported code does, and so will one that uses
+ * `.trim()` / `\d` Unicode semantics instead of the grammar above.
  */
 export function parseCode(code) {
   const parts = String(code).split('_');
@@ -75,11 +88,11 @@ export function parseCode(code) {
     throw new Error(`expected 22 '_'-separated parts, got ${parts.length}`);
   }
   return parts.map((p, i) => {
-    const t = p.trim();
-    if (!/^[+-]?\d+$/.test(t)) {
+    const m = FIELD_RE.exec(p);
+    if (!m) {
       throw new Error(`field ${i} (${FIELDS[i]}) is not an integer: ${JSON.stringify(p)}`);
     }
-    const v = Number(t);
+    const v = Number(m[1]);
     if (!Number.isInteger(v) || v < -2147483648 || v > 2147483647) {
       throw new Error(`field ${i} (${FIELDS[i]}) overflows Int32: ${JSON.stringify(p)}`);
     }

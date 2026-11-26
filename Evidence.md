@@ -5920,3 +5920,25 @@ The section-wide `STRB [xN, #0x930]` scan finds 77 sites; exactly one lies in th
 - **Location**: VAs above
 - **Interpretation**: Read the ported entries with these corrections.
 - **Relates to**: Q-2; T-43; T-44; T-46; T-47; T-56; E-0209, E-0231, E-0232, E-0233, E-0253, E-0273 to E-0276, E-0281, E-0282 to E-0321
+
+### E-0323: `scripts/grade_reference.py`'s Python `parse_code` over-accepted non-ASCII Unicode digits, and `tools/webapp/grade.mjs`'s JavaScript `parseCode` both under- and over-accepted whitespace, relative to E-0151's documented grammar
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: A-1.2 `lib/arm64-v8a/libunity.so` (grammar cited from E-0151, not re-disassembled this session); this repo's `scripts/grade_reference.py` and `tools/webapp/grade.mjs` (n/a, tooling)
+- **Method**: Built a 40-row test matrix (`scripts/share_code_grammar_audit.py --selftest` / no args) covering ASCII whitespace/sign/digits, the full publicly documented `System.Char.IsWhiteSpace` set (NEL U+0085, NBSP U+00A0, Ogham space mark U+1680, U+2000–U+200A, line/paragraph separators U+2028/U+2029, U+202F, U+205F, U+3000), characters that look blank but are not whitespace in any system (ZWSP U+200B, word joiner U+2060, ZWNBSP/BOM U+FEFF), non-ASCII decimal digits (Arabic-Indic, fullwidth, Devanagari), non-ASCII sign characters (minus sign U+2212, fullwidth plus, hyphen U+2010), and the Int32 boundary. Ran each field string through an oracle built from E-0151's disassembly (ASCII-only digit/sign ranges at L3; the wider whitespace set is an L2 assumption about the named `IsWhiteSpace` callee, not independently re-read this session), through `grade_reference.parse_code` (Python), and through `grade.mjs`'s `parseCode` (Node.js 22.22.3, `node --input-type=module`), before and after the fix below.
+- **Observation**: Before the fix, `parse_code` used `int(p.strip(), 10)`: it accepted `"\u0660\u0661\u0662"` → `12`, `"\uff11\uff12\uff13"` → `123`, and `"\u0966\u0967\u0968"` → `12` (all non-ASCII digit scripts), none of which the game's `sub w10,w9,#0x3a; cmn w10,#0xa` byte-range check (E-0151) can match. `grade.mjs`'s `parseCode` used `p.trim()` then `/^[+-]?\d+$/`: `"\u0085123\u0085".trim()` left the `\u0085` (NEL) attached, so the field was rejected even though the oracle's whitespace table accepts it, while `"\ufeff123\ufeff".trim()` stripped the `\ufeff` (ECMAScript's `<ZWNBSP>` production) and the field parsed as `123`, even though `\ufeff` is category Cf, not Zs, and is not in the oracle's whitespace table. Both parsers already agreed with the oracle on ASCII digits/signs, the Int32 overflow boundary, decimal points, exponents, hex prefixes, and lone-sign/empty fields. After patching both parsers to an explicit `[dotnet-ws]*[+-]?[0-9]+[dotnet-ws]*` regex (ASCII `[0-9]`/`[+-]`, whitespace class built from the oracle's table), `scripts/share_code_grammar_audit.py`'s 40-row matrix reports 0 divergences for both references.
+- **Location**: `scripts/grade_reference.py` `parse_code` (pre-fix: `int(p.strip(), 10)`); `tools/webapp/grade.mjs` `parseCode` (pre-fix: `p.trim()` + `/^[+-]?\d+$/`); oracle and matrix in `scripts/share_code_grammar_audit.py`
+- **Excerpt**:
+  ```
+  >>> int("\u0660\u0661\u0662")           # Arabic-Indic '012', Python int() accepts it
+  12
+  >>> "\ufeff123\ufeff".trim() in JS      # '123' -- ECMAScript treats \ufeff as whitespace
+  "123"
+  >>> "\u0085123\u0085".trim() in JS      # NEL stays attached -- not in JS's trim() set
+  "\u0085123\u0085"
+  ```
+- **Interpretation**: A web port built on either pre-fix reference would disagree with the game for two different reasons: the Python reference would successfully preview a code containing non-ASCII digit characters that the game's `Int32` parser cannot read at all (so the real game leaves that field and every later one at `0`, per E-0149), and the JavaScript reference would both reject a NEL-padded field the game accepts and silently accept a BOM-padded field as if it were plain whitespace. None of this changes any previously recorded colour maths (E-0149 to E-0152, E-0180); it is a correctness gap in this repo's own reference implementations, now fixed in both files and covered by regression tests (`scripts/test_grade_reference.py`, `tools/webapp/grade.test.mjs`). The ASCII-only half of the oracle is L3 (E-0151's disassembled byte ranges); the exact extended whitespace table is L2 because the `IsWhiteSpace` callee's own bytes were not independently re-read this session — a future session could raise that half to L3 by disassembling `0xa93c344`'s callee or the `IsWhiteSpace` target itself.
+- **Relates to**: Q-1; E-0149, E-0150, E-0151, E-0155; T-72 (issue #185)

@@ -93,6 +93,24 @@ test('parse rejects a wrong part count and does no range checking', () => {
   assert.equal(v[2], 9999);
 });
 
+test('parse grammar is ASCII digits/sign but .NET-wide whitespace (T-72 / E-0323)', () => {
+  const withField6 = (field) => {
+    const parts = G.NEUTRAL_CODE.split('_');
+    parts[6] = field;
+    return parts.join('_');
+  };
+  // E-0151's byte-range digit/sign test is ASCII-only, but its whitespace skip calls a
+  // function named IsWhiteSpace -- wider than the ECMAScript WhiteSpace/LineTerminator set
+  // that String.prototype.trim() uses (it misses NEL U+0085 and wrongly treats U+FEFF as ws).
+  for (const ws of ['\u00a0', '\u0085', '\u1680', '\u2000', '\u2028', '\u2029', '\u202f', '\u205f', '\u3000']) {
+    assert.equal(G.parseCode(withField6(`${ws}123${ws}`))[6], 123, JSON.stringify(ws));
+  }
+  for (const bad of ['\u0660\u0661\u0662', '\uff11\uff12\uff13', '\u0966\u0967\u0968',
+                      '\u2212123', '\uff0b123', '\u200b123', '\ufeff123']) {
+    assert.throws(() => G.parseCode(withField6(bad)), undefined, JSON.stringify(bad));
+  }
+});
+
 test('float32 truncation matches fcvtzs', () => {
   assert.equal(G.truncI32(G.f(G.f(0.251) * 1000)), 250);
   assert.equal(G.truncI32(G.f(G.f(-0.251) * 1000)), -250);

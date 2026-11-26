@@ -31,6 +31,7 @@ Usage:
 from __future__ import annotations
 
 import json
+import re
 import struct
 import sys
 
@@ -200,24 +201,43 @@ FIELDS = (
 # The neutral code a fresh install exports: default Range, four neutral groups (E-0045, E-0164).
 NEUTRAL_CODE = "0_1_30_300_1000_1500_" + "_".join(["0_0_0_1000"] * 4)
 
+# E-0151 disassembled the digit and sign tests as raw byte-range compares (0x30-0x39, 0x2b,
+# 0x2d), so those are ASCII-only at L3; using Python's int(str) directly over-accepts any
+# Unicode decimal-digit character (category Nd: Arabic-Indic, fullwidth, Devanagari, ...),
+# which the game's parser cannot reach (T-72 / E-0323). The leading/trailing skip instead calls
+# a function the disassembly names IsWhiteSpace; that callee's own table was not independently
+# re-read in this session, so the set below (the documented .NET Char.IsWhiteSpace characters)
+# is an L2 assumption, not a re-disassembly, kept separate from the L3 ASCII digit/sign ranges.
+_DOTNET_WHITESPACE = (
+    "\t\n\x0b\x0c\r "
+    "\x85\xa0\u1680"
+    "\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
+    "\u2028\u2029\u202f\u205f\u3000"
+)
+_FIELD_RE = re.compile(
+    "^[" + _DOTNET_WHITESPACE + "]*([+-]?[0-9]+)[" + _DOTNET_WHITESPACE + "]*$"
+)
+
 
 def parse_code(code: str) -> list[int]:
-    """The game's own grammar (E-0149 to E-0151), not Filter Lab's stricter one.
+    """The game's own grammar (E-0149 to E-0151, E-0323), not Filter Lab's stricter one.
 
-    Split on '_', require exactly 22 parts, and parse each as Int32 with surrounding
-    whitespace and an optional sign. The game has **no range checks**: out-of-range values are
-    stored as parsed and only clamped later, in ColorKey.ConstrainValue. A preview that wants
-    to look like the game must therefore clamp at the same place, not at parse time.
+    Split on '_', require exactly 22 parts, and parse each field as
+    ``[dotnet-whitespace]*[+|-]?[0-9]+[dotnet-whitespace]*`` -- ASCII sign and digits only
+    (L3), padded by the fuller .NET whitespace set rather than plain ASCII space or
+    ``str.strip()`` (L2 assumption, E-0323). The game has **no range checks**: out-of-range
+    values are stored as parsed and only clamped later, in ColorKey.ConstrainValue. A preview
+    that wants to look like the game must therefore clamp at the same place, not at parse time.
     """
     parts = str(code).split("_")
     if len(parts) != 22:
         raise ValueError(f"expected 22 '_'-separated parts, got {len(parts)}")
     out = []
     for i, p in enumerate(parts):
-        try:
-            v = int(p.strip(), 10)
-        except ValueError as exc:
-            raise ValueError(f"field {i} ({FIELDS[i]}) is not an integer: {p!r}") from exc
+        m = _FIELD_RE.match(p)
+        if not m:
+            raise ValueError(f"field {i} ({FIELDS[i]}) is not an integer: {p!r}")
+        v = int(m.group(1), 10)
         if not -2**31 <= v < 2**31:
             raise ValueError(f"field {i} ({FIELDS[i]}) overflows Int32: {p!r}")
         out.append(v)
