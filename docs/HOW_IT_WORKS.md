@@ -95,7 +95,7 @@ L      = 0.2125·R + 0.7154·G + 0.0721·B          // Rec.709 of the linear pix
 w1     = saturate(L·keyLerp.x + keyLerp.y)       // dark→mid weight
 w2     = saturate(L·keyLerp.z + keyLerp.w)       // mid→bright weight
 key    = key0 + key1Delta·w1 + key2Delta·w2      // vec4
-rgb    = lerp(L, rgb, key.w)                     // saturation first
+rgb    = lerp(L, rgb, key.w)                     // key.w: blend toward a grey at the pixel's own luma
 rgb    = key.rgb * rgb                           // then colour + brightness
 rgb    = max(exposure, 0) * rgb
 rgb    = ACES_Narkowicz(rgb; _aces_pack, whitePoint)   // e = 0.14 hard-coded
@@ -103,6 +103,17 @@ rgb    = pow(rgb, 0.4545)                        // ≈ 1/2.2 encode
 ```
 
 Confidence: **L3** for the algebra (shader text); the runtime `_aces_pack` / white-point numbers are uniforms whose values were not read (**L2** for the exact curve shape).
+
+### What each of the four groups really controls (E-0238 to E-0244)
+
+`key` is a barycentric blend of three constant vectors, `key = D + w1*d1 + w2*d2`, so the grade has two knobs per pixel: the vector `key.rgb` and the scalar `key.w`. Written out, `out = key.rgb * lerp(L, pixel, key.w)` — a blend between the pixel tinted and a grey of the pixel's own luma, tinted.
+
+| Group | What its four fields do |
+| --- | --- |
+| **Simple** | Hue and tint are one frame-wide **colour multiply** (`HSVToRGB(hue, tint, 1)`, no luma factor), so it tints greys; brightness is a straight `1 + bri` exposure before the tone curve; **saturation is the only global chroma control**: `key.w = Simple.sat/1000` plus whatever the bands add, so `0` gives a grey frame, `1000` is neutral and `2000` doubles the pixel's distance from its own luma. |
+| **Shadows / Midtones / Highlights** | Hue and tint set a per-channel colour that is scaled by its own Rec.601 luma (red darkens, orange brightens); at `tint 1000` the two off-swatch channels are zero; saturation only moves `key.w` where that band's luma mask is non-zero. |
+
+Cheap tests for the L4 step: a code with Simple Saturation `0` should give a monochrome frame whose bands still carry their hues (E-0241), and a swatch and its complement at equal tint should be equally strong and hue-opposite (E-0244). `scripts/color_key_fold.py` implements this form with 28 self-checks.
 
 What this settles against Filter Lab's fit:
 
