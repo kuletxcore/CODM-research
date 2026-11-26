@@ -3827,3 +3827,26 @@ The other three stores are at `0xbbabca0`, `0xbbabcfc` and `0xbbabd54`. dark.min
 - **Location**: VAs and `.rodata` addresses above
 - **Interpretation**: An EGL surface without `EGL_GL_COLORSPACE_KHR` is linear (no hardware encode), and Vulkan picks UNORM swapchain formats, so on SDR devices the final image is Uber's `pow(x, 1/2.2)` applied once: a pure gamma-2.2 encode, not piecewise sRGB. Stock Unity 5.6 requests an sRGB surface in Linear projects, so this custom build appears to have removed that. With E-0215, the TonemappingRT path cancels and nothing encodes twice. HDR (BT2020 PQ) devices take a different path, not analysed. L3 needs a runtime capture of the surface format, or a known-pixel comparison. Two `LinearToSRGB` GLSL snippets (`.rodata 0x374ebc`, `0x3ae094`) have unresolved users.
 - **Relates to**: H-3; Q-2; E-0051, E-0099, E-0213, E-0215
+
+### E-0225: `graphicStyles_EN` is used whenever it is non-empty (no region test), so most BR maps use the `_EN` set; an out-of-range style index resets to 0, which makes MP styles 1–4 apply profile 0
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session; trace by a delegated agent, both branches re-read in the main session)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); E-0220/E-0221 rebuilt SceneInfo census
+- **Method**: `Bin`, Capstone 5.0.7 on plain pages; scene list lengths from `workspace/rebuilt/census/A1.sceneinfo.json`.
+- **Observation**: `SceneInfo.GetUsedGraphicStyles` (`0xb68af60`) and the index check in `SystemSetting.ApplyGraphicsStyle` (`0x66c494c`):
+```
+0b68afa4  ldp  x0, x8, [x19, #0x80]   ; graphicStyles, graphicStyles_EN
+0b68afa8  cbz  x8, #0xb68afb8
+0b68afac  ldr  w9, [x8, #0x18]        ; _EN.Length
+0b68afb4  csel x0, x8, x0, gt         ; _EN if Length > 0
+066c4a24  cmp  w20, w8                ; idx vs list length
+066c4a9c  bl   #0xad0bb98             ; GeneralError(fmt, idx, len)
+066c4aa0  mov  w20, wzr               ; idx = 0
+```
+There is no language, region or server test, only the standard hotfix stub. A null `list[idx]` also falls back to `list[0]` (`op_Equality`, `0x66c4b20`). In A-1, `_EN` is non-empty in 11 of 23 scenes: 4 entries (BR Light, Fortress, Carnival_CN, GW, CodeTA), 3 (Sandstorm, dusk, CodmKG, Foggy), 1 (Night, SevenDay). It is empty for Urban, SkiResort, AlchemyStars and all MP scenes. A-2 has the same count. `CheckGetInitProfile` (`0xbbab37c`–`0xbbab49c`) seeds the five Custom Color plan defaults from `GetUsedGraphicStyles()[i].BCGS`, padding with `[0]`.
+- **Location**: VAs above
+- **Interpretation**: On unpatched code, those BR maps grade from the `_EN` profiles, including `_EN`'s `02MW` with its own ACES curve (E-0221) and `01AW` with a different `exposureEV`. With 3–4 entries, a higher style index resets to `_EN[0]`. E-0221's "styles never change ACES" holds only for the plain `graphicStyles` list, so a Filter Lab preview of BR should use `_EN` where the map has one. MP scenes list one profile, so the style index has no colour effect there beyond profile 0 (plus a logged error). In MP all five plan defaults are profile 0's BCGS, and per-style colour in MP can come only from the Custom Color override (E-0210, E-0216). This corrects E-0190's "when localized" reading of `_EN`. Lead (L1): a `GraphicStyleCoverToMp` / `ColorLabForPVP` setting; its getter (`0x977000c`) is on a relocated page and its match-side consumer was not found. A server hotfix could replace either function at runtime.
+- **Relates to**: Q-6; E-0029, E-0190, E-0210, E-0216, E-0218, E-0221; T-23
