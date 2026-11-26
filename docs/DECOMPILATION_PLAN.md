@@ -44,6 +44,19 @@ Preconditions (see [PREPWORK.md](PREPWORK.md)): the APK is in `workspace/apk/` w
 
 - For each L3 finding that changes a constant or the order of operations, write the expected result for one of Filter Lab's calibration screenshots, and open an issue in the companion repo with the evidence IDs (T-9).
 
+## Tool trap: "absent by scan" (E-0306)
+
+A `for i in md.disasm(section_bytes, va)` loop with default Capstone settings **stops at the first
+byte it cannot decode and does not raise**. On A-1's `.text` that is 1,412 instructions out of a
+20.8 MB section, so a scan written that way returns "not found" after looking at 0.07 % of the
+code. Two rules follow:
+
+- An absence claim ("no caller", "no writer", "this constant never appears") needs raw-instruction-
+  word arithmetic, or `skipdata=True` treated as a lower bound. `scripts/ae_scene_writers.py` is
+  the worked example: five call sites found by word scan, zero by the structured walk.
+- Whenever a scan returns nothing, report **how many instructions it decoded** next to the count.
+  A silent 1,412 is indistinguishable from a real negative otherwise.
+
 ## Stop conditions
 
 - Usage limits approaching: commit Evidence.md and PROGRESS.md as they are, so the next agent can resume.
