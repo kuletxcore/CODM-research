@@ -5920,3 +5920,129 @@ The section-wide `STRB [xN, #0x930]` scan finds 77 sites; exactly one lies in th
 - **Location**: VAs above
 - **Interpretation**: Read the ported entries with these corrections.
 - **Relates to**: Q-2; T-43; T-44; T-46; T-47; T-56; E-0209, E-0231, E-0232, E-0233, E-0253, E-0273 to E-0276, E-0281, E-0282 to E-0321
+
+### E-0422: A-1 and A-2 both execute 22 unrolled codec blocks with the same get/apply call fingerprint, part-count check and per-field bounds checks; only the parser wrapper name differs
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model)
+- **Level**: L3
+- **Status**: supported
+- **Question**: Q-1, T-63 / T-75
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); A-2.7 `libunity.so` (`4e2e723da70deefb2cb986375645ae2fcab47343472cb7fdfcb49077b4919111`)
+- **Method**: `workspace/tools/venv/bin/python scripts/crossbuild_sharecode.py` (lief 1.0.0-d05b3499b, capstone 5.0.7, Python 3.11.2), steps 2–3. Method VAs come from each build's own 42-byte method rows and `methodPointers` table (E-0043, E-0204); code pages are read with E-0061 / E-0207. BL targets are counted from raw AArch64 `imm26` words, and Capstone 5.0.7 supplies the independent disassembly view for helper calls, static loads and parser shape. `cmp wN,#i` immediates are counted from raw `subs wzr` words.
+- **Observation**: `GetPlanProfileCode` (`0xbbb088c` / `0x9811134`) has 22 `Format`, 22 `GetCurrentPlayerInt`, 43 `Concat`, one `PublishLog`. `ApplyPlanProfileCode` (`0xbbb17d8` / `0x98121bc`) has 22 `Format`, 22 `SetCurrentPlayerInt`, 21 `Concat`, one `Split`, one `PublishLog`, and one `mov w?,#0x5f` (`_`) immediate in both builds; the only immediate compares are one `cmp #i` for i=1..21 plus the static part-count compare. A-1's 22 parse calls target `Parse`; A-2's target `TryParse`. The part count is checked against a static 22 before any store in both builds.
+- **Location**: `il2cpp` VAs above; `scripts/crossbuild_sharecode.py` `expected_calls()` / `cmp_imms()`
+- **Excerpt**:
+  ```
+  A-1 Apply: Parse=22 SetCurrentPlayerInt=22 Concat=21 Split=1 '_'=1 cmp#1..#21=21
+  A-2 Apply: TryParse=22 SetCurrentPlayerInt=22 Concat=21 Split=1 '_'=1 cmp#1..#21=21
+  ```
+- **Interpretation**: E-0326 established that the wire format's literal templates and method rows match. This entry adds the instruction-level view: the two builds also *do* the same 22 writes, 21 joins, exact part-count check and 21 array-bounds checks. The `Parse`/`TryParse` name difference is a wrapper difference, not a field-count or storage-order difference; E-0426 checks the grammar itself. One generator decoder is therefore sufficient for both builds.
+- **Relates to**: H-1, Q-1; E-0063, E-0064, E-0149 to E-0151, E-0180, E-0326; issues #172, #208
+
+### E-0423: A-2's codec literal lists are 0x76b6/0x76ac; their destination slots resolve through `0xe9b3f60 + 8*slot` to static fields loaded by the codec, while 0x6284/0x6285 are hotfix delegate indices
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model)
+- **Level**: L3
+- **Status**: supported
+- **Question**: Q-1, T-63 / T-75
+- **Artifact**: A-2.6 `global-metadata.dat` (`0f4546625b24f33493ae83f7b2c37ed639eb72f4e3b8535619814db0e9f32ff5`); A-2.7 `libunity.so` (`4e2e723d…b4919111`)
+- **Method**: `scripts/crossbuild_sharecode.py` step 1b decodes E-0062's 6-byte list headers and 8-byte pairs in A-2.6, then disassembles A-2's two codec methods with Capstone and records every `adrp`/`ldr` static-field load from page `0xeb32000`. It also decodes the two scratch-probe guard IDs `0x6284`/`0x6285` and asserts they hold only `''` and `ts_` rather than codec templates.
+- **Observation**: A-2 list `0x76b6` (get, 28 entries) and `0x76ac` (apply, 29 entries) hold the same 22 templates, `_` and log strings as A-1's `0x76f5`/`0x76eb`. Their type-5 destination slots span `0x2fd79..0x2fd9b`; with base `0xe9b3f60` these resolve to `0xeb32b28..0xeb32c38`, and every one of the 22 template addresses is loaded by `GetPlanProfileCode` or `ApplyPlanProfileCode`. The reproducer decodes usage lists `0x6284`/`0x6285` as exactly `['', 'ts_']`, with no codec templates, so the method-entry guard constants are **not** list IDs; a git-ignored scratch disassembly (`workspace/tools/a2_usage.py`) resolves them into the runtime hotfix delegate array (`0x343adfc` guard + `0x83368a0 Get` + `__Gen_Delegate_Imp…`).
+- **Location**: A-2.6 pairs 23/24; A-2.7 `il2cpp` `0x9811134`, `0x98121bc`; static page `0xeb32000`
+- **Excerpt**:
+  ```
+  slot 0x2fd79 -> 0xeb32b28  '{0}_ProfileIdx'
+  slot 0x2fd89 -> 0xeb32ba8  '{0}{1}_Profile{2}'
+  slot 0x2fd99 -> 0xeb32c28  '{0}_Bright3'
+  slot 0x2fd9b -> 0xeb32c38  'ApplyPlanProfileCode {0} {1}'
+  ```
+- **Interpretation**: A-2 reaches the codec literals through a different startup/guard mechanism than A-1, but the literal slots and the code that loads them line up with E-0062's list layout. Treating the `0x6284`/`0x6285` guard constants as metadata-usage list indices was a scratch-probe dead end; this entry resolves it and gives future A-2 readers a content-based way to locate the codec in a third build.
+- **Relates to**: H-1, Q-1; E-0062, E-0204, E-0326; issues #172, #208
+
+### E-0424: Both builds divide the four Range fields and the four colour-key fields by `1000.0f` and call `HSVToRGB` with `hdr = true`
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model)
+- **Level**: L3
+- **Status**: supported
+- **Question**: Q-1, Q-5; T-63 / T-75
+- **Artifact**: A-1.10 `libunity.so`; A-2.7 `libunity.so` (hashes in E-0422)
+- **Method**: `scripts/crossbuild_sharecode.py` steps 4–5 counts raw MOVZ `0x447a0000` (`1000.0f`) sites inside `GetOnePlanProfileFromLocal_New` and `LoadColorKeyFromPrefs`, uses Capstone to assert exactly four `scvtf` and four `fdiv` instructions in each load body, and checks the 3-argument `HSVToRGB` wrapper in both builds. A-2's `LoadColorKeyFromPrefs` page is read with the E-0425 relocation.
+- **Observation**: `GetOnePlanProfileFromLocal_New` has four `1000.0f` immediates in both builds. `LoadColorKeyFromPrefs` has three in A-1 (the divisor is reused) and four in A-2, but all four bodies print `1000.0f x3|4 scvtf x4 fdiv x4`. Both builds' 3-argument `HSVToRGB` wrapper is exactly `mov w1,#1; b <4-arg body>`: A-1 `0xaa466f8` → `0xaa46700`, A-2 `0x52dc424` → `0x52dc42c`.
+- **Location**: A-1 `0xbbaba30`, `0xbbb0548`, `0xaa466f8`; A-2 `0x980c170`, `0x9810ddc`, `0x52dc424`
+- **Interpretation**: E-0326 deliberately stopped before post-parse interpretation. For the load path from the 22 stored integers to the four `ColorKey`s, the raw→float conversion and the HDR flag are now confirmed in both builds; the `÷1000` scale and `HSVToRGB(hdr=true)` are not A-1-only assumptions. This still does not claim an L4 picture match: white balance, exposure and ACES are separate stages (E-0209, E-0217).
+- **Relates to**: H-1, H-2; E-0044, E-0157, E-0205, E-0209, E-0326; issues #172, #208
+
+### E-0425: A-2's `LoadColorKeyFromPrefs` page `0x9810000` is stored `+0x10000` from its runtime VA under the E-0207 XOR; without that relocation only one of its four field reads decodes
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model)
+- **Level**: L2
+- **Status**: supported
+- **Question**: Q-1, Q-0; T-63 / T-75
+- **Artifact**: A-2.7 `libunity.so` (`4e2e723d…b4919111`)
+- **Method**: `scripts/crossbuild_sharecode.py` step 6 disassembles runtime VA `0x9810ddc` twice: once reading stored VA `0x9810ddc` and once reading stored VA `0x9820ddc`, applying XOR `0x19` to page class 0 (E-0207). BL targets are counted by name from raw words, and `page_delta_candidates()` repeats that count for all 65 relocations `VA ± n*0x10000` (`n = -32..32`). The following page `0x9811000` is plain.
+- **Observation**: With the `+0x10000` relocation the method body has a normal `stp` prologue, four `Format` and four `GetCurrentPlayerInt` calls, one `HSVToRGB` and a `ret`; without it the first word is `0xb40008f6` (a `cbz`), only one `GetCurrentPlayerInt` is reachable, and the prologue is absent. The reproducer's named-BL search selects `+0x10000` as the only one of 65 candidates with four field reads.
+- **Location**: runtime `0x9810ddc..0x9811134`; stored `0x9820ddc..0x9821134` for page `0x9810000`
+- **Excerpt**:
+  ```
+  relocated + XOR 0x19: Format=4 GetCurrentPlayerInt=4 HSVToRGB=1 ret=1
+  no relocation:        Format=1 GetCurrentPlayerInt=1 HSVToRGB=0 ret=0
+  ```
+- **Interpretation**: E-0207's "XOR plus page relocation" is not uniform: this colour-filter page needs an explicit per-page delta. Any A-2 page-class-0 conclusion drawn from a plain `va2off` read (including an earlier scratch `LoadColorKeyFromPrefs` result) is unreliable until the delta is applied. E-0326's section-level `0x4000` mapping and this page-level `0x10000` relocation are separate corrections.
+- **Relates to**: Q-0, Q-1; E-0061, E-0207, E-0326; issues #172, #208
+
+### E-0426: Both builds' `Number.Parse` bodies accept the same style-1 Int32 grammar; A-2 wraps the shared body in `TryParse` (zeroing the out value) and its `Split` thunk hard-codes `int.MaxValue`
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model)
+- **Level**: L3
+- **Status**: supported
+- **Question**: Q-1, H-1; T-63 / T-75
+- **Artifact**: A-1.10 `libunity.so`; A-2.7 `libunity.so` (hashes in E-0422)
+- **Method**: `scripts/crossbuild_sharecode.py` step 8 disassembles A-1 `0xa93cf68` and A-2 `0x51bb668` parse bodies, A-2's `TryParse` wrapper `0x51ab7b4`, A-2's `Split` thunk `0x51525cc`, and A-1's `ApplyPlanProfileCode` head. Helper BLs are counted by method name; `cmp w?,#imm` words are counted from raw `subs wzr` encodings; Capstone asserts the `sub w?,w?,#0x3a` digit-range check and `mov w?,#0x7ffffff8` Int32 overflow shape.
+- **Observation**: Both parse bodies call `IsWhiteSpace`, `ProcessTrailingWhitespace` and `GetFormatException`, compare sign bytes `0x2b`/`0x2d`, contain the `#0x3a` digit-range and `#0x7ffffff8` overflow immediates, and are called with style `w2 = 1`. A-1's Apply calls the body directly 22 times and has 22 failure stubs that store `wzr` into the value slot. A-2's `TryParse` wrapper is `mov w2,#1; bl 0x51bb668; tbnz/tbz …; str wzr,[x19]` and its Apply calls that wrapper 22 times. A-1 passes `w2 = 0x7fffffff` at the `Split` call site; A-2 passes `x2 = 0` to an 8-byte thunk whose first instruction is `mov w2,#0x7fffffff` before tail-branching to the real `Split`.
+- **Location**: A-1 `0xa93cf68`, `0xbbb18e8`; A-2 `0x51bb668`, `0x51ab7b4`, `0x51525cc`
+- **Excerpt**:
+  ```
+  A-1: mov w2,#0x7fffffff ; bl Split        ; 22 x bl Parse ; 22 zero stubs
+  A-2: mov x2,xzr ; bl 0x51525cc
+       0x51525cc: mov w2,#0x7fffffff ; b 0x5286b30
+       22 x bl TryParse -> mov w2,#1 ; bl Number.Parse ; out=0 on fail
+  ```
+- **Interpretation**: The accepted field grammar is the same `[whitespace][+|-]ASCII digits[whitespace]` within Int32 that E-0151 recorded for A-1; the Garena build does not introduce a second grammar. Failure handling differs in shape (exception out-param vs bool + zeroed out value) but both feed the same `ok`-chained import that rejects the whole code and stores zero from the bad field onward (E-0149). A host-language `Number`/`int()` coercion is still not a faithful web port; PR #195 / E-0323 records the Python/JS divergences and their fix.
+- **Relates to**: H-1, Q-1; E-0149, E-0151, E-0323 (PR #195 branch numbering), E-0326; issues #172, #208
+
+### E-0427: A-2 also ships no literal 22-integer neutral code, no `Invalid Share code` toast, and the same nine `PlanProfiles` prefix strings as A-1
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model)
+- **Level**: L2
+- **Status**: supported
+- **Question**: Q-1, H-1; T-63 / T-75
+- **Artifact**: A-1.9 `global-metadata.dat` (`4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4`); A-2.6 `global-metadata.dat` (`0f454662…2ff5`)
+- **Method**: `scripts/crossbuild_sharecode.py` step 7 runs `scripts/il2cpp_string_census.py` on each metadata file and compares the three published counters. The census decodes all v23 string-literal rows (66,721 in A-1; 66,501 in A-2) and also whole-file byte scans for the 22-integer pattern and the toast text.
+- **Observation**: The census prints the same three zero/nine counts for both metadata files; the nine `PlanProfiles` literal strings are identical.
+  ```
+  A-1: 22-integer share-code literals: 0 | Invalid Share literals=0 | PlanProfiles literals=9
+  A-2: 22-integer share-code literals: 0 | Invalid Share literals=0 | PlanProfiles literals=9
+  ```
+  Both builds' nine prefixes are the same `{0}PlanProfiles`, `{0}PlanProfiles{1}`, `{0}PlanProfiles{1}_ProfileIdx`, `MP_PlanProfiles`, `PlanProfiles`, `DMZ_PlanProfiles`, `PlanProfiles{0}_ProfileIdx`, `MP_PlanProfiles{0}_ProfileIdx`, `DMZ_PlanProfiles{0}_ProfileIdx`.
+- **Location**: A-1.9/A-2.6 literal tables and whole-file byte scans
+- **Interpretation**: E-0327's byte-exact "no shipped neutral code" result was A-1 only; A-2 matches it. The per-mode prefix set and the absence of a canned failure toast are also cross-build constants, so the webapp must construct its own neutral code and cannot copy a default or toast string from either build.
+- **Relates to**: H-1, Q-1; E-0164, E-0165, E-0327; issues #172, #208
+
+### E-0428: Generator PR #44's `decode()` is stricter than both shipped parsers, so a code either game build would import can be rejected by the webapp
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model)
+- **Level**: L3
+- **Status**: supported
+- **Question**: Q-1, H-1; T-63 / T-75
+- **Artifact**: A-1.10 `libunity.so`; A-2.7 `libunity.so` (shipped parser facts E-0151, E-0422, E-0426); generator PR #44 `src/lib/codm.ts` at `ff756eade785ccc22b3fbdfda553edda72ad1afb` (external code read via `gh api`); `scripts/crossbuild_sharecode.py` (policy reproducer)
+- **Method**: Fetched `src/lib/codm.ts` from the companion repository at PR #44's head and read `decode()`; compared its acceptance rule with E-0150/E-0151 and the A-1/A-2 instruction reads in `scripts/crossbuild_sharecode.py`. Step 9 and `--selftest` reproduce the divergence with pure-policy arithmetic (`+0`, `  0  `, `123456`, `-123456`) and no game file or network access. No game code executed.
+- **Observation**: PR #44's `decode(code)` uses `code.trim().split("_")`, rejects `parts.length !== 22`, rejects any part failing `/^-?\d{1,5}$/`, maps with `Number`, then enforces panel-domain ranges on indices 0–5 and the 16 group fields. Both shipped parsers instead split on a single `_`, require exactly 22 parts, accept `[ws][+|-]ASCII digits[ws]` within Int32 with no five-digit cap, have **no** range checks in the import path, and store the parsed value unchanged. A-2's `int.MaxValue` `Split` thunk and `TryParse` wrapper do not narrow the grammar (E-0426).
+- **Location**: generator `src/lib/codm.ts` `decode()` lines 98–118; A-1 `ApplyPlanProfileCode 0xbbb17d8`; A-2 `ApplyPlanProfileCode 0x98121bc`
+- **Excerpt**:
+  ```
+  const parts = code.trim().split("_");
+  if (parts.length !== 22 || parts.some((p) => !/^-?\d{1,5}$/.test(p))) return null;
+  if (!inRange(n[0], [0, 4]) || !inRange(n[1], [0, 1])) return null;
+  ```
+- **Interpretation**: The webapp's validation is a deliberate UI/domain policy, not a mirror of the import path. To preview *every* code either build would import, a web port needs the explicit Int32 grammar and no import-time range clamps; to keep the generator's friendly rejection, it should document that codes with `+`, per-field whitespace, six-digit Int32 values or out-of-panel values are legal in game but rejected by the generator. This is a decoder-policy difference only: it changes which codes can be previewed, not the colour maths (E-0044 to E-0051, E-0176 to E-0184).
+- **Relates to**: H-1, Q-1; E-0150, E-0151, E-0158, E-0422, E-0426; generator PR #44; issues #172, #208
