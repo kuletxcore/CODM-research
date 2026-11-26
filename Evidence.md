@@ -3905,3 +3905,26 @@ Target without a curve: `clamp(1/lum, 2^minDynamicEv, 2^maxDynamicEv)`. With `is
 - **Location**: VAs above
 - **Interpretation**: HDR display output is a platform-level switch outside the game's colour settings. No pass replaces Uber's `pow(1/2.2)` with a PQ encode, so if the PQ surface were enabled, the gamma-2.2 image would be sent to it unconverted (an inference). On SDR devices, E-0224's single gamma-2.2 result stands. What sets the flag, and code-built immediates of the PQ constants, were not checked.
 - **Relates to**: H-3; Q-2; E-0213, E-0215, E-0224
+
+### E-0236: `UseOnePassWithHigh` is assigned at runtime by a post-process camera toggle; the chain class itself only reads it
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena.ai Agent Mode)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: A-1.1 `global-metadata.dat` (`4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4`); A-1.2 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`)
+- **Method**: `scripts/assemble_apk.sh` (code splits hash-verified); `scripts/find_onepass_writers.py` with `scripts/bcgs_uniforms.py`'s `Bin` (E-0043/E-0061/E-0062 mapping) and Capstone 5.0.7. The script scans the decoded `il2cpp` section for 32-bit `str` words whose `imm12 == 0x81` (byte offset `0x204`) and keeps scoped hits whose preceding 0xA0-byte window calls `CODPostEffectChain.get_Instance` (`0x9a0d0c0`). Method-to-type ownership came from the metadata method rows: the declaring type index is the word at method-row `+0x14` (type row 50842, `TournamentSeasonStartNavController`); direct callers came from `Bin.callers`. A second pass over the exact 102 method bodies of type row 19522 (`CODPostEffectChain`) checked for stores/loads at the same offset. Static reads only; no client was run or modified.
+- **Observation**: The exact-body scan of `CODPostEffectChain` finds **zero** stores at `+0x204` and one load, `ldr w9, [x0, #0x204]` at `0x9a16978` in `CheckShouldUseHDR` (E-0096). The scoped store is in `TournamentSeasonStartNavController.SetPostProcessCameraEnable` (`0x931584c`): it calls `get_Instance`, masks the bool argument with `#1`, stores it at `+0x204`, then tail-branches to `ChangeHDR` (`0x9a169ec`). Its two direct `bl` callers pass the two values:
+  ```
+  09315938  bl   #0x9a0d0c0              ; CODPostEffectChain.get_Instance
+  09315944  and  w9, w19, #1
+  0931594c  str  w9, [x8, #0x204]         ; UseOnePassWithHigh
+  09315984  b    #0x9a169ec               ; ChangeHDR
+  093156dc  mov  w1, #1
+  093156e0  bl   #0x931584c               ; OnNavigationShowed
+  09315a40  mov  w1, wzr
+  09315a44  bl   #0x931584c               ; OnNavigationWillClose
+  ```
+- **Location**: VAs above; metadata method rows 462992–462994; type rows 19522 and 50842; A-1.2 `il2cpp` section (`0x450d0dc`, size `0xab32554`)
+- **Interpretation**: For this in-scope post-process path, `UseOnePassWithHigh` is a runtime bool assignment, not a value that must come from a serialized component or a metadata default (E-0174, E-0175): showing that navigation panel writes `1`, closing it writes `0`, and each write immediately invokes `ChangeHDR` → `CheckSupport`. With E-0096's branch, `CheckShouldUseHDR` returns 0 when this field is 1, so the High-tier path is forced onto LDR/one-pass while the toggle is active, independent of the named graphics quality. Limits: only direct `bl` callers of `SetPostProcessCameraEnable` were enumerated (no virtual/delegate callers), and this is a scoped search, not an exhaustive census of all stores at `+0x204` in unrelated classes. No in-game confirmation is claimed; T-19's footage criteria remain open.
+- **Relates to**: Q-6; E-0096, E-0102, E-0174, E-0175; T-19, T-54; issue #134
