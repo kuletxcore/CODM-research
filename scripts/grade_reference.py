@@ -18,7 +18,8 @@ The pipeline, in the order the game applies it (see docs/GRADE_REFERENCE.md for 
     rgb    = key.rgb * rgb                          # tint + brightness
     rgb    = max(exposure, 0) * rgb
     rgb    = min(rgb, whitePoint + 0.001)
-    rgb    = max(rgb*(aces.x*rgb + aces.y) / (rgb*(aces.z*rgb + aces.w) + 0.14), 1e-4)
+    pack   = stored_aces * 0.14  # CPU upload, E-0056
+    rgb    = max(rgb*(pack.x*rgb + pack.y) / (rgb*(pack.z*rgb + pack.w) + 0.14), 1e-4)
     display = rgb ** 0.45454547                     # float32 1/2.2, E-0166
 
 That is the whole grade. There is no LUT (E-0050) and no second encode (E-0224).
@@ -497,14 +498,16 @@ def aces_curve(rgb, aces=None, scale=None, white_point=None, epsilon=None):
     scale = scale if scale is not None else P["aces_scale"]["value"]
     white_point = white_point if white_point is not None else P["white_point"]["value"]
     epsilon = epsilon if epsilon is not None else P["white_point_epsilon"]["value"]
+    # aces contains stored profile fields, not the uploaded shader uniform (E-0056).
+    pack = tuple(f32(f32(v) * f32(scale)) for v in aces)
     top = f32(white_point + epsilon)
     out = []
     for x in rgb:
         x = f32(x)
         if x > top:
             x = top
-        num = f32(x * f32(f32(aces[0] * x) + aces[1]))
-        den = f32(f32(f32(x * f32(f32(aces[2] * x) + aces[3]))) + scale)
+        num = f32(x * f32(f32(pack[0] * x) + pack[1]))
+        den = f32(f32(f32(x * f32(f32(pack[2] * x) + pack[3]))) + scale)
         y = f32(num / den) if den != 0.0 else 0.0
         if y < f32(1e-4):
             y = f32(1e-4)

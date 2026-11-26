@@ -5920,3 +5920,17 @@ The section-wide `STRB [xN, #0x930]` scan finds 77 sites; exactly one lies in th
 - **Location**: VAs above
 - **Interpretation**: Read the ported entries with these corrections.
 - **Relates to**: Q-2; T-43; T-44; T-46; T-47; T-56; E-0209, E-0231, E-0232, E-0233, E-0253, E-0273 to E-0276, E-0281, E-0282 to E-0321
+
+### E-0324: The Python and JavaScript reference tone curves mixed stored and uploaded ACES coefficients
+
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2, Q-4
+- **Artifact**: A-1.10 `libunity.so`, as documented in E-0056 and E-0189; `scripts/grade_reference.py` and `tools/webapp/grade.mjs` before this correction (no new game bytes read)
+- **Method**: Compare the two implementations with E-0051's shader, E-0056's upload and E-0189's stored profile quadruple. Evaluate synthetic scene-linear inputs in Python, checking the corrected forward function independently against E-0080's stored-coefficient formula and the JavaScript port. No footage or game execution.
+- **Observation**: E-0056 uploads `0.14 * (a,b,c,d)` and the shader denominator adds `0.14`. The two reference implementations instead passed E-0189's unscaled stored quadruple with denominator `+0.14`. For `x = 0.18`, the prior rational output is approximately `0.424011`; the corrected output is `0.266898`, a difference of about 32.8 8-bit levels after gamma encoding, before any output quantization. Their old inverse round-trip tests passed because forward and inverse shared the same error. The generator PR #44 describes the Narkowicz-scaled form, not this specific mismatch.
+- **Location**: `aces_curve`, `acesChannel`, and their inverse callers; evidence E-0051, E-0056, E-0080 and E-0189.
+- **Interpretation**: E-0080's algebraic stored-coefficient form has denominator `+1`, apart from float rounding and shader floor/white-point clamps. The prior reference results derived from the mixed curve, including display-value and temperature-effect estimates, must be recomputed; this is not a new observation of the running game or an L4 calibration. The correction does not resolve the independently open source-grade inversion question (#177).
+- **Relates to**: H-3; E-0051, E-0056, E-0080, E-0083, E-0189; T-71

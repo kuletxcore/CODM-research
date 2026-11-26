@@ -27,7 +27,7 @@ export const PARAMS = {
   // A-1.10 .rodata 0x0031be30, loaded by CODPostEffectChain+RuntimeData.Default()  (E-0189)
   acesPack: [f(17.928499221801758), f(0.2142850011587143),
              f(17.357099533081055), f(4.214280128479004)],
-  acesScale: f(0.14),            // .rodata 0x003bdd84, fadd-ed in SetACESParam      (E-0166)
+  acesScale: f(0.14),            // .rodata 0x003bdd84, multiplied into the stored pack in SetACESParam (E-0056)
   whitePoint: f(50.0),           // mov w9,#0x42480000 in RuntimeData.Default()     (E-0189)
   whitePointEps: f(0.001),       // .rodata 0x003beb78, fadd-ed in SetACESParam     (E-0166)
   invGamma: f(0.4545454680919647), // .rodata 0x003bdd38 = exact float32 1/2.2      (E-0166, E-0294)
@@ -263,8 +263,9 @@ export function acesChannel(x) {
   const top = f(P.whitePoint + P.whitePointEps);
   x = f(x);
   if (x > top) x = top;
-  const num = f(x * f(f(P.acesPack[0] * x) + P.acesPack[1]));
-  const den = f(f(x * f(f(P.acesPack[2] * x) + P.acesPack[3])) + P.acesScale);
+  const pack = P.acesPack.map((v) => f(v * P.acesScale)); // stored -> uploaded (E-0056)
+  const num = f(x * f(f(pack[0] * x) + pack[1]));
+  const den = f(f(x * f(f(pack[2] * x) + pack[3])) + P.acesScale);
   let y = den === 0 ? 0 : f(num / den);
   if (y < f(1e-4)) y = f(1e-4);
   return y;
@@ -418,9 +419,9 @@ export const PARITY_CASES = (
 0.25
 ],
 "out": [
-0.254947,
-0.246944,
-0.25254
+0.25645,
+0.246033,
+0.253308
 ]
 },
 {
@@ -432,9 +433,9 @@ export const PARITY_CASES = (
 0.35
 ],
 "out": [
-0.627493,
-0.435457,
-0.353314
+0.629783,
+0.434037,
+0.354331
 ]
 },
 {
@@ -446,9 +447,9 @@ export const PARITY_CASES = (
 0.85
 ],
 "out": [
-0.356444,
-0.545204,
-0.852389
+0.358433,
+0.543692,
+0.852878
 ]
 },
 {
@@ -460,9 +461,9 @@ export const PARITY_CASES = (
 0.95
 ],
 "out": [
-0.952092,
-0.948657,
-0.951087
+0.952306,
+0.948512,
+0.9512
 ]
 },
 {
@@ -474,9 +475,9 @@ export const PARITY_CASES = (
 0.0155
 ],
 "out": [
-0.015756,
-0.015342,
-0.015631
+0.015764,
+0.015337,
+0.015636
 ]
 },
 {
@@ -532,9 +533,9 @@ export const PARITY_CASES = (
 0.25
 ],
 "out": [
-0.273348,
-0.268556,
-0.235849
+0.284315,
+0.276278,
+0.231092
 ]
 },
 {
@@ -546,9 +547,9 @@ export const PARITY_CASES = (
 0.35
 ],
 "out": [
-0.659797,
-0.47164,
-0.332416
+0.686724,
+0.489235,
+0.321907
 ]
 },
 {
@@ -560,9 +561,9 @@ export const PARITY_CASES = (
 0.85
 ],
 "out": [
-0.395968,
-0.58619,
-0.832873
+0.420801,
+0.606501,
+0.828052
 ]
 },
 {
@@ -574,9 +575,9 @@ export const PARITY_CASES = (
 0.95
 ],
 "out": [
-0.96306,
-0.960542,
-0.955357
+0.964163,
+0.961478,
+0.955897
 ]
 },
 {
@@ -588,8 +589,8 @@ export const PARITY_CASES = (
 0.0155
 ],
 "out": [
-0.016704,
-0.016457,
+0.016748,
+0.016491,
 0.015199
 ]
 },

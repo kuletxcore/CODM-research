@@ -52,6 +52,15 @@ for (const row of G.PARITY_CASES) {
   }
 }
 
+// Independent from the Python parity table: E-0056/E-0080 stored-coefficient form.
+test('ACES uses the uploaded coefficient scale', () => {
+  const [a, b, c, d] = G.PARAMS.acesPack;
+  for (const x of [0.01, 0.18, 1.0]) {
+    const expected = x * (a * x + b) / (x * (c * x + d) + 1);
+    close(G.acesChannel(x), expected, 1e-6, `ACES ${x}`);
+  }
+});
+
 // ------------------------------------------------------------------ structural claims
 test('neutral code is not an identity', () => {
   const u = G.uniformsFromCode(G.parseCode(G.NEUTRAL_CODE));
