@@ -5964,3 +5964,45 @@ Inside `InitShaderGlobalValue` the tail block calls seven methods in this order 
 - **Location**: `il2cpp` `0x99628e4`, `0x9962500`, `0x9962a00`, `0xb8136a4`–`0xb813804`, `0xb815560`
 - **Interpretation**: The apparent second entry into `InitShaderGlobalValue` is not evidence of a second runtime trigger: `±n*0x10000` page copies must be pinned by a method prologue before a branch word is counted (E-0322 item 6). The look-dev setter copy is not part of any static caller path in this build, so the displayed grade's default path is the `SceneSetting` copy in E-0410. This is a negative for direct branches only: an indirect delegate/reflection invocation cannot be excluded from static bytes.
 - **Relates to**: Q-2; Q-4; H-1; E-0251, E-0253, E-0322; E-0410; T-55b
+
+### E-0420: Correcting the ACES upload scale leaves the neutral-baseline result intact but inflates its published deltas by up to 26.4 display levels
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2, Q-4
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`), the source of E-0056's upload scale and E-0080's stored coefficients
+- **Method**: `python3 scripts/t73_aces_baseline_recheck.py --selftest` and full output (Python 3.11.2, stdlib only). The script re-runs closed PR #183's 15 `E-0323` synthetic cases verbatim (same codes, scenes and baseline division), swapping only `grade_reference.aces_curve`: first the unscaled curve used at that time, then E-0324 / PR #189's corrected curve with `pack = stored × 0.14` in float32. Anchor: `aces(0.18)` = `0.424011` old, `0.266898` corrected. No game file, pack, image, footage or client execution.
+- **Observation**: Corrected minus ground truth stays at 0.000000 display levels in all 15 baseline-corrected cases, while the uncorrected naive-inversion deltas grow. Five representative rows (naive minus truth, 8-bit levels, unquantized):
+```
+case                     scene             old naive             new naive
+neutral/grey             (.18,.18,.18)   (+1.8013,-1.1519,+.9348)  (+2.5638,-1.6081,+1.3232)
+apex/grey                (.18,.18,.18)   (+1.6381,-1.1156,+.9791)  (+2.4254,-1.6263,+1.3362)
+warm/grey                (.18,.18,.18)   (+.9178,-.8377,+.4999)   (+1.3589,-1.2202,+.6814)
+neutral/4500K source     (.18,.18,.18)   (-6.6117,-.1602,+14.0419) (-9.2386,-.2241,+20.3651)
+neutral/11000K source    (.08,.24,.45)   (+28.3499,-11.4369,-60.8468) (+34.1032,-16.5563,-87.2127)
+```
+The largest absolute change in any naive component is 26.3659 levels.
+- **Location**: synthetic arithmetic; `scripts/t73_aces_baseline_recheck.py`, curves from E-0056/E-0080/E-0324
+- **Interpretation**: E-0323's structural conclusion survives the ACES correction: dividing the known source white-balance vector out before applying the target grade recovers ground truth to float precision in this invertible domain, and a wrong baseline still leaves large errors. Its *absolute* deltas should not be quoted as current numbers: the corrected curve makes naive inversion errors about 40–50 % larger on the headline neutral/Apex/warm cases and pushes the wrong-baseline worst case to 87.2 levels. This is model-to-model arithmetic (L2), not game validation or a general screenshot inverse.
+- **Relates to**: Q-2; Q-4; H-3; H-12; E-0056, E-0080, E-0323, E-0324; closed PRs #183, #189; T-73
+
+### E-0421: Saturation 0 does not suppress a zone's tint: `key.w` becomes 0 and the shader still multiplies the pixel's luma by `key.rgb`
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-4
+- **Artifact**: A-1.9 `global-metadata.dat` (`4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4`); A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`)
+- **Method**: code relations from E-0046 (`ColorKey.GetRuntimeKeyValue`, `ApplyMasterOnRuntimeData`: `out.w = zone.sat + master.sat − 1`), E-0176/E-0178 and E-0050's GLES3 fragment; arithmetic reproduced by `python3 scripts/t74_saturation_zero.py --selftest` with `scripts/grade_reference.py` (shipped 6500 K white balance, corrected ACES scale from E-0324). Codes and patches are synthetic; no packs, footage or client execution.
+- **Observation**: With the neutral Simple group, the shader's four-line grade is:
+```
+L   = dot(rgb, vec3(0.2125, 0.7154, 0.0721));   // E-0050
+k   = key0 + key1Delta*t.x + key2Delta*t.y;
+rgb = rgb*k.w - (L*k.w - L);                    // lerp(L, rgb, key.w)
+rgb = k.xyz * rgb;                              // tint still applied at k.w = 0
+```
+For a code with Midtones hue 500, tint 1000, brightness 0, saturation 0 (all other fields neutral) and scene-linear grey `(0.4, 0.4, 0.4)`, the composed middle-band key is `(0.00000, 0.68543, 0.71408, 0.00000)` and the predicted display is `(3.88, 169.36, 172.09)` in 8-bit levels. With tint 0 and saturation 1000 on the same band the key is `(1.03649, 0.97779, 1.01866, 1.00000)` and the display `(194.84, 191.56, 193.88)`; a fully neutral code gives the same control (the small channel spread is the shipped white-balance vector, E-0302). On a mixed patch `(0.4, 0.2, 0.1)` the tinted code's key is `(0.24841, 0.75550, 0.78707, 0.23967)` because adjacent bands dilute the saturation-zero band.
+- **Location**: A-1.9 methods above; A-1.10 `CODM/PostEffect/Uber` fragment grade (E-0050); `scripts/t74_saturation_zero.py`
+- **Interpretation**: Saturation 0 collapses the pixel to its Rec.709 luma but does not turn off the tint multiplier: any non-neutral zone colour still grades that grey. For generator PR #44 this means a web port must keep the `key.rgb` multiply when `key.w == 0` (its composed `zone + simple − 1` rule already gives zero). The concrete cyan-sector numbers are model predictions under the reference's sector table; T-66's sector-table question could change which channels, but not the `k.w = 0` / tint-survives relation.
+- **Relates to**: Q-2; Q-4; H-6; E-0046, E-0050, E-0176, E-0178, E-0302, E-0324; T-74
