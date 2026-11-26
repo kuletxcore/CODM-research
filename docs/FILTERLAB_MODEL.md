@@ -135,6 +135,15 @@ Each hypothesis gets what would confirm it, what would refute it, and where in A
 
 **H-12 · Master-temperature white balance.** *Confirm:* a Kelvin remap before CCT-to-RGB conversion that turns `masterTemperature` into a Rec.601-normalised white-point multiplier, equal to `1` at `6500 K`. *Found (partial, L3, E-0172, E-0173):* `WhiteBalanceToColorTemperature` piecewise remaps `[0..6500..15000] K` around `6500 K` (`(0..6500] -> 6500 + 8500*(6500-t)/6500`, `>6500 -> 6500*(1-(t-6500)/8500)`) before `CorrelatedColorTemperatureToRGB`; the managed CCT body is an indirect `blr x8` internal-call wrapper, so the native RGB curve remains open (#79).
 
+**Screenshot-source qualification (L2, E-0323).** Inverting only ACES and gamma on a graded picture
+returns `source_white_balance · scene`, not the scene, so a replacement grade fed that value applies
+the neutral 6500 K term twice and evaluates `keyLerp` on the wrong luma. For a source whose grade is
+known to be neutral at a known temperature (known exposure, no clipping or floor loss), divide the
+source white-balance vector out first: neutral→neutral then becomes identity exactly, versus
+`(1.8013, −1.1519, 0.9348)` display levels of error without the division. Dividing out the *wrong*
+temperature does not help (9.3–15.6 levels for a 4500 K source, up to 69.8 for 11 000 K), so this is
+not a general screenshot inverse and does not generalize to an unknown or non-neutral source.
+
 *H-12 update (2026-11-26):* the native `CorrelatedColorTemperatureToRGB` is a piecewise rational fit; the shipped master temperatures give non-neutral white-balance vectors, and **6500 K is not neutral either** (E-0209), so a "neutral" share code is not an identity grade.
 
 ## 4. Check these first — the model's own weak spots

@@ -5920,3 +5920,22 @@ The section-wide `STRB [xN, #0x930]` scan finds 77 sites; exactly one lies in th
 - **Location**: VAs above
 - **Interpretation**: Read the ported entries with these corrections.
 - **Relates to**: Q-2; T-43; T-44; T-46; T-47; T-56; E-0209, E-0231, E-0232, E-0233, E-0253, E-0273 to E-0276, E-0281, E-0282 to E-0321
+
+### E-0323: ACES inversion alone keeps the source grade, so a replacement preview must divide out the source white balance first
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent; integrated and extended from the closed, unmerged PR #178)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2 / Q-4; on a picture the game has already graded, does undoing only ACES and gamma return the pre-grade scene light that a replacement grade needs as input?
+- **Artifact**: A-1.10 `libunity.so` via the reference model's constants (E-0209, E-0282) and A-1's Uber tone curve (E-0050, E-0051); `scripts/grade_reference.py` is the executable form. No game file is read by this experiment.
+- **Method**: `python3 scripts/neutral_baseline_experiment.py --selftest` (controls: `python3 -m unittest discover -s scripts -p 'test_neutral_baseline_experiment.py' -v`). Three scene-linear inputs are graded with a *known* source grade and pushed through the full forward chain (grade, exposure 1, ACES, `pow(1/2.2)`); then a replacement grade is applied to (a) the picture recovered by inverse gamma and inverse ACES only, and (b) the same picture divided by the source's known white-balance vector. Ground truth applies the replacement grade directly to the original scene. Targets: neutral (6500 K), Apex, and a warm user code; source grades: neutral 6500 K, and (added here) neutral at 4500 K and 11 000 K, to test what "known baseline" is worth. Outputs are unquantized float32 with no clipping, no bloom, and exposure 1 in both directions.
+- **Observation**: The neutral 6500 K source's multiplier is not identity — `(1.0365, 0.9778, 1.0187)` (E-0209) — so inverse ACES returns `WB·scene`, and grading that again applies the neutral term twice and evaluates `keyLerp` on the wrong luma. With a neutral replacement grade at scene `(0.18, 0.18, 0.18)` the naive error is `(1.8013, -1.1519, 0.9348)` 8-bit levels; Apex `(1.6381, -1.1156, 0.9791)`; warm `(0.9178, -0.8377, 0.4999)`. Dividing out the known source vector first matches ground truth to under `0.001` level in all 15 cases, and a neutral-to-neutral preview then becomes identity exactly. The sensitivity cases show the correction is only as good as the baseline: when the source is instead graded at 4500 K and the same 6500 K vector is divided out, the naive error grows to 9.3–15.6 levels, and at an 11 000 K source to 60.8–69.8 levels.
+```text
+neutral   (0.18,0.18,0.18) naive=(1.8013,-1.1519,0.9348) corrected=(0.0,0.0,-0.0)
+apex      (0.18,0.18,0.18) naive=(1.6381,-1.1156,0.9791) corrected=(-0.0,0.0,0.0)
+warm      (0.18,0.18,0.18) naive=(0.9178,-0.8377,0.4999) corrected=(0.0,0.0,0.0)
+neutral@11000K-source (0.18,0.18,0.18) naive=(1.527,-1.195,0.919) corrected=(0.0,0.0,-0.0)
+```
+- **Location**: `scripts/neutral_baseline_experiment.py`; `scripts/test_neutral_baseline_experiment.py`; `docs/GRADE_REFERENCE.md` §3; `docs/FILTERLAB_MODEL.md` §3.
+- **Interpretation**: E-0287 describes the grade that the *game* applies to pre-grade input; reading it as "apply the target grade to an already-graded screenshot" is what the naive column does, and it is wrong by about one display level per channel at mid-grey even for a neutral target, because the 6500 K neutral is not identity (E-0209). For a source whose grade is known to be neutral, at known exposure, with no clipping or floor loss, the fix is one division per channel before the replacement grade. That precondition is the whole result: with an unknown or non-neutral source grade the residual is as large as the effect being previewed, so nothing here is a general screenshot inverse. This is a model calculation against the reference implementation, not an independent disassembly, not L4, and not an audit of the webapp's code. Bloom, exposure drift, the ACES floor, display clipping and quantization can all destroy the information the division relies on.
+- **Relates to**: Q-2, Q-4; H-12; E-0050, E-0051, E-0209, E-0282, E-0287; T-9; issue #177; PR #178 (closed, unmerged, where this was E-0350)

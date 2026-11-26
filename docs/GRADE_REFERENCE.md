@@ -78,6 +78,18 @@ Two details in the shader constants are worth copying exactly rather than "clean
 
 ## 3. Porting it: three traps that decide whether the preview looks right
 
+**Source-grade qualification (E-0323).** Everything below describes applying the game pipeline to
+its *pre-grade* scene input. Inverting ACES and gamma on a screenshot recovers the already graded,
+already exposed value — and, because the neutral 6500 K grade is not identity (Trap 2), that value
+still carries the source's white balance. When the source grade is known to be neutral at a known
+temperature, with known exposure and no clipping or floor loss, divide that vector out before
+applying the target grade; otherwise the neutral term is applied twice and `keyLerp` sees the wrong
+luma. Under those conditions a neutral-to-neutral preview is exactly identity, which is a property
+of the preview, not a refutation of the game's non-identity neutral grade. The correction is only as
+good as the baseline: a 6500 K divisor on an 11 000 K source is off by up to 70 display levels.
+Unknown source grades, exposure drift, bloom and irreversible image processing stay open; see
+`scripts/neutral_baseline_experiment.py --selftest`. Do not read L4 fidelity into this model test.
+
 **Trap 1 — the input is not linear.** The grade runs on scene-linear HDR light (E-0213). If the
 preview's input is a screenshot or a video frame, it must undo the *whole* ACES + gamma chain
 first, not just the gamma. Feeding display values in as if they were linear light lifts a
