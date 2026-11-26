@@ -3905,3 +3905,58 @@ Target without a curve: `clamp(1/lum, 2^minDynamicEv, 2^maxDynamicEv)`. With `is
 - **Location**: VAs above
 - **Interpretation**: HDR display output is a platform-level switch outside the game's colour settings. No pass replaces Uber's `pow(1/2.2)` with a PQ encode, so if the PQ surface were enabled, the gamma-2.2 image would be sent to it unconverted (an inference). On SDR devices, E-0224's single gamma-2.2 result stands. What sets the flag, and code-built immediates of the PQ constants, were not checked.
 - **Relates to**: H-3; Q-2; E-0213, E-0215, E-0224
+
+### E-0282: A-1's `BCGSColorGradingSetting` constructor stores `6500.0f` at `+0x20`, and it is readable only after undoing a `0x60000` page rotation that the whole colour-maths block shares
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, H-12; the open numeric half of T-56 (issue #146)
+- **Artifact**: A-1.9 `global-metadata.dat` (`4392275d…9ce4`, v23, 63,951,972 bytes) and A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`), both re-verified by `scripts/assemble_apk.sh`
+- **Method**: Rebuilt A-1's code splits. Mapped `BCGSColorGradingSetting` (typeDefinitions index 19557) to its `methodStart` row 161620, and that row to VA `0x9982cf0` through E-0043's `R_AARCH64_RELATIVE` pointer table. Read page `0x9982000` at two file placements with Capstone 5.0.7 and compared them by (a) whether all 16 method-table entry points on the page land on instruction boundaries and (b) how many of those begin with a function prologue. Counted every `movz`/`movk` pair that materialises `6500.0f` (`0x45CB2000`) across the whole file, in plain and `0x9E`-XORed form, for all 32 registers. `scripts/bcgs_ctor_temperature.py` reproduces all of it and asserts each precondition.
+- **Observation**: The runtime page `0x9982000` also decodes completely (0x1000/0x1000 bytes) from its own file offset, but there only 1 of its 16 entry points is a prologue; at file offset `0x9982000 - 0x60000` behind E-0061's `0x9E` page key, **9 of 16** are, including all five that the colour path uses. `0x9982cf0` reads `mov x2, xzr ; bl …` at its own offset and `sub sp, sp, #0x70` at the rotated one. Across the whole 274 MB file there is exactly one `movz w8, #0x2000 ; movk w8, #0x45cb, lsl #16` pair, at file `0x9922dd4` — three instructions inside the constructor at runtime `0x9982cf0` — and the very next instruction is `str w8, [x19, #0x20]` at `0x9982ddc`. The same constructor's ColorKey defaults read `[0x3bb0d8] = (1.0f, 0.3f)` and `[0x3bc4d8] = (1.0f, 1.5f)`.
+- **Location**: A-1.10 VAs `0x9982cf0`–`0x9982f2c` (constructor), `0x9982dd4`/`0x9982ddc` (the 6500 store), `.rodata` `0x3bb0d8`, `0x3bc4d8`; file offsets `0x9922000` (the stored page) and `0x9922dd4` (the stored immediate)
+- **Excerpt**:
+  ```
+  9982dd4: mov      w8, #0x2000
+  9982dd8: movk     w8, #0x45cb, lsl #16
+  9982ddc: str      w8, [x19, #0x20]
+  9982de0: cbz      x0, #0x9982f30
+  ```
+- **Interpretation**: `BCGSColorGradingSetting+0x20` (`masterTemperature`) is initialised to **6500.0f** by the type's own constructor. That closes the number E-0232 left as a "neutral candidate": a freshly built setting carries 6500, so a custom plan or an imported share code inherits 6500 and not the base style's shipped value. The page rotation is the answer to a blocker three earlier sessions hit (E-0179 footnote, E-0212, E-0220): this block of colour methods is not at its runtime offset in the file, and reading it at its runtime offset yields a *different, syntactically valid* function — here the tail of a UI method — which is why the constructor "had no prologue". `tools/coi/elf_meta.py`'s reader follows E-0061 but not this rotation, so any earlier read of a VA in `0x9982000`–`0x9982xxx` used the wrong bytes. The rotation was found by content, not derived as a rule; it is not known how many other pages use it, so every other VA in that range must be re-read before being quoted again.
+- **Relates to**: T-56, issue #146; H-12; Q-2; E-0043, E-0061, E-0179, E-0212, E-0220, E-0230, E-0231, E-0232
+
+### E-0283: The plan-profile loader rebuilds a `BCGSColorGradingSetting` from per-field `PlayerPrefs` values **on top of** the E-0282 constructor, so unstored fields keep 6500 K — but the share-code path itself is still untraced
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-1, Q-2; scopes E-0282 and the T-56 answer
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`) and A-1.9 `global-metadata.dat` (`4392275d…9ce4`) for the method rows
+- **Method**: Disassembled `BRColorLabController.CheckUpdatePlanProfile` (`0xbbac128`, row 97444) and `GetOnePlanProfileFromLocal_New` (`0xbbaba30`, row 97472) to their returns, reading every page through E-0061's key and E-0282's rotation, and following only direct `bl`/`b` edges. Enumerated every `bl`/`b` in the loader to check for a `CopyFrom` (`0x9984028`) call.
+- **Observation**: The loader builds two PlayerPrefs key strings (`0xc4b93b8` + `0xa8d9578`, the same pair the caller's five plan branches use), tests `0x9ac7798` (`PlayerPrefs.HasKey`) and returns null at `0xbbabefc` when it is false. On true it allocates with `0xc4b93ac`, runs **the E-0282 constructor `0x9982cf0`** on the new object, then replaces all four `ColorKey` slots — `str x0, [x21, #0x18]` at `0xbbabd70`, `[x22]` after `ldr x24, [x22, #0x28]!`, then `+0x30`, `+0x38` — with objects rebuilt by `0xbbb0548` from the prefs, each followed by the `0x409aaf0` write barrier. In between it fills key fields from prefs ints: `0xa891194` (get value) → `0x9ac7810` → `scvtf s0, w0` → `fdiv s0, s0, s1` with `s1 = 1000.0f` (`0x447a0000`, `0xbbabc20`) → `str s0, [x24, #0x2c]` / `[x26, #0x28]` (`0xbbabc48`, `0xbbabca0`, `0xbbabcfc`, `0xbbabd54`). **The loader never calls `CopyFrom`**: the only `bl`s are the ones listed above plus `0x446695c` (init check), `0xc4b93f4`, `0x44c7cdc`. In the caller, each of the five plan branches calls `0x83878f4` and, when it returns non-null, ends in `mov x1, x19 ; b 0x9984028` with `x19` = the object the loader returned.
+- **Location**: A-1.10 VAs `0xbbaba30`–`0xbbac0ac` (loader), `0xbbac128`–`0xbbac2cc` (caller); callees `0x9ac7798`, `0x9ac7810`, `0xbbb0548`, `0x9982cf0`, `0x9984028`
+- **Interpretation**: The 6500 K default is not dead code, but it is also not what a saved plan normally holds. A plan profile is assembled as: constructor defaults (6500 K, `1.0`/`0.3`/`1.5`, four fresh ColorKeys) → every field that has a PlayerPrefs entry overwritten, each also through `0xbbb0548` and the `1/1000` scaling → the result `CopyFrom`'d into whatever `0x83878f4` returns. So the temperature a plan shows is the stored one when it exists and 6500 when it does not. What this entry does **not** establish: which of these paths an **imported share code** runs. Share codes carry 22 ints with no temperature lane (E-0232), so a code cannot express a temperature at all — but whether importing one goes through `CheckUpdatePlanProfile`, and what it seeds for an absent entry, was not traced here. Treat "a code keeps the plan's stored temperature" as the working assumption, not as a finding.
+- **Relates to**: T-56, issue #146; Q-1, Q-2; E-0232, E-0282; T-46 (E-0257 found `masterTemperature` passes through the FullScreenRed copy untouched)
+
+### E-0284: A-2's `BCGSColorGradingSetting` constructor sets the same field to the same `6500.0f`, built as an immediate, which corroborates E-0282 without depending on A-1's page rotation
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, H-12; cross-build control for E-0282
+- **Artifact**: A-2.1 `global-metadata.dat` (`0f454662…32ff5`, v23, 63,814,100 bytes) and A-2.2 `libunity.so` (`4e2e723da70deefb2cb986375645ae2fcab47343472cb7fdfcb49077b4919111`, 259,122,456 bytes), both re-verified by `scripts/assemble_apk_a2.sh`; comparison only
+- **Method**: Same path as E-0282 on A-2: typeDefinitions index 19459 → `methodStart` row 160494 → VA `0x9bcaf18` through E-0204's pointer base `0xe182d68`. Decoded with E-0207's A-2 rules (code page classes `0x0`/`0xD`/`0xE`/`0xF` XOR `0x19`; `il2cpp` VA − file offset = `0x4000`). Capstone 5.0.7.
+- **Observation**: The constructor's prologue is at its own mapped VA and decodes 0x16C/0x16C bytes with no page anomaly. It stores `6500.0f` with `mov w8, #0x2000 ; movk w8, #0x45cb, lsl #16 ; str w8, [x21, #8]` at `0x9bcafa4`–`0x9bcafac`, where `x21` was set by a post-indexed `str x20, [x21, #0x18]!` earlier in the same body, i.e. the store targets `this+0x18+8 = this+0x20`. It also stores `1.0f` to `+0x24` and `1.5f` to `+0x2c` as immediates (`mov w8, #0xcccd ; movk w8, #0x3fcc, lsl #16`), matching A-1's `(1.0f, 1.5f)` d-word. The four `ColorKey` allocations and their `+0x18`/`+0x28`/`+0x30`/`+0x38` stores appear in the same order as A-1's.
+- **Location**: A-2.2 VAs `0x9bcaf18`–`0x9bcb080`; the 6500 store at `0x9bcafa4`–`0x9bcafac`
+- **Excerpt**:
+  ```
+  9bcaf98: mov      x0, x21
+  9bcaf9c: bl       #0x33f0164
+  9bcafa0: ldr      x20, [x22]
+  9bcafa4: mov      w8, #0x2000
+  9bcafa8: movk     w8, #0x45cb, lsl #16
+  9bcafac: str      w8, [x21, #8]
+  ```
+- **Interpretation**: A-2 reaches the same default by a path that shares none of A-1's page-placement difficulty, so E-0282's number does not depend on the rotation argument being accepted. It also independently confirms that the field is 6500 in the Garena build, which E-0204's name-and-constant census could not show. The one thing that does not transfer is A-2's `.rodata` placement: its per-page rotations differ from A-1's, so the two `ColorKey` d-words E-0282 quotes from A-1 were not asserted for A-2.
+- **Relates to**: T-56, issue #146; H-12; E-0204, E-0207, E-0282

@@ -83,6 +83,7 @@ The Garena build comparison (A-2, [issue #55](https://github.com/kuletxcore/CODM
 | T-49 | Shader diffs A-1 vs A-2: the 45 differing non-PostEffect shaders, and `Unlit/Transparent Colored DeACES 1PWeapon`. Do any change displayed colour? | open | | E-0223 |
 | T-50 | Owner runtime checklist: GPU capture of the surface format and `_CameraExposure` (E-0224, E-0226); in-game tests T-20b, T-33, and the E-0227 toggle (BR plan 2 / MP plan 0); a lobby Customize Color check (E-0210). | open | | E-0210, E-0224, E-0226, E-0227 |
 | T-51 | Scan incoming Arena/Grok PRs: review each diff, verify key claims, and suggest a merge order to the owner (scheduled job at each reset). | open | | issue #115 |
+| T-56 | When a custom plan or an imported share code is applied, where does BCGS `masterTemperature` (the white-balance step) come from? (Q-2 / H-12) **Outcome (L3, E-0282, E-0284):** the type's own constructor sets `+0x20 = 6500.0f` in both A-1 and A-2; readable only after undoing a `0x60000` page rotation that the whole `0x9982xxx` colour block shares. **Scope (L2, E-0283):** the plan-profile loader starts from that constructor and then overwrites every field that has a `PlayerPrefs` entry, so 6500 K survives only where nothing is stored. **Still open:** which path an imported share code takes (a code has no temperature lane at all, E-0232). | done | Arena Agent Mode (Arena coding agent), 2026-11-26 | E-0282, E-0283, E-0284; `scripts/bcgs_ctor_temperature.py`; issue #146 |
 
 ## Open questions
 
