@@ -3674,3 +3674,37 @@ The other three stores are at `0xbbabca0`, `0xbbabcfc` and `0xbbabd54`. dark.min
 - **Location**: `CAB-a017ff9a…` path IDs 13, 31–34 (BR styles); profile bodies in the decoded Main streams
 - **Interpretation**: For BR, choosing a built-in Graphic Style changes mostly the BCGS grade, plus a few exposure/bloom/effect words. It never changes the tone curve. With E-0205 to E-0207 and E-0209, A-2's profile data closes T-40's last open item: the global and Garena builds match on code, shader and the shared profiles. The premise that every MP/DMZ map has five style profiles is not supported by the scenes read here (one entry each, as in E-0029). The labels for w47/w90 are unverified guesses, and the post-bloom words are unmapped. Caveat for older carves: a bundle's later 16 KiB blocks are not contiguous in the decoded Main stream (for example `CAB-a017ff9a` at block 18505 is followed by another file's header). E-0089's census therefore undercounts, and any carve past 16 KiB that assumed contiguous blocks needs re-checking against the pack index (`AssetBundle_base.pak` QTSF / `_packorder.bin`), which was not parsed. E-0206 is not affected: its two `Shader` carves are byte-identical, and both `SZSK` containers decompress to their stated sizes.
 - **Relates to**: Q-2; Q-6; E-0029, E-0088, E-0089, E-0093, E-0188, E-0190, E-0192, E-0206, E-0207; T-23, T-40; issue #114
+
+### E-0215: Uber's `pow(1/2.2)` is applied once; when Uber renders into `TonemappingRT` (ARGB32, sRGB in a Linear project), the RT's encode and decode cancel; every path ends on `CameraTarget`
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session; trace by a delegated agent, the TonemappingRT branch and `mDeviceTarget` constant re-read in the main session)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.1 `global-metadata.dat` (`4392275d…9ce4`); A-1.2 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`)
+- **Method**: `scripts/bcgs_uniforms.py` `Bin` and Capstone 5.0.7 over the chain's final-pass methods. Field names come from metadata field order, and constructor overloads from the parameter table. `.rodata` was read through PT_LOAD.
+- **Observation**: The chain `.ctor` copies `(2, 7)` from `.rodata 0x3bb3c0` into `+0x18`/`+0x1c`: `mDeviceTarget = 2` (`BuiltinRenderTextureType.CameraTarget`) and a default `mRTFormat = 7`. Final passes pass `mDeviceTarget` to `SetRenderTarget` (`orr x2, x8, #0xffffffff00000000`). Uber's destination depends on the branch. Plain `DoPostFinalPass` (`0x9a427f0`) renders Uber straight to `CameraTarget`. With PostAll/PostUber or SMAA, Uber renders to `GetNextRT()` (an R11G11B10F, Linear RT) and a copy or SMAA pass renders to `CameraTarget`. With Blit, SGSR or QNSS (`0x9a41f34`, `0x9a4211c`, `0x9a4143c`), Uber renders to `TonemappingRT` and a copy, SGSR or QNSS pass renders to `CameraTarget`:
+```
+09a41f90  ldr  x1, [x20, #0x168]                 ; dest = TonemappingRT
+09a41fb4  ldr  x22, [x20, #0x490]                ; mUberMat
+09a41ff4  str  x9, [x20, #0x140]                 ; currentRT = TonemappingRT
+09a42064  orr  x2, x8, #0xffffffff00000000       ; mDeviceTarget
+09a42098  mov  w4, #-1                           ; plain copy to device
+```
+`TonemappingRT` (literal slot `0x10574c10`) is created in `UpdateEffectRT` (`0x9a1c644`–`0x9a1c664`) only when flag bits `0x40800000` are set. It uses the 4-argument `RenderTexture` `.ctor` (`0xaaa2474`) with format 0 (ARGB32) and no read/write argument (Default).
+- **Location**: VAs above; `.rodata 0x3bb3c0`
+- **Interpretation**: The display encode is a single `pow(x, 1/2.2)` in Uber, a pure gamma-2.2 curve rather than the piecewise sRGB curve. On the `TonemappingRT` branch, Unity sRGB-encodes on write and decodes on read, so the copy/SGSR/QNSS pass sees the `pow(1/2.2)` values again: net identity apart from 8-bit quantisation, consistent with E-0169's "display space". That is not a second encode. A real double encode would need the `CameraTarget` EGL surface itself to apply sRGB on write. `libunity.so` logs `EGL_GL_COLORSPACE_KHR` at runtime, so this cannot be settled statically. The one-pass tiers, which encode in their own forward shaders into a Linear `MainRT` and reach the same backbuffer (E-0099), suggest the surface is not sRGB. Settling it needs a GPU capture of the surface colour space. Which effects set bits `0x40800000` is not identified.
+- **Relates to**: H-3; Q-2; E-0051, E-0099, E-0168, E-0169, E-0213
+
+### E-0216: A share code or Customize Color reaches Uber only through `key0`, `key1Delta`, `key2Delta` and `keyLerpData`
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session; trace by a delegated agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1, Q-2
+- **Artifact**: A-1.2 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); A-1.1 `global-metadata.dat`
+- **Method**: Call trace with `Bin` and Capstone 5.0.7. The relocated chain `SetOverrideBCGS` (`0x9a4fa28`) was read where it is stored (`0x9a5fa28`, XOR `0x9E`) by E-0211's method. Three candidate pages qualified; the chosen one decodes into coherent code with correct `ForceUpdate`/`Lerp` call targets, and the other two were not disassembled.
+- **Observation**: `ApplyCustomColor` (`0xbbae4f0`) → `ApplyPlanProfile` (`0xbbae624`) → `ApplyColorParam` (`0xbbae834`) → `PlayerCamera.SetOverrideBCGS` (`0x707f1b8`, E-0211) → chain `SetOverrideBCGS` (stores to `+0x920` and logs; no uniform writes) → `ForceUpdate` → `ForceUpdateBCGS` (`0x9a35bc4`) → `GetBCGS` (`0x9a16714`: the override if non-null, else profile `+0x20`; the red variant when `+0x930` is set) → `SetBCGSParam` (`0x9965324`). That function makes exactly four `SetVector` calls (`key0`, `key1Delta`, `key2Delta`, `keyLerpData`, E-0177), and nothing else is uploaded before its epilogue (`0x99657b0`). The second copy (`0xb8147ec`) uploads the same four as globals, for the one-pass forward shaders (E-0095, E-0098).
+- **Location**: VAs above
+- **Interpretation**: On the override path, a share code changes only the four BCGS uniforms. `_OnePassToggle` depends on the tier and RT format (E-0060, E-0102). Vignette, exposure (`_ExposueOffsetValue`, `_CameraExposure`) and ACES (`_aces_pack`, `_aces_whitePoint_scalar`) come from the active Graphic Style profile, not the plan. A Filter Lab preview therefore needs only the BCGS uniforms from the code, plus the base style's ACES and exposure. Caveat (L2): whether a plan also selects a base Graphic Style (which would change those uniforms indirectly) depends on `ApplyPlanProfile`'s helpers `0x8387998`, `0x83878f4` and `0xc4b93f4`, which were not traced. The FullScreenRed variant builds on the same base BCGS.
+- **Relates to**: Q-1; Q-2; E-0095, E-0098, E-0171, E-0177, E-0207, E-0210, E-0211, E-0212; issue #115
