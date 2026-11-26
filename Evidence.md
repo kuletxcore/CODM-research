@@ -3983,3 +3983,34 @@ Target without a curve: `clamp(1/lum, 2^minDynamicEv, 2^maxDynamicEv)`. With `is
 - **Location**: frame times above
 - **Interpretation**: Like E-0196 to E-0199, the higher tier is not uniformly brighter: outdoors Low is slightly brighter, while indoors High keeps lamp bloom and lifted shadows that Low lacks, consistent with bloom being off on the one-pass path (E-0102) and with bloom feeding the grade (E-0071). Sharpness is mixed and can't be separated from misregistration and the encode. The owner's statement and the matching HUD/skin make one device likely for this and the earlier public comparisons, so their "not same-device" caveat weakens to "probably same device, unconfirmed per video" (E-0202's device is stated). A locked same-spot owner capture is still the stronger test, now optional.
 - **Relates to**: Q-6; T-19; E-0071, E-0102, E-0196, E-0197, E-0198, E-0199, E-0202
+
+### E-0235: The 8-bit `TonemappingRT` path is used only when an upscaler is on (SGSR at render scale below 1, or QNSS); otherwise Uber writes to `CameraTarget` directly
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session; trace by a delegated agent, the gate re-read in the main session)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: A-1.10 `libunity.so`
+- **Method**: `Bin` (`scripts/bcgs_uniforms.py`), Capstone 5.0.7; every page read was plain. Field names from E-0169 and the metadata method map (E-0043).
+- **Observation**: `UpdateEffectRT` (`0x9a1b9d0`) creates `TonemappingRT` (ARGB32, render size `[+0x188]`×`[+0x18c]`) only if `([+0x1a8] & [+0x1b0]) & 0x40800000` is non-zero (`0x9a1c628`–`0x9a1c640`, re-read in the main session). `+0x1a8` is `mEffectFlag`, `+0x1b0` a support mask from `InitializeSupport` (`0x9a106e0`). `UpdateFlag` (`0x9a1e638`) sets bit 23 from `m_UseSGSR && !m_UseQNSS` (`+0x71e`, `+0x730`; `0x9a1e994`–`0x9a1e9b8`) and bit 30 from `m_UseQNSS` (`0x9a1e9e8`–`0x9a1e9f8`). `m_UseSGSR` is set by `CheckSupportSGSR` (`0x9a116e8`) only when `IsEnableSuperResolution()` is true and `GetSuperResolutionScale()` < 1.0; `m_UseQNSS` by `set_UseQNSS` (`0x9a4a89c`) from plugin and device callers.
+- **Location**: VAs above
+- **Interpretation**: E-0215's `TonemappingRT` branch is the upscaler path. Without SGSR or QNSS, Uber renders straight to the 8-bit UNORM backbuffer (E-0224). With one, the gamma-encoded output takes one extra 8-bit sRGB store and decode (net identity plus a second quantisation, possible slight banding) and is filtered at render resolution before upscaling; SGSR also sharpens (E-0169). The grade maths is unchanged (inference for the precision effects, L1). Not read: whether the quality tier feeds `IsEnableSuperResolution`, the support-mask helper `0x9a163b4`, and the global gate at `0x1083c010`.
+- **Relates to**: Q-6; T-45; E-0169, E-0215, E-0224
+
+### E-0236: No colour-path maths differs between A-1 and A-2 in the shaders whose bytes differ; the "DeACES 1PWeapon" shader is an NGUI UI shader that pre-divides by gamma and exposure, identical in both builds
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session; comparison by a delegated agent, the DeACES colour step re-read in the main session)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: E-0220 rebuilt Main bundles (A-1 and A-2), shader bundle `CAB-868ac26f…`
+- **Method**: Carved the shader bundle from both rebuilt file sets, listed Shader objects (class 48), zstd-decompressed every SZSK container, keyed programs by container and sorted keyword set, and compared GLSL text. Work stayed in the scratchpad; no shader text is committed.
+- **Observation**: Keyword sets are identical in every shader. Most byte differences are keyword order inside program blobs, header and length bytes, or slots stripped in one build. GLSL text changes in only three shaders: a hair shadow-caster family (22 programs, compiler-level register and constant reordering, no uniform added or removed), `ALPHATESTSHADOWCASTERSEPARATE` (10 slots swap content between builds; 8 of the 10 texts appear in another slot of the other build, 2 unmatched and unchecked), and `Transparent/Diffuse` (a sign moved between two lines, algebraically identical). `Unlit/Transparent Colored DeACES 1PWeapon` (12,316 bytes in each build) has byte-identical programs once keyword order is normalised; its fragment shader is an NGUI atlas/font/soft-mask shader that ends with
+- **Excerpt**:
+```
+u_xlat16_1.xyz = u_xlat16_1.xyz * vec3(2.20000005, 2.20000005, 2.20000005);
+u_xlat16_16 = _CameraExposure * 1.20000005;
+```
+- **Location**: shader `Unlit/Transparent Colored DeACES 1PWeapon` (A-1 path id 1695, A-2 1697)
+- **Interpretation**: The two region builds do not differ on the displayed colour path, consistent with E-0206 and E-0223. The DeACES shader is not an inverse ACES curve: in its log2/exp2 form it raises the colour to the power 2.2 and divides by `_CameraExposure × 1.2`, so UI drawn in the scene near the first-person weapon enters the HDR buffer pre-linearised and pre-divided and comes out of Uber close to its authored colour, while still taking the ACES curve and the Graphic Style grade (L1 for that role; material and caller not traced). Open: the two unmatched shadow-caster texts.
+- **Relates to**: Q-2; T-49; E-0206, E-0220, E-0223
