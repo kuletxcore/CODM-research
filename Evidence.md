@@ -4009,3 +4009,16 @@ Target without a curve: `clamp(1/lum, 2^minDynamicEv, 2^maxDynamicEv)`. With `is
 - **Location**: A-1.10 `.rodata` page classes `(VA>>12)&0xF` ∈ {0,1,2,3}; VAs `0x3118f0`, `0x314af0`, `0x3be190`
 - **Interpretation**: The `.rodata` transform is the same fixed XOR `0x9E` on the same four page classes as `il2cpp`, which extends E-0061 to data and explains why E-0212/E-0205 read `0x314af0` as plain while citing `0x3118f0` as unreadable: a *neighbouring* class-1 page is not plain. It does **not** recover the lower bound (T-41 stays open, and E-0295 supplies the value only as an inference from A-2): page `0x311000` decrypts to bytes that are still not floats, so it is either stored with an additional transform or not data at all. Recorded as L2 and as a tool fact for `.rodata` readers, not as a colour-filter value.
 - **Relates to**: Q-0; E-0061, E-0185, E-0205, E-0212; T-41, T-59
+
+### E-0300: The displayed grade ports to JavaScript from the same constants and agrees with the Python reference to below a millionth of a display unit, so a web preview can be checked against the corpus rather than against prose
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-4
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`) via the constants recorded in E-0294; the port itself reads no game bytes
+- **Method**: `tools/webapp/grade.mjs` (ES module, no dependencies) re-implements `scripts/grade_reference.py` with `Math.fround` at every step. The golden table is emitted by the Python reference (`--emit-parity`) and embedded verbatim, so `node tools/webapp/grade.test.mjs` compares the two implementations rather than a hand-written expectation. Node v22.22.3.
+- **Observation**: 14 parity cases (two codes × one uniform row plus six pixels each) agree to a worst absolute difference of `4.9e-7` in display units; 14 further structural tests pass, including the `1e-4` floor (`0 -> 4/255`), the `+0.01` repair, the hue wrap, and 15 truncation drifts in `[-1000..2000]`. Writing the port found one real bug in the Python reference: `grade_code` applied the grade but not the tone curve, so the display path was missing `aces_curve()`. The parity test caught it, the Python test suite had not, and both are fixed.
+- **Location**: `tools/webapp/grade.mjs`, `tools/webapp/grade.test.mjs`; `docs/GRADE_REFERENCE.md` §6
+- **Interpretation**: The grade is portable as a bounded amount of arithmetic on seven constants, with no game-derived asset, table or look-up needed, which is what a browser preview requires. Two things stay outside the port because a share code cannot reach them — exposure and bloom (E-0216, E-0071) — and the port exposes them as parameters instead of inventing values. Not L4: agreement between two of our own implementations says the maths is unambiguous, not that it matches the game (`T-9`, `T-34`). The LUT shortcut a preview may want is exact only for codes whose four bands are equal, because the Rec.709 luma couples the channels.
+- **Relates to**: Q-2, Q-4; E-0044, E-0050, E-0051, E-0161, E-0216, E-0224, E-0294, E-0297; T-59

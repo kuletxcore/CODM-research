@@ -159,3 +159,32 @@ pipeline, `(64,64,64) → (70,68,60)`, skin `(158,112,89) → (168,120,85)`, sky
   6500 K, so the shipped look cannot depend on the difference; it is recorded as a lead in
   `E-0296`, not patched, because the corpus should not silently gain a third reading.
 - **No L4.** Every number above is code; the match to in-game output is `T-9` / `T-34`.
+
+## 6. The webapp port, and what still has to be decided there
+
+`tools/webapp/grade.mjs` is the same pipeline as `scripts/grade_reference.py` in one dependency-
+free ES module: `parseCode` / `uniformsFromCode` for a share code, `gradeDisplay` for a picture,
+`gradeLinear` + acesChannel + `encode` for a renderer, `applyRow` for an ImageData buffer, and
+`swatchColor` for a UI. `node tools/webapp/grade.test.mjs` checks it against a golden table
+generated from the Python reference (`python3 scripts/grade_reference.py --emit-parity`): the
+uniforms agree to 1e-6 and the pixels to below a millionth of a display unit, so the two
+implementations are the same maths, not two readings of the same prose. Float32 is applied
+through `Math.fround` at every step because the save path truncates `value * 1000` with `fcvtzs`
+(E-0161): a float64 port disagrees with the game on 15 scalars in `[-1000..2000]`.
+
+For speed, `buildGrade()` builds the four uniforms once per code and `applyRow()` is a straight
+loop over the buffer, so the per-pixel cost is the ACES inverse (60 bisection steps). Two options
+are legitimate there and both stay inside what the code says:
+
+- **LUT.** Precompute a 256-entry table per channel through the whole chain and index it. Exact
+  only where a channel's output depends on that channel alone, which is false for any code whose
+  bands differ (the Rec.709 luma couples them). Usable for a live slider preview, not for the
+  authoritative render.
+- **Closed-form inverse.** The common profile has an exact inverse minus the quadratic root
+  (E-0083, `scripts/aces_inverse.py`), which removes the bisection. `inverseAces` bisects on the
+  forward function instead so it cannot drift from `acesChannel`; pick whichever the preview
+  can afford, and keep the golden table as the check either way.
+
+What the port cannot get from the code, and should expose as controls: **exposure** (E-0059,
+E-0187, E-0217, E-0226) and **bloom** (E-0071, added before the grade). Both change the picture
+more than any share-code field, and neither is in the 22 integers (E-0216).

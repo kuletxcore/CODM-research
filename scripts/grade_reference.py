@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import json
 import struct
+import sys
 
 # --------------------------------------------------------------------------------------------
 # Provenance ledger. Every number the model uses appears here with where it came from.
@@ -556,6 +557,8 @@ def grade_code(display_rgb, values, exposure: float = 1.0,
     enc = decode(display_rgb)
     lin = tuple(inverse_aces(c) for c in enc) if undo_existing_curve else enc
     u = uniforms_from_code(values, temperature)
+    # the tone curve is applied per channel *after* the grade, so the grade's output goes back
+    # through aces_curve() -- leaving it out was the bug the JS parity test caught first
     return encode(aces_curve(grade_linear(lin, u, exposure)))
 
 
@@ -612,7 +615,35 @@ def compare_to_no_white_balance(values):
         PARAMS["constrain_lower"] = old
 
 
+def parity_table():
+    """The golden rows the JavaScript port is checked against (`tools/webapp/grade.test.mjs`).
+
+    Each row is [labels, values, uniforms?, pixel-in, pixel-out]: the uniforms are recorded for
+    the codes, and the pixel pairs prove the whole chain agrees between the two languages.
+    """
+    PIX = ((0.0, 0.0, 0.0), (0.25, 0.25, 0.25), (0.62, 0.44, 0.35), (0.35, 0.55, 0.85),
+           (0.95, 0.95, 0.95), (0.0155, 0.0155, 0.0155))
+    codes = {"neutral": NEUTRAL_CODE, "apex": (
+        "0_1_30_300_1000_1500_176_130_240_1000_190_130_-40_980_"
+        "131_310_220_1020_0_0_0_1000")}
+    out = []
+    for name, code in codes.items():
+        vals = parse_code(code)
+        u = uniforms_from_code(vals)
+        out.append({"kind": "uniforms", "code": name,
+                    "uniforms": [list(map(float, v)) for v in u]})
+        for px in PIX:
+            got = grade_code(px, vals)
+            out.append({"kind": "pixel", "code": name,
+                        "in": [round(c, 6) for c in px],
+                        "out": [round(c, 6) for c in got]})
+    return out
+
+
 def _main() -> int:  # pragma: no cover - exercised as a script
+    if "--emit-parity" in sys.argv:
+        print(json.dumps(parity_table(), indent=0).replace("\n", " "))
+        return 0
     print("== the shipped literals (PARAMS) ==")
     for name, p in PARAMS.items():
         hexes = p.get("hex", "")
