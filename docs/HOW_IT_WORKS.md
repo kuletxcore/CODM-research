@@ -152,7 +152,9 @@ Filter Lab (and any web preview) grades **already-tonemapped LDR screenshots**. 
 | HUD coverage | L1: scene only, not HUD | E-0067 |
 | Quality / API variants | L3: GLES=Vulkan variant set; grade always with ACES; `ONEPASS_TONEMAPPING` strips both | E-0069, E-0070 |
 | Malformed-code toast | L1: "Invalid Share code" | E-0065, E-0068 |
-| Colour-lab apply path | L3: dirty-flagged poll → `OnChangeColorStyle` → `ApplyCustomColor` (index ≥ 1) / `SetOverrideBCGS` (index < 1); `HasCustomColorProfile` is a save query, not a caller | E-0293, E-0294 |
+| Plan index per mode | `GetGraphicStylePlanIndex(manager, mode)` switches on the mode: `1` → MP field `+0x70`, `2` → BR `+0x78`, `10` → DMZ `+0x80`, anything else → `0` (no custom colour). Three separate saved keys behind one share-code slot | E-0296 |
+| Mode value | `GetCurrentGameModeType` = `1` in a PVP game, `10` when the game-mode object's virtual (`vtbl+0x710`) is true, else `2`; match-side callers forward it, the colour-lab UI pins `2` | E-0296 |
+| Colour-lab apply path | L3: dirty-flagged poll → `OnChangeColorStyle` (see E-0297 for the corrected branch polarity) → `ApplyCustomColor` (index ≥ 1) / `SetOverrideBCGS` (index < 1); `HasCustomColorProfile` is a save query, not a caller | E-0293, E-0294 |
 | Lobby vs match profile binding | L3: one setter (`ApplyPostEffectProfile`) for both; only the resolved asset and the cache slot differ | E-0291 |
 | Graphic Style reachability | L2: no scene gate — data-gated on a plan asset (`+0x278`) and a non-zero progression index | E-0292 |
 | Auto-exposure mode (compute vs CPU probe) | L3: one predicate, `UseComputeShaderForAutoExposure() = quality > 4 && device fit`; the CPU probe path is its complement | E-0217, E-0226, E-0288, E-0289 |

@@ -4152,3 +4152,53 @@ Target without a curve: `clamp(1/lum, 2^minDynamicEv, 2^maxDynamicEv)`. With `is
 - **Location**: VAs above
 - **Interpretation**: The colour lab's effect on the grade is structurally the same gate as Graphic Style's (E-0292): an asset plus a non-zero progression/plan index, with the `index < 1` case falling back to clearing the BCGS override rather than to a default profile. The one new fact is that the index is written to `[lab+0xd8]` as a 64-bit pair, i.e. the object keeps the index in two int slots (likely "requested" and "applied", the usual applied-state pattern), which is why the re-apply is idempotent-safe on a repeat poll. What is not established: what `+0xd8` does downstream (whether the second half is the applied mirror), which specific `CODPostEffectProfile` the colour lab swaps in (`ApplyPostEffectProfile` is not called in this body — the profile refresh is `CheckGetInitProfile`'s job), and where `[lab+0x98]` is populated. I am calling this L3 for the gate and the store, and leaving the profile-plumbing half explicitly open rather than inferring it.
 - **Relates to**: Q-1, Q-2; E-0156, E-0191, E-0192, E-0292, E-0293; T-43, T-57
+
+### E-0296: `GetGraphicStylePlanIndex` is a three-way switch over **separate** per-mode saved fields, so "the" plan index is really one index per mode (MP `+0x70`, BR `+0x78`, DMZ `+0x80`), and the colour-lab UI hard-codes BR
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent; model: Arena Agent Mode's default coding model)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1, Q-5
+- **Artifact**: A-1.2 `libunity.so`: `GetGraphicStylePlanIndex` `0x9763ddc`, `SetGraphicStylePlanIndex` `0x9763e74`, `IsGraphicPlanExist` `0x9763c70`, per-mode accessors `0x97635f8`/`0x97636a0` (PVP), `0x9763820`/`0x97638c8` (BR), `0x9763a48`/`0x9763af0` (DMZ), `GetCurrentGameModeType` `0x7e16d7c`, `DelayCheckColorLab` `0x7e16bd0`
+- **Method**: Disassembly of the getter, the setter, the three per-mode getter/setter pairs and `GetCurrentGameModeType`; a whole-section `bl`/`b` scan for all three entry points (49 sites); the mode argument at each site recovered with Capstone by replaying the caller's last write to `w1` (reset at every call, since the prologues are il2cpp hot-dispatch thunks and the write can sit ~20 instructions back).
+- **Observation**: `GetGraphicStylePlanIndex(manager, mode)` (`0x9763ddc`) clears `w0` by default and switches on the mode argument: `cmp w1,#1` → `get_PvpGraphicStylePlanIndex`, `cmp w1,#2` → `get_BrGraphicStylePlanIndex`, `cmp w1,#0xa` → `get_DMZGraphicStylePlanIndex`, any other value → `0`. The three getters are separate methods with separate fields: each tests a cached byte (`[this+0x74]`, `[this+0x7c]`, `[this+0x84]`), and on a miss calls `GetCurrentPlayerInt(singleton 0x10442b78, key)` and stores the result with `stur x8,[x19,#0x70]` / `#0x78` / `#0x80`. `SetGraphicStylePlanIndex` (`0x9763e74`) is the same switch and tail-branches with `mov w1,w2` to the matching `set_Pvp/Br/DMZGraphicStylePlanIndex`, each of which does `SetCurrentPlayerInt` and then rewrites its own field. `GetCurrentGameModeType` (`0x7e16d7c`) returns `1` when `IsInPVPGame` (`0x71338b4`) is true, otherwise `10` when the game-mode object obtained from `GameInfo` (`0x7131d68`, `[+0x1f0]`) has a truthy virtual at `vtbl+0x710`, and `2` when it does not. Of the 49 call sites, the match-side pair (`DelayCheckColorLab+0x118`, `OnChangeColorStyle+0x88`) forwards that live value, while the colour-lab UI methods pass literals: `SetUIValues` ×6, `SetExistState`, `SetCoverToMpState` and `OnGraphicStyleToggleChange` all pass `2`; `UpdateData`/`ToListIndex` use `2` and `10`; `RestoreSettingsByType_Base_System` uses `1` and `2`.
+- **Excerpt**:
+  ```
+  9763df4  cmp      w1, #0xa
+  9763df8  b.eq     #0x9763e18        ; -> b 0x9763a48  get_DMZGraphicStylePlanIndex
+  9763dfc  cmp      w1, #2
+  9763e00  b.eq     #0x9763e14        ; -> b 0x9763820  get_BrGraphicStylePlanIndex
+  9763e04  cmp      w1, #1
+  9763e08  b.eq     #0x9763e1c        ; -> b 0x97635f8  get_PvpGraphicStylePlanIndex
+  9763e0c  mov      w0, wzr           ; any other mode: no plan
+  97636d0  stur     x8, [x19, #0x70]  ; PVP field
+  97638b4  stur     x8, [x19, #0x78]  ; BR field
+  9763adc  stur     x8, [x19, #0x80]  ; DMZ field
+  ```
+- **Location**: VAs above
+- **Interpretation**: This answers the "five plans across MP/BR/DMZ" half of T-57 at the code level and it changes how the share-code field should be read: the 22-field share code carries one plan index, but the game stores it in three independent keys, so an MP plan, a BR plan and a DMZ plan are the same *slot number* with different content. A mode the switch does not know (anything but 1, 2, 10) yields `0`, which E-0294 showed is the "no custom colour, clear the BCGS override" path — so a live mode outside the three would silently drop the custom look rather than fall back to the MP plan. The UI pinning `2` inside the colour-lab scenes is consistent with the lab being BR-facing in this build, while the match-side path passes the live mode; I had assumed a shared index in E-0293 and that is wrong (see the correction there). What I did not establish: the on-save name of each key (the `.rodata` slots `0x105a1fa8`/`0x105a1fb0`/`0x105a1fb8` do not read as managed strings at rest, so they are runtime-interned), and which mode value a lobby or a firing-range scene produces — the `10` arm depends on a virtual call, not a constant.
+- **Relates to**: Q-1, Q-5; E-0225, E-0293, E-0294; T-43, T-57
+
+### E-0297: correction to E-0293 — `DelayCheckColorLab` re-applies only while the dirty byte is **set**, and its UI fallback calls `OpenPanelForce` with a clamped plan index, not `GetGraphicStylePlanIndex` alone
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent; model: Arena Agent Mode's default coding model)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: A-1.2 `libunity.so`: `DelayCheckColorLab` `0x7e16bd0`, `OnChangeColorStyle` `0x7e16ed4`, `OpenPanelForce` `0xbbae32c`, `ApplyCustomColor` `0xbbae4f0`
+- **Method**: Both control-flow targets decoded by hand from the encoded `cbz`/`cbnz` imm19 (not read off a listing), and each re-read at its destination; the `+0xd8` writers located by scanning for pair stores, which is the only way this field is written.
+- **Observation**: In `DelayCheckColorLab`, `ldrb w8,[x20,#0x180]` is followed by `cbz w8,#0x7e16c84`, i.e. the **zero** case tail-calls `OnChangeColorStyle(this, null)` and the **set** case continues into the branch that reads `[this+0x658]`, computes `GetCurrentGameModeType(this)` and the plan index, clamps it with `csinc w1,w0,wzr,gt` (so `index <= 0` becomes `1`), calls `OpenPanelForce(lab, clampedIndex)` (`0xbbae32c`) and then falls into the clear path, `strb wzr,[x8,#0x180]`. `OpenPanelForce` itself is a second `+0xd8` writer: `cmp w20,#1` then `stp w20,w20,[x19,#0xd8]`, and it later reads the player int (`bl 0x9ac7810`, or `HasCurrentPlayerKey` `0x9ac7798`) into `CurProfileIndex` at `+0xd4`.
+- **Excerpt**:
+  ```
+  7e16c40  ldrb     w8, [x20, #0x180]
+  7e16c44  cbz      w8, #0x7e16c84     ; dirty byte clear -> OnChangeColorStyle(this, null)
+  7e16c4c  cbnz     x8, #0x7e16c98     ; [this+0x658] set -> the UI path
+  7e16cfc  csinc    w1, w0, wzr, gt    ; clamp: index <= 0 becomes 1
+  7e16d04  bl       #0xbbae32c         ; OpenPanelForce(lab, clampedIndex)
+  7e16c78  strb     wzr, [x8, #0x180]  ; ... and the dirty byte is cleared
+  bbae370  cmp      w20, #1
+  bbae374  stp      w20, w20, [x19, #0xd8]   ; the second +0xd8 writer
+  ```
+- **Location**: VAs above
+- **Interpretation**: E-0293 described the poll as clearing the byte when `[+0x658]` is null and otherwise tail-calling `OnChangeColorStyle`; that is backwards on both counts — the zero case is the `OnChangeColorStyle` tail call, and the set case goes through `OpenPanelForce`. The substance of E-0293 (the poll is dirty-flagged, and the apply chain ends in `ApplyCustomColor` / `SetOverrideBCGS` on the plan index) stands, but the branch polarity in it does not, so this entry supersedes that part rather than being folded into it (rule 4). It also explains why the re-apply is safe to poll: the clamp turns "no plan" into plan 1 for the panel path, and only `ApplyCustomColor` itself keeps the `index < 1` early-out.
+- **Relates to**: Q-1; E-0293, E-0294; T-43, T-57
