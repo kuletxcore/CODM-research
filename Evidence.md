@@ -3905,3 +3905,98 @@ Target without a curve: `clamp(1/lum, 2^minDynamicEv, 2^maxDynamicEv)`. With `is
 - **Location**: VAs above
 - **Interpretation**: HDR display output is a platform-level switch outside the game's colour settings. No pass replaces Uber's `pow(1/2.2)` with a PQ encode, so if the PQ surface were enabled, the gamma-2.2 image would be sent to it unconverted (an inference). On SDR devices, E-0224's single gamma-2.2 result stands. What sets the flag, and code-built immediates of the PQ constants, were not checked.
 - **Relates to**: H-3; Q-2; E-0213, E-0215, E-0224
+
+### E-0229: The Custom Color plan store has exactly 22 integer keys and none of them is a temperature: `masterTemperature` is not read or written by `BRColorLabController`, so a plan or share code carries no white balance
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena.ai Agent Mode)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.9 `global-metadata.dat` (`4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4`); A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`)
+- **Method**: Rebuilt E-0043's method→code map (42-byte rows, `methodIndex` at `+4`, code = relocated pointer at VA `0xf4c9848 + 8 × methodIndex`, 1,743,329 `R_AARCH64_RELATIVE` addends via lief 1.0.0) and confirmed it reproduces the published VAs (`CalculateShaderUniformData` → `0x9983504`, `SetBCGSParam` → `0x9965324`, `ApplyPlanProfileCode` → `0xbbb17d8`). Listed every method of `GameUI.BRColorLabController` (`TD 14111`, 86 methods) and decoded, for each, the E-0062 literal list named by the `mov w0,#imm` that precedes its one-time `bl 0x446695c` (6-byte headers at `0x33ce204`, 8-byte `{slot, enc}` entries at `0x3565e88`, slot pointer table at `0xf87e880`, literals at `0x108`/`0x82610`). Then scanned the controller's whole code block for stores: `str/stur/stp` with `[Xn, #0x20]`, `#0x24`, `#0x28`, `#0x2c` over `0x0bbaa92c`–`0x0bbb4xxx`, and separately `str s` into any BCGS-shaped object. Capstone 5.0.7, page rule E-0061 on read. Colour-filter scope only.
+- **Observation**: The controller's 86 methods carry 45 distinct literal lists holding **36 distinct format keys**. Every one of them is a share-code/plan key or an unrelated Unity log: `{0}_ProfileIdx`, `{0}_Profile{1}`, `{0}{1}_Profile{2}`, `{0}_Range0..3`, `{0}_Master0..3`, `{0}_Dark0..3`, `{0}_Middle0..3`, `{0}_Bright0..3`, `{0}_{1}0..3`, `{0}PlanProfiles`, `{0}PlanProfiles{1}`, `{0}PlanProfiles{1}_ProfileIdx`, and four unrelated strings. **No key contains `Temp`, `Kelvin`, `WhiteBalance` or `MasterTemp`.** The writes the controller does perform are exactly: `SaveToLocal_New` (`0x0bbafcd0`, list `0x770d`) writes `ProfileIdx`, the `{0}PlanProfiles{1}` name, `Range0..3`, then one call per band to `SaveColorKeyToPrefs(prefix, name, "Master"/"Dark"/"Middle"/"Bright", key)`; `SaveCurProfiles` (`0x0bbaf16c`, list `0x770c`) writes only the `{0}PlanProfiles{1}` name. The only float stores into a BCGS in the block are the four `+0x28/+0x2c` luma-range pairs at `0x0bbabc48`, `0x0bbabca0`, `0x0bbabcfc`, `0x0bbabd54` (`GetOnePlanProfileFromLocal_New`). The block holds exactly one `str s …, #0x20`, `0x0bbb0700`, and its base register is the `ColorKey` that `LoadColorKeyFromPrefs` is building (whose own `+0x20` is brightness, E-0188), not a `BCGSColorGradingSetting`. Offset `+0x20` therefore means *brightness* on a `ColorKey` and *masterTemperature* on a `BCGSColorGradingSetting`, and no store in the controller targets the latter.
+- **Location**: `global-metadata.dat` TD 14111 literal lists; `libunity.so` `0x0bbaa92c`–`0x0bbb4xxx`; keys listed above
+- **Excerpt**:
+  ```
+  ; BRColorLabController.SaveCurProfiles, list 0x770c (4 entries) - the whole save-tail
+  0x0bbaf218: ldr  x1, [x8, #0x8a0]   ; '{0}PlanProfiles{1}'
+  0x0bbaf230: bl   #0xbbafcd0         ; SaveToLocal_New
+  ; BRColorLabController.SaveToLocal_New, list 0x770d (17 entries)
+  0x0bbafe50: ldr  x1, [x8, #0x898]   ; '{0}_ProfileIdx'
+  0x0bbaffec: ldr  x1, [x9, #0x8f0]   ; '{0}_Range3'
+  0x0bbb0044: ldr  x2, [x8, #0x8f8]   ; 'Master'
+  0x0bbb008c: ldr  x2, [x8, #0x910]   ; 'Bright'
+  ```
+- **Interpretation**: The 22-key store is complete and closed: four Ranges, four groups of four, `ProfileIdx` and the two per-slot names. `masterTemperature` (`BCGSColorGradingSetting+0x20`, E-0188) has no key and no writer anywhere in the controller, so it cannot be carried by a plan or a share code. Which value a loaded plan ends up with is not answered here; the two routes that could supply one are followed in E-0230 and E-0231.
+- **Relates to**: H-12; Q-2; E-0046, E-0063, E-0064, E-0172, E-0180, E-0188, E-0191, E-0209; new issue #146 (T-56)
+
+### E-0230: `BCGSColorGradingSetting.CopyFrom` copies all five keys and `masterTemperature`; `ColorKey.CopyFrom` copies the tint colour, brightness, saturation and both luma limits, so a clone carries white balance and luma limits but not the band's `runtimeColor`
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena.ai Agent Mode)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); A-1.9 `global-metadata.dat` (`4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4`)
+- **Method**: Decoded `0x9984028` (`BCGSColorGradingSetting.CopyFrom`) and `0x9984128` (`ColorKey.CopyFrom`) with Capstone 5.0.7 under E-0061's page rule, reading field meaning from E-0188's layout. Counted call sites with a one-pass `b`/`bl`/`blr` target index over the whole `il2cpp` section (6,578,338 branches, 485,896 named entries), attributing each hit to the nearest preceding method entry.
+- **Observation**: The body loads `[this+0x18]` (`masterKey`), `[+0x28]`, `[+0x30]`, `[+0x38]` (the three band keys) and the same four from `source`, calling `ColorKey.CopyFrom` on each pair, then copies `[source+0x20]` → `[this+0x20]` and sets the non-serialized `+0x11` byte. `ColorKey.CopyFrom` moves `q0` from `[src+0x10]` (the 16-byte tint colour) and the four floats at `+0x20`, `+0x24`, `+0x28`, `+0x2c` (brightness, saturation, min luma, max luma). **`ColorKey.runtimeColor+0x30` is not copied.** The null-guarded branch to `0xd062610` is the IL2CPP write-barrier wrapper, not a field copy. The body is reached from **four** direct call sites: `<CopyFrom>m__1` (`0x998d680`), `CopyProfiles` (`0x0bbab68c`), `CheckSinglePlanProfile` (`0x0bbab9cc`) and `CheckUpdatePlanProfile` (`0x0bbac2cc`). `ColorKey.CopyFrom` therefore has exactly the four callers inside this function.
+- **Location**: `libunity.so` `0x9984028`–`0x9984124`; `0x9984128`–`0x9984ff4`; call sites above
+- **Excerpt**:
+  ```
+  998405c: ldr  x0, [x20, #0x18]      ; x20 = this,  so [x20+0x18] = this.masterKey
+  9984064: ldr  x1, [x19, #0x18]      ; x19 = source, so [x19+0x18] = source.masterKey
+  9984068: bl   #0x9984128            ; ColorKey.CopyFrom(this.masterKey, source.masterKey)
+  998409c: ldr  s0, [x19, #0x20]      ; source.masterTemperature
+  99840a8: str  s0, [x20, #0x20]      ; this.masterTemperature
+  ```
+- **Interpretation**: A clone is a faithful copy of every look field, white balance included, so `CopyFrom` is a carrier and not a source. That makes the controller's silence in E-0229 decisive rather than incidental: whatever temperature a reloaded plan shows, it arrived through one of the four keys' `CopyFrom` from a value the controller never wrote. Settling *from where* needs the constructor or the pref reader, which E-0231 bounds without closing.
+- **Relates to**: H-5, H-12; Q-2; E-0046, E-0178, E-0188, E-0191, E-0229
+
+### E-0231: The share-code import path itself computes no white balance, and the only consumer of the `6500.0f`/`15000.0f` remap constants in the BCGS block is `ApplyMasterOnRuntimeData`
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena.ai Agent Mode)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); A-1.9 `global-metadata.dat` (`4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4`)
+- **Method**: Same instrument as E-0229 plus a scan of the whole binary for readers of `.rodata 0x3be010` (`6500.0f`, the only occurrence of that float32 anywhere in A-1.10) with `adrp`+`ldr` pairing over `.text` and `il2cpp`; `ApplyPlanProfileCode` (`0x0bbb17d8`) decoded with its E-0062 list (`0x76eb`, 29 entries).
+- **Observation**: `ApplyPlanProfileCode`'s list holds only the 22 key templates, `'_'`, the two log formats and the `'{0}_ProfileIdx'`/`'{0}{1}_Profile{2}'` names: **no temperature key and no colour-key math**. Its body does `Split`/`Int32.Parse`/`SetCurrentPlayerInt` pairs, as E-0063 records. Inside the BCGS method block the only load of the remap constants is `0x99833c8` `ldr s0, [x19, #0x20]` plus `0x99833cc`/`0x99833d0` (`ldr s1,[x8,#0x10]`, `ldr s2,[x9,#0x170]`) feeding `WhiteBalanceToColorTemperature` in `ApplyMasterOnRuntimeData` (E-0046, E-0178); `WhiteBalanceToColorTemperature` itself takes its `6500`/`15000` from registers. Every other `0x3be010` reader in the binary is outside the colour-filter path (Unity's colour-temperature UI helpers in `.text` at `0x3228d7c`/`0x39b83fc`, and unrelated IL2CPP bodies). The setting's own initialiser was **not** established. The method row names `.ctor` at `0x9982cf0`, but the bytes there do not decode as a function prologue: the first word is `mov x2, xzr` (`0xaa1f03e2`), the page decodes cleanly at 1,024/1,024 words under XOR `0x9E`, and E-0061's ±`0x10000` probe lands mid-function, so this pass could attribute no field stores to it. The tail target `0x0d0b4fb0` also begins mid-sequence and has no method row. Both are left open rather than guessed.
+- **Location**: `libunity.so` `0x0bbb17d8`–`0x0bbb2b08`; `0x99832d8`, `0x998337c`; `.rodata 0x3be010`
+- **Excerpt**:
+  ```
+  99833c8: ldr  s0, [x19, #0x20]      ; masterTemperature
+  99833cc: ldr  s1, [x8, #0x10]       ; [0x3be010] = 6500.0f
+  99833d0: ldr  s2, [x9, #0x170]      ; [0x3be170] = 15000.0f
+  99833d4: bl   #0x99832d8            ; WhiteBalanceToColorTemperature(t, 6500, 15000)
+  ```
+- **Interpretation**: The import path cannot invent a temperature, so a custom look is graded through whatever `+0x20` its `BCGSColorGradingSetting` already held. The controller never writes it (E-0229) and `CopyFrom` only carries it (E-0230), so the value is set either by an object constructor or by a UI path outside this controller. `+0x20` is not a Kelvin value: E-0172 reads it as a signed offset from 6500 and re-checking the binary32 order here confirms the remap is its own inverse on all five shipped inputs (5800→7415.38→5800, 6200→6892.31→6200, 6500→6500, 6800→6270.59→6800, 7000→6117.65→7000). So a default of `6500.0f` grades neutral and any other shipped value shifts the image, which is why "inherited from the base style" and "constructor default" are not observationally equivalent. A derived magnitude, so the size of the remaining risk is known: across the five shipped values E-0209's per-channel multipliers spread by at most 1.11x in red and 1.20x in blue, which through the shader's `pow(1/2.2)` is about +20/255 on a display value of 0.9 and +11/255 at mid grey, with values near white clipping instead of rising. That is visible but second-order against the code's own `key.rgb` and `key.w` terms, which move a channel across the full 0–255 range (FILTERLAB §6.1). Whether the class constructor or the pref reader does exactly that was not read in this pass, because the `.ctor` candidate `0x9982cf0` is a stub whose real body is at `0x0d0b4fb0`, a VA with no method row, and that page is not shifted (E-0061's ±0x10000 probe lands mid-function at both `0x9982cf0` and `0x9992cf0`). This is a **bounded** negative: the instrument proves the controller and the import path are silent, not that no setter exists anywhere. It narrows E-0216's "a share code reaches only the four BCGS uniforms".
+- **Relates to**: H-12; Q-2; E-0050, E-0063, E-0168, E-0172, E-0188, E-0209, E-0216, E-0229, E-0230
+
+### E-0232: In `CheckUpdatePlanProfile` the freshly built prefs object is the `CopyFrom` *source*, not the destination, so a custom plan's white balance is the constructor default while a base style keeps the shipped style's value
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena.ai Agent Mode)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); A-1.9 `global-metadata.dat` (`4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4`)
+- **Method**: Same one-pass branch index as E-0230; queried the target `BCGSColorGradingSetting..ctor` (`0x9982cf0`) and attributed each hit to its containing method. Separately scanned all of `0x0bbaa92c`–`0x0bbb4xxx` for `str`/`stur`/`stp` with a memory displacement of `0x20` on a non-stack base register (Capstone 5.0.7, E-0061 page rule).
+- **Observation**: `BCGSColorGradingSetting..ctor` has **seven** direct callers: three `UpdatePostProcessParams`/`CODPostEffectProfile` constructors (`0xc0abbf0`, `0xc208b4c`, `0x998b634`), `ColorKey.<>c` (`0x73b0df8`), `<CopyFrom>m__0` (`0x998d620`), `CopyProfiles` (`0x998b634` context, call at `0x0bbab67c`) and `GetOnePlanProfileFromLocal_New` (`0x0bbabb9c`). In `GetOnePlanProfileFromLocal_New` the new object is then filled only through the four `LoadColorKeyFromPrefs` calls (`0x0bbb0548` at `0x0bbb0abd`…`0x0bbb0be4` region) plus four float stores at `+0x28`/`+0x2c`. Across the whole controller block the only non-stack `#0x20` store is `0x0bbb0700`, which writes a `ColorKey`'s brightness (E-0229). No site in the plan path stores to a `BCGSColorGradingSetting+0x20`.
+- **Location**: `libunity.so` `0x0bbac128`–`0x0bbac324`; `0x0bbab5a8`–`0x0bbabd58`
+- **Excerpt**:
+  ```
+  ; BRColorLabController.CopyProfiles, per element - a fresh object, never a shared asset
+  0bbab670: bl   #0xc4b93ac            ; il2cpp_object_new(BCGSColorGradingSetting)
+  0bbab67c: bl   #0x9982cf0            ; .ctor  <- no +0x20 argument on the ABI path
+  0bbab68c: bl   #0x9984028            ; CopyFrom(source[i])
+  ; BRColorLabController.CheckUpdatePlanProfile - the fresh prefs object is the SOURCE
+  0bbac170: bl   #0xbbaba30            ; x19 = GetOnePlanProfileFromLocal_New(this, planIdx)
+  0bbac1b8: bl   #0x83878f4            ; x0   = cachedProfiles.get_Item(curIdx)
+  0bbac2bc: mov  x1, x19               ; arg1 = the fresh prefs object
+  0bbac2cc: b    #0x9984028            ; CopyFrom(cached, fresh)
+  ```
+- **Interpretation**: The direction settles which hypothesis holds, and it differs by branch. `CheckUpdatePlanProfile` calls `GetOnePlanProfileFromLocal_New` first and holds the result in `x19`, then resolves a *cached* object from `[this+0xa8]` / `[this+0xb0]` / `[this+0xb8]` by style index and copies **from the fresh prefs object into it** (`CopyFrom(x0=cached, x1=x19=fresh)`). `CopyProfiles` does the mirror image: it clones `InitColorProfiles`, whose elements *are* the shipped `styles[i].BCGS` objects (E-0191, E-0088). Combined with the controller's silence on `+0x20` (E-0229) and `CopyFrom`'s faithfulness (E-0230), an object's temperature can only come from those two sources:
+  - **custom plan / imported share code** — the fresh prefs object is the source and was never given a `+0x20`, so the value is its **constructor default**, identical for every plan and every imported code (hypothesis (c));
+  - **base Graphic Style** — the clone's value is copied from the shipped style's `BCGS`, i.e. 5800/6200/6500/6800/7000 (hypothesis (b) holds on this branch only).
+  
+  Hypothesis (a), a Customize Color preference feeding this object, would need a store the controller does not contain. So E-0216's "a share code reaches only the four BCGS uniforms" is exactly right, and the temperature is not one of them. Two things stay open: the numeric default (E-0231), and whether it is 6500.0f. That second point is falsifiable by the owner's runtime checklist: if the default is 6500 while a base style sits at 5800–7000, switching a fixed scene between a base style and a custom plan should shift white balance by up to 1.20× in blue (E-0231's magnitude) — small, but measurable as a blue/red drift on a neutral wall.
+- **Relates to**: H-12; Q-2; E-0188, E-0191, E-0229, E-0230, E-0231
+

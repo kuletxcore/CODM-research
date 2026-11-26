@@ -83,6 +83,7 @@ The Garena build comparison (A-2, [issue #55](https://github.com/kuletxcore/CODM
 | T-49 | Shader diffs A-1 vs A-2: the 45 differing non-PostEffect shaders, and `Unlit/Transparent Colored DeACES 1PWeapon`. Do any change displayed colour? | open | | E-0223 |
 | T-50 | Owner runtime checklist: GPU capture of the surface format and `_CameraExposure` (E-0224, E-0226); in-game tests T-20b, T-33, and the E-0227 toggle (BR plan 2 / MP plan 0); a lobby Customize Color check (E-0210). | open | | E-0210, E-0224, E-0226, E-0227 |
 | T-51 | Scan incoming Arena/Grok PRs: review each diff, verify key claims, and suggest a merge order to the owner (scheduled job at each reset). | open | | issue #115 |
+| T-56 | Where does a custom plan's `BCGSColorGradingSetting.masterTemperature` (`+0x20`) come from when a plan or an imported share code is applied? | done | Arena Agent Mode | E-0229, E-0230, E-0231, E-0232; issue #146 — answered (c) for custom plans, (b) for base styles; the numeric default stays open |
 
 ## Open questions
 
