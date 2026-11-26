@@ -3905,3 +3905,21 @@ Target without a curve: `clamp(1/lum, 2^minDynamicEv, 2^maxDynamicEv)`. With `is
 - **Location**: VAs above
 - **Interpretation**: HDR display output is a platform-level switch outside the game's colour settings. No pass replaces Uber's `pow(1/2.2)` with a PQ encode, so if the PQ surface were enabled, the gamma-2.2 image would be sent to it unconverted (an inference). On SDR devices, E-0224's single gamma-2.2 result stands. What sets the flag, and code-built immediates of the PQ constants, were not checked.
 - **Relates to**: H-3; Q-2; E-0213, E-0215, E-0224
+
+### E-0229: `MatchGameUIScene.HasCustomColorProfile` has an A-1 vtable-method entry, but its consumer is unresolved
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-1, Q-6
+- **Artifact**: A-1.9 `global-metadata.dat` (`4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4`); A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`)
+- **Method**: `scripts/assemble_apk.sh`; `tools/coi/elf_meta.py names HasCustomColorProfile` (Python 3.11.2, LIEF 1.0.0) resolves method row 472780 to methodIndex 191714 and VA `0x7e17018`. Python `struct` read pair 17 (`vtableMethods`) at metadata offset `0x29661bc`; `struct.unpack_from('<I', metadata, 0x29661bc + 4*707038)` reads the matching encoded method-index entry. Cross-checked the index against adjacent entries in the same table. No client was run or modified.
+- **Observation**: `vtableMethods[707038]` is `0x6002ece2`; its low 29 bits are `0x2ece2` (191714), matching `HasCustomColorProfile`'s methodIndex. E-0227's function body returns the PVP preference when the game mode is PVP and otherwise returns the open-world-mode test. No direct `bl` caller was identified in E-0227.
+- **Location**: A-1.9 method row 472780 (`methodIndex` at `+4`); A-1.9 pair 17 entry 707038 (file offset `0x2c18934`); A-1.10 VA `0x7e17018`.
+- **Excerpt**:
+```
+vtableMethods[707038] = 0x6002ece2
+HasCustomColorProfile.methodIndex = 191714 = 0x2ece2
+```
+- **Interpretation**: The method-index match in the vtable-method table indicates that `HasCustomColorProfile` participates in virtual dispatch. This narrows E-0227's unresolved lead from a possible virtual/delegate path to a virtual-dispatch target. It does not identify which call site consumes the slot or establish the user-visible effect of `ApplyColorLabToPVP`; those remain open. Ghidra 12.2's release asset redirects to `objects.githubusercontent.com`, which is unreachable in this sandbox, and REA 6.10.1 reports no available native-analysis provider. This is a handoff, not a completed answer to T-43.
+- **Relates to**: Q-1, Q-6; E-0227; T-43
