@@ -3905,3 +3905,29 @@ Target without a curve: `clamp(1/lum, 2^minDynamicEv, 2^maxDynamicEv)`. With `is
 - **Location**: VAs above
 - **Interpretation**: HDR display output is a platform-level switch outside the game's colour settings. No pass replaces Uber's `pow(1/2.2)` with a PQ encode, so if the PQ surface were enabled, the gamma-2.2 image would be sent to it unconverted (an inference). On SDR devices, E-0224's single gamma-2.2 result stands. What sets the flag, and code-built immediates of the PQ constants, were not checked.
 - **Relates to**: H-3; Q-2; E-0213, E-0215, E-0224
+
+### E-0229: Owner statement: the Graphic Style grade also applies in killcams, spectate and match replay, and the lobby is never graded
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session; recording the owner's chat answers)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: owner statement in the Claude Code session chat, 2026-11-26 (no capture)
+- **Method**: The owner answered the in-game checklist items for killcam, spectate, replay and the lobby in chat. Recorded verbatim in substance; no footage was supplied.
+- **Observation**: The owner states: (1) colour grading also affects killcams and spectate; (2) replay is affected too: grades carry over when watching match replays, and content creators and photographers commonly use match replay to take graded screenshots; (3) the lobby is absolutely unaffected, and the colour filters kick in only during gameplay.
+- **Location**: n/a (owner statement)
+- **Interpretation**: This answers issue #54 (killcam, spectate, replay) at owner-statement level and agrees with E-0148's earlier owner statement and E-0210's code reading that Graphic Style is applied only on the match path. It also agrees with unmerged Arena PR #141's code reading that killcam, DeathCam, spectate and MVP replay keep the BCGS override and profile. It is not a capture: L4 would need matched frames with a known code.
+- **Relates to**: Q-6; T-27; T-50; issue #54; E-0148, E-0210
+
+### E-0230: Owner statement: MP, BR and DMZ each keep their own five colour presets, which qualifies E-0227's "shared store" reading
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session; recording the owner's chat answers)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: owner statement in the Claude Code session chat, 2026-11-26 (no capture)
+- **Method**: The owner was asked to run E-0227's in-game toggle check (BR plan 2, `ApplyColorLabToPVP` on, MP plan 0). They answered in chat instead.
+- **Observation**: The owner states that the check can't be set up accurately from the in-game menus; that MP and BR colour settings are not shared except through custom (share) codes; that presets do not carry over between modes; and that a player can have up to 15 unique setups, five each for MP, BR and DMZ.
+- **Location**: n/a (owner statement)
+- **Interpretation**: E-0227 read the five plan profiles as "appearing shared across modes" over one `MP_PlanProfiles{n}` store. The owner's account of the UI says each mode has its own five slots. The two can both hold only if the stored lists are per mode (for example the `MP_PlanProfiles`/`DMZ_PlanProfiles`/bare prefixes of E-0153 and E-0165), so E-0227's "shared" wording should be treated as contested until the panel-to-list mapping is read (T-48; a review of Arena PR #136 found that `ApplyPlanProfile`'s first argument is a 1-based panel id and the plan index is a separate field). The toggle test is dropped from T-50.
+- **Relates to**: Q-1; T-48; T-50; E-0153, E-0165, E-0227
