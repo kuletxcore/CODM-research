@@ -40,6 +40,29 @@ Preconditions (see [PREPWORK.md](PREPWORK.md)): the APK is in `workspace/apk/` w
 - If a band shape, swatch table or LUT shows up here, it supersedes the corresponding fit in [FILTERLAB_MODEL.md](FILTERLAB_MODEL.md) (the Highlights band and the swatch colours first).
 - Mobile builds ship compiled shader variants (GLES/Vulkan). Record the maths in the evidence, as pseudo-maths: order of operations, constants, colour space. Don't commit the shader text.
 
+## Step 6b: How to trust a negative (Q-0, E-0320)
+
+A "no caller", "no reader" or "that literal occurs nowhere" result is only as good as
+the scan behind it, and this build has two ways to make a scan report a clean zero
+while covering almost nothing (E-0320):
+
+1. **One undecodable word ends a linear sweep.** Capstone's default walk of the
+   `il2cpp` section decodes **1,993 instructions of an 8 MiB window** and stops; a
+   resynchronising walk (advance 4 bytes, continue) decodes **2,094,558** in the same
+   window. Never report an absence from a single linear pass.
+2. **Page classes belong to the VA, not the index.** The section starts at
+   `0x450d0dc`, 55 words past a page boundary, so `i >> 10` page classes are 55 words
+   out and silently XOR-corrupt instructions at every boundary — enough to lose one of
+   E-0180's two `ApplyPlanProfileCode` call sites.
+
+For an absence claim, use a method that cannot stop early: a byte-exact scan of
+instruction *encodings* (`bl`/`b` offsets, `adrp`+load pairs, `movz`/`movk` runs), or a
+byte-exact word search. `scripts/il2cpp_sweep_audit.py --selftest` asserts the four
+controls (both published caller pairs, the Rec.601 readers, the four `0.14` readers)
+so a broken scanner fails loudly instead of reporting a clean zero. Count `bl` and
+tail-call `b` sites separately, and remember that an il2cpp method with no caller may
+simply have been inlined (E-0324).
+
 ## Step 7: Close the loop (Q-2, L4)
 
 - For each L3 finding that changes a constant or the order of operations, write the expected result for one of Filter Lab's calibration screenshots, and open an issue in the companion repo with the evidence IDs (T-9).
