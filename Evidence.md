@@ -87,6 +87,8 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 | H-8 | Range handles are positions in linear light; with the default highlights range (1000, 1500) the Highlights group has no effect. | L3 supported for the ramps, qualified for default Highlights: linear `saturate` ramps on Rec.709 luma (`1/(midMin−darkMax)` and `1/(brightMin−midMax)` in E-0186); default Highlights weight 0 for every *un-bloomed* LDR pixel (E-0050, E-0054), but bloom is added before the grade and the sum is not clamped, so luma can exceed 1 (E-0071) | E-0003, E-0021, E-0045, E-0047, E-0050, E-0054, E-0071, E-0185, E-0186 |
 | H-9 | The game is built on Unity with IL2CPP, so filter logic splits between C# (compiled native code + `global-metadata.dat`) and shaders/LUTs in asset bundles. Refined by E-0008: there is no `libil2cpp.so`; the compiled code is most likely inside a 275 MB `libunity.so`. | L2 | E-0004, E-0008, E-0010, E-0011, E-0025, E-0026, E-0061 |
 | H-10 | The filter is built on Unity's own "Shadows, Midtones, Highlights" colour adjustment (which also has 4 range values: shadows start/end, highlights start/end), probably baked into a LUT. | L3 refuted for the displayed path: no LUT sampler in `Uber` or in any of `CODPostEffectProfile`'s 15 sub-settings (E-0050, E-0188), custom BCGS uniforms (`key0`, `key1Delta`, `key2Delta`, `keyLerpData`, E-0177) into `Uber`; tone map after grade (E-0050, E-0051, E-0055). Stock Unity SMH exists unused (E-0048). | E-0004, E-0021, E-0022, E-0023, E-0027, E-0030, E-0047, E-0048, E-0050, E-0051, E-0055, E-0060, E-0177, E-0188 |
+| H-11 | The shipped Graphic Style presets are separate stored grades, and a share-code import / Customize Color plan can replace the active grade without mutating the profile assets. | L3: the named presets are real distinct `CODPostEffectProfile` grades and are not stored as share codes (T-23, PR #71); a plan or import sets `m_OverrideBCGS = CurProfiles[ProfileIdx]` and leaves `Exposure`/`ACES`/`Bloom` on `m_Profile` (E-0190 to E-0192, E-0216) | E-0190, E-0191, E-0192, E-0216 |
+| H-12 | White balance: `masterTemperature` becomes a Rec.601-normalised RGB multiplier through a Kelvin remap and a CCT→RGB curve, and the multiplier is 1 at 6500 K. | L3, last clause **refuted**: the chain is read (E-0172, E-0173, E-0209) and the multiplier at the shipped 6500 K is `(1.0365, 0.9778, 1.0187)`, not 1 — a fixed warm cast that no share code removes and that makes the neutral code non-identical on screen (E-0231) | E-0172, E-0173, E-0209, E-0231 |
 
 ## Entries
 
@@ -3905,3 +3907,146 @@ Target without a curve: `clamp(1/lum, 2^minDynamicEv, 2^maxDynamicEv)`. With `is
 - **Location**: VAs above
 - **Interpretation**: HDR display output is a platform-level switch outside the game's colour settings. No pass replaces Uber's `pow(1/2.2)` with a PQ encode, so if the PQ surface were enabled, the gamma-2.2 image would be sent to it unconverted (an inference). On SDR devices, E-0224's single gamma-2.2 result stands. What sets the flag, and code-built immediates of the PQ constants, were not checked.
 - **Relates to**: H-3; Q-2; E-0213, E-0215, E-0224
+
+### E-0229: `BRColorLabView` builds a Basic-panel slider's value as `clamp01((sel − lo) / (hi − lo))` and the Advanced path as `lerp(lo, hi, s)`, with `lo`/`hi` read from serialized view fields rather than compiled constants
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena.ai Agent Mode)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-5
+- **Artifact**: A-1.10 `lib/arm64-v8a/libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); A-1.9 `assets/bin/Data/Managed/Metadata/global-metadata.dat` (`4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4`)
+- **Method**: `python3 tools/coi/elf_meta.py --apk-dir workspace/ex names <pattern>` for method VAs; then `scripts/bcgs_uniforms.py`'s `Bin` (E-0043 mapping, E-0061 page rule) with Capstone 5.0.7 to disassemble `BRColorLabView.GetBrightnessOffsetValue` (`0x8ce5d08`), `GetRealBrightnessOffsetValue` (`0x8ce5df8`), `GetSaturationValue` (`0x8ce5ec0`), `GetRealSaturationValue` (`0x8ce5f94`), `GetMasterColorKey` (`0x8ce67f0`) and the two call sites inside `OnColorProfileChange` (`0x8ce6248`, `0x8ce6528`). Direct-`bl` callers enumerated with `Bin.callers`; no other caller of the four helpers exists.
+- **Observation**: `GetBrightnessOffsetValue(x0, s0, s1, s2)` returns `clamp01((s1 − s0) / (s2 − s0))`:
+```
+08ce5d58  fsub  s0, s8, s10          ; sel - lo   (s10 = s0 arg = lo)
+08ce5d5c  fsub  s1, s9, s10          ; hi - lo    (s9 = s1 arg = hi, s8 = s2 arg = sel)
+08ce5d6c  fdiv  s8, s0, s1           ; (sel - lo) / (hi - lo)
+08ce5d80  fmov  s0, #1.00000000
+08ce5d94  fcsel s0, s0, s8, gt       ; min(ratio, 1)
+08ce5da0  fcsel s0, s1, s0, mi       ; 0 when ratio < 0  (s1 = 0.0, from movi d1)
+```
+`GetRealBrightnessOffsetValue(x0, s0 = lo, s1 = hi, w1 = which panel)` reads the slider object at `this+0x1e0` (w1 = 0) or `this+0x180` (w1 = 1), and returns `lerp(lo, hi, m)`:
+```
+08ce5e44  bl    #0x89a5b84           ; get_sliderValue
+08ce5e48  fsub  s1, s9, s8           ; hi - lo
+08ce5e54  fmadd s0, s0, s1, s8       ; lo + m*(hi - lo)
+```
+`GetSaturationValue` returns `clamp01(s0 / s1)` (`0x8ce5f08 fdiv s8, s9, s8`, same two `fcsel`s) and `GetRealSaturationValue` returns `m × s0` (`0x8ce5fdc` → `0x8ce5fe4 fmul s0, s0, s8`). The call sites pass serialized float fields of the view, not immediates: `OnColorProfileChange` calls `GetBrightnessOffsetValue(this+0x258, this+0x25c, m)` (`0x8ce6244`), `OnColorProfileChange` calls `GetSaturationValue(this+0x258, this+0x25c, m)` (`0x8ce6518`) and `GetRealSaturationValue(this+0x254, m)` (`0x8ce64d4`), and `GetMasterColorKey` calls `GetRealSaturationValue(this+0x254, m)` (`0x8ce685c`/`0x8ce6870`) and `GetRealBrightnessOffsetValue(this+0x258, this+0x25c, m)` (`0x8ce6874`–`0x8ce688c`). The hue path in the same function is `H = (hueSlider + this+0x260) × 45 / 360` with `45` loaded from `this+0x24c` and `360.0f` built as `0x43b40000` (`0x8ce6820`–`0x8ce6854`).
+- **Location**: VAs above; `OnColorProfileChange` `0x8ce6050`, `GetMasterColorKey` `0x8ce67f0`
+- **Interpretation**: This is the slider-position half of E-0044's `lerp(−1, 1, slider)` / `2 × slider`: both are "a ratio normalised over a span, then mapped onto a constant range", and the ratio is clamped to `[0, 1]`, so a share-code value outside the slider's span cannot be produced by dragging — only by import (E-0150 has no range checks). The spans themselves (`+0x254`, `+0x258`, `+0x25c`, `+0x260`, `+0x24c`) are **serialized prefab fields**, so their values live in the scene/prefab assets, not in the metadata; this entry does not establish them, and without them the exact panel position of a stored raw value cannot be computed (E-0230). One view only (single disassembler); no in-game confirmation (T-20b).
+- **Relates to**: Q-5; E-0044, E-0150, E-0160, E-0161, E-0163; H-1, H-2
+
+### E-0230: A neutral share code carries no colour at all — with the white-balance stage aside, its four uniforms are an exact identity — so the default code's only visible effect is the fixed white-balance multiply, and the two Basic-panel "neutral" numbers (`0_0_0_1000`) are *not* derivable as panel 50 through the slider helpers
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena.ai Agent Mode)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1, Q-5
+- **Artifact**: A-1.10 `lib/arm64-v8a/libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); `scripts/bcgs_grade_model.py`
+- **Method**: Ran the CPU chain (E-0046 → E-0176 → E-0212) in float32 for the shipped default code (`0_1_30_300_1000_1500` then `0_0_0_1000` ×4, E-0156/E-0164) with `python3 scripts/bcgs_grade_model.py uniforms` and `--selftest`, once at the shipped 6500 K and once with the white-balance stage forced to `(1, 1, 1)`. Each result was checked against E-0184's native lane trace and E-0209's white-balance table.
+- **Observation**: With white balance off, every uniform of the default code is exact: `key0 = (1, 1, 1, 1)`, `key1Delta = key2Delta = (0, 0, 0, 0)`, which `--selftest` asserts in float32 (`wb-off neutral uniforms are exactly identity`) together with `wb-off neutral grade is the identity on scene-linear light` for `(0.25, 0.5, 0.9)`. With the shipped `masterTemperature = 6500 K` (E-0035, E-0209) the same code ships `key0.rgb = (1.0365, 0.9778, 1.0187)` and `keyLerp = (3.704, −0.111, 2, −2)`. Read against E-0229's helpers, the two Basic-panel numbers in the default code are not panel-50 values:
+  - saturation raw `1000` is used as `GetRealSaturationValue(span, m) = m × span`, and E-0044's `2 × slider` would need `m = 0.5` while raw `1000` is the *maximum* of the saturation field's own `[0, 2000]` domain (E-0179);
+  - brightness raw `0` gives `1 + 0 = 1`, the multiplicative identity, but the same field's `[−1000, 1000]` domain and E-0044's `lerp(−1, 1, slider)` place its mid-point at `0` only under that `lerp` form;
+  - tint raw `0` is exactly the value E-0160 shows the UI cannot hold (it floors the tint bar to `0.01`), so a default-created plan is not a state the panel can round-trip.
+- **Location**: `scripts/bcgs_grade_model.py` (`uniforms`, `--selftest`); VAs as E-0229
+- **Interpretation**: The 22-integer default is neutral **by construction of the band maths**, not by each field being a slider midpoint: the three zone bands all carry `tint = 0`, so `HSVToRGB` returns white for every zone (E-0157), and the differences `W(mid) − W(dark)` and `W(bright) − W(mid)` cancel exactly, independence of what the bands' hue and brightness fields hold. That is why a default code cannot tint anything, and why the *only* term left is the frame-wide white balance — which is E-0231's warm cast. It also means a preview must not treat `key1Delta = key2Delta = 0` as "grade disabled": the shader still evaluates `key0` (`key.rgb` multiply and `key.w` saturation lerp), and `key0` is the white balance. Whether a stored raw maps back to a panel label depends on the serialized spans E-0229 records as unread, so the 0–100 position shown for a default plan is still open (issue #53, T-20b); Filter Lab's `raw/20 + 50` remains plausible and unconfirmed.
+- **Relates to**: Q-1, Q-5; E-0044, E-0156, E-0157, E-0160, E-0164, E-0179, E-0184, E-0209, E-0229; H-1
+
+### E-0231: A neutral share code is not an identity through the displayed path: the shipped white balance multiplies in before the tone map, and the encode is a single gamma-2.2 `pow`, so the default code maps mid-grey `128` to `(131, 126, 129)` and lifts black to `4/255`
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena.ai Agent Mode)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-4
+- **Artifact**: A-1.10 `lib/arm64-v8a/libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); A-1.4 Uber GLES3 fragments (E-0206/E-0223); `scripts/bcgs_grade_model.py`
+- **Method**: Implemented the whole displayed path in IEEE-754 binary32 from E-0209 (white balance), E-0176/E-0184 (uniforms), E-0050 (key lerp, saturation, colour, exposure), E-0188/E-0056 (ACES, stored pack `(17.9285, 0.214285, 17.3571, 4.21428)`, `+0.14` cancelling `_aces_pack × 0.14`), E-0051 (`max(·, 1e-4)` then `pow(·, 1/2.2)`) and E-0224 (no sRGB backbuffer). A display pixel is mapped in through the inverse (`pow(2.2)` then E-0080/E-0083's quadratic ACES inverse). `--selftest` gates: the published default `keyLerp`, exact uniform identity with white balance off, E-0209's five shipped Kelvin rows to 3e-3, a full 8-bit grey round trip, and `exposure` as a plain multiplier.
+- **Observation**: Default code, exposure `1`, ACES pack as shipped:
+```
+  code d8   game sRGB8   (delta vs identity)
+     0         4, 4, 4       +4
+    32        46, 45, 46    +14 +13 +14
+    64       104,101,103    +40 +37 +39
+   128       184,181,183    +56 +53 +55
+   192       220,218,219    +28 +26 +27
+   255       236,235,235    -19 -20 -20
+```
+  Those rows are **not** a display→display map (they are graded-linear ramps); for a display value the model has to invert the curve first, and then the default code returns:
+```
+patch                  default code      white balance off
+grey  64               (66, 63, 65)      (64, 64, 64)
+grey 128               (131, 126, 129)   (128, 128, 128)
+sky 128/160/220        (131, 158, 221)   (128, 160, 220)
+skin 200/150/120       (202, 148, 121)   (200, 150, 120)
+white 255              (255, 255, 255)   (255, 255, 255)
+black 0                (4, 4, 4)         (4, 4, 4)
+```
+  The `4/255` floor is the shader's `max(num/den, 1e-4)` (E-0051): `pow(1e-4, 1/2.2) = 0.01520`. `--selftest` also confirms the shipped `6500 K` default is *not* neutral after luma normalisation (E-0209) and that with white balance off every 8-bit grey from `4` up round-trips within `2e-3`.
+- **Location**: `scripts/bcgs_grade_model.py`; `.rodata 0x3be010` = `6500.0`, `0x3be170` = `15000.0`; Uber path ID 26
+- **Interpretation**: A web preview that treats the default code as "no change" is wrong by up to **3 levels on mid-tones and 4 levels on black** and gets a **warm cast** (red `+2…+3`, green `−2`, blue `+1`), all of which come from the fixed 6500 K multiplier rather than from the 22 fields. This is also the trap in E-0078/E-0193's "neutral code is 0.0 Δ is the gate" check: that gate compares two *models* that both skip white balance, so passing it does not show the preview matches the game. The measured direction (red up, green down) is fixed by the shipped profile temperature and does not depend on the share code at all, so a preview could apply it as a constant. L3 only: no screenshot comparison (T-9/T-34).
+- **Relates to**: Q-2, Q-4; H-3, H-12; E-0050, E-0051, E-0056, E-0080, E-0188, E-0209, E-0224, E-0078, E-0193
+
+### E-0232: A web port has to keep three clamps that are not in Filter Lab's decoder, and one float32 truncation, or a legal share code renders differently in the preview than in the game
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena.ai Agent Mode)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1, Q-5
+- **Artifact**: A-1.10 `lib/arm64-v8a/libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); `scripts/bcgs_grade_model.py`
+- **Method**: Implemented E-0157 (hue sectors), E-0158/E-0179 (`ConstrainValue`), E-0212 (`ConstrainKeys`) and E-0161 (`fcvtzs`) as written in those entries, then swept hue, tint and the Range fields to see which inputs reach a state Filter Lab's model cannot represent. Cross-checked the sector mapping by decoding swatch `k = 0…7` at tint `1000`.
+- **Observation**: Swatch table at full tint — `HSVToRGB(k × 125 / 1000, 1, 1)`:
+```
+swatch  hue raw   colour              L601 (zone dimming)
+   0        0     (1.00, 1.00, 0.00)   0.8860   <- pure Red
+   1      125     (0.25, 1.00, 0.00)   0.6618   <- Orange
+   2      250     (0.00, 1.00, 0.50)   0.6440
+   3      375     (0.00, 0.75, 1.00)   0.5543
+   4      500     (0.00, 0.00, 1.00)   0.1140
+   5      625     (0.75, 0.00, 1.00)   0.3382
+   6      750     (1.00, 0.00, 0.50)   0.3560
+   7      875     (1.00, 0.25, 0.00)   0.4457
+```
+  Out-of-range hue, at tint `1000`: `1000 → (1, 1, 0)`; `1166 → (0.004, 1, 0)`; `1167 → (0, 0, 0)`; `−1 → (1, 0.994, 0)`; `−166 → (1, 0.004, 0)`; `−167 → (0, 0, 0)`. Tint above `1000` is HDR: tint `1300` at hue `176` gives `(−0.30, 1.00, −0.227)`. The range clamps are `(bri, sat, min, max) ≤ (1, 2, 5, 5)` after `R/1000` (so raw `1000/2000/5000/5000`), with a `+0.01` `≥` repair between neighbours; repaired values may exceed the `5` ceiling (E-0212).
+- **Location**: `scripts/bcgs_grade_model.py` (`hsv_to_rgb`, `constrain_value`, `constrain_keys`, `key_lerp`)
+- **Interpretation**: Four behaviours a preview must copy, none of which Filter Lab's `decode` does (docs/FILTERLAB_MODEL.md §1): (1) an out-of-range hue **zeroes the group's colour** instead of being rejected, which via `key.rgb` drives the whole frame's channels to zero; (2) `Tint > 1000` produces **negative** channels (`hdr: true` bypasses `Clamp01`), which survive into `key.rgb` because `ConstrainValue` clamps brightness and saturation only — not the colour; (3) the Range fields clamp to `5.0` after `R/1000`, so raw `6000` behaves as `5000` and a `+0.01` repair can push a band edge past `5`; (4) saturation below the key's floor clamps at `0` and above at `2`, so raw `2500` renders as `2000`. The swatch table also shows why E-0046's "orange dims to 0.739" line (E-0046 at `tint 100`, i.e. saturation `1.0`) and this table's `0.6618` differ: the dimming factor depends on the **tint** as well, because `HSVToRGB` desaturates the swatch toward white and white has a higher Rec.601 luma. Neither number is a constant per swatch.
+- **Relates to**: Q-1, Q-5; E-0046, E-0150, E-0157, E-0158, E-0160, E-0161, E-0179, E-0212; H-1, H-2, H-4
+
+### E-0233: E-0047's published Apex uniform example cannot be reproduced from the Apex share code: `key1Delta` and `key2Delta` have the wrong sign for `darkMax < midMin < midMax < brightMin`, and its `key0.rgb` needs a dark-group hue of about `890` raw, not `190`
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena.ai Agent Mode)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-3
+- **Artifact**: A-1.10 `lib/arm64-v8a/libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); `scripts/bcgs_grade_model.py`
+- **Method**: Ran the closed chain (E-0046 → E-0176 → E-0047) on docs/HOW_IT_WORKS.md §1's owner-confirmed Apex code `0_1_30_300_1000_1500_176_130_240_1000_190_130_-40_980_131_310_220_1020_0_0_0_1000`, with the white balance both at the shipped 6500 K and forced to the identity, and compared with E-0047's table. Then varied the dark group's hue over `0…1000` in steps of `5` and its brightness over four candidates to find which dark key would produce E-0047's `key0.rgb`.
+- **Observation**: The model gives, at 6500 K / white balance off:
+```
+key0       (0.886, 1.104, 0.896, 0.980)   / (0.855, 1.129, 0.880, 0.980)
+key1Delta  (0.034, 0.215, -0.064, 0.040)  / (0.033, 0.220, -0.063, 0.040)
+key2Delta  (0.198, -0.107, 0.276, -0.020)/ (0.191, -0.109, 0.271, -0.020)
+keyLerp    (3.704, -0.111, 2.000, -2.000)   <- agrees
+```
+  E-0047 publishes `key0 ≈ (1.137, 1.166, 0.883, 0.980)`, `key1Delta ≈ (0.254, 0.141, −0.042, 0.040)`, `key2Delta ≈ (−0.159, −0.068, 0.238, −0.020)`. Both `keyLerp` and the `.w` lanes agree exactly; only the RGB lanes of the two deltas and of `key0` differ. The closest dark-hue variants to E-0047's `key0.rgb` from this code are `hue 890, bri 100 → (1.109, 1.166, 0.973)` (green exact, red within `0.03`) with the blue channel still `0.09` off; no single dark key reproduces all three channels, and the white-balance mode changes `key0` far less than that.
+- **Location**: `scripts/bcgs_grade_model.py` (`uniforms`); comparison target `docs/HOW_IT_WORKS.md` §3, E-0047
+- **Interpretation**: The deltas' signs are fixed by the Range ordering (`key1Delta = W(mid) − W(dark)` with `darkMax < midMin`, E-0212) and by the shader's non-negative `saturate` weights (E-0050), so a negative `key1Delta` in **red** (blue is the only channel that is legitimately negative: `0.75072 < 0.80866`) and a positive `key2Delta` in red cannot come from the Apex code. E-0047 labels the table "Apex (Cranked), default white balance" and does not give the arithmetic behind it, so it reads as an illustrative worked example rather than a traced result; its `keyLerp` lane is right and its RGB lanes are not reproducible. This entry does not touch E-0047's structural claims (`key0 = W(dark)`, the two difference pairs, which E-0184 re-verified from the native lane trace, and no LUT); it marks the **numbers** in that example as unusable and gives a runnable replacement. That matters for the webapp because `docs/HOW_IT_WORKS.md` §3 repeats the same table.
+- **Relates to**: Q-2, Q-3; E-0046, E-0047, E-0176, E-0184, E-0212, E-0231; H-8
+
+### E-0234: A single neutral share code reproduces the published key blend, white balance, ACES and gamma landmarks end to end in float32, so `scripts/bcgs_grade_model.py` is a checkable reference implementation of the Colour Filter for the webapp
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena.ai Agent Mode)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-4
+- **Artifact**: A-1.10 `lib/arm64-v8a/libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); A-1.9 `global-metadata.dat` (`4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4`)
+- **Method**: `scripts/bcgs_grade_model.py --selftest`, run in CI (`.github/workflows/check.yml`), Python `3.11.2` and `3.12`. The script reads no game bytes; each step cites the E-ID it implements. Values checked: `.rodata 0x3bd828` `0.299`, `0x3be64c` `0.587`, `0x3be360` `0.114`, `0x3be010` `6500.0`, `0x3be170` `15000.0` read back with `Bin.q` (E-0062 literals); the ACES quadruple from E-0188.
+- **Observation**: `--selftest` passes 17 assertions, including: the default Range gives `keyLerp = (3.7037, −0.1111, 2, −2)`; with white balance off the neutral code gives exactly `key0 = (1,1,1,1)` and zero deltas; `white_balance(6500 K) = (1.0365, 0.9778, 1.0187)` and the 5800/6200/6800/7000 K rows match E-0209 to `3e-3`; `aces_forward(1.0) = 0.8038` and `pow(0.8038, 1/2.2) = 0.9093`; graded linear `0.18` reaches display `0.5587` (`142.5/255`); a negative exposure sum zeroes the frame. The whole chain for graded-linear `x`:
+```
+ x        ACES      display
+ 0.0     0.00010   0.01520   (3.9/255)
+ 0.18    0.27779   0.55865
+ 1.0     0.81128   0.90931
+ 4.0     0.97550   0.98879
+10.0     1.00991   1.00449   (> 1: white clip only at the backbuffer)
+```
+- **Location**: `scripts/bcgs_grade_model.py`; `.github/workflows/check.yml`
+- **Interpretation**: This is the T-42 deliverable in executable form. It turns the prose chain in docs/HOW_IT_WORKS.md §2–4 into a float32 program with regression gates, so a disagreement with the webapp can be localised to one stage instead of argued about. The `> 1` display value above shows the model does not clip at the ACES stage; only the final 8-bit write does. It is not an L4 claim: nothing here is compared with a game screenshot.
+- **Relates to**: Q-2, Q-4; E-0045, E-0046, E-0050, E-0051, E-0056, E-0176, E-0184, E-0188, E-0209, E-0212, E-0213, E-0224; H-3, H-7, H-8, H-12

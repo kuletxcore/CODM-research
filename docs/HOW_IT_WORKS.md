@@ -61,7 +61,7 @@ For each group the game builds a runtime key (E-0046):
 
 Then Simple is folded into each zone (E-0046):
 
-- RGB × Simple's colour × `(1 + Simple.bri)` × (white-balance RGB / its Rec.601 luma). Default white balance is 6500 K → neutral.
+- RGB × Simple's colour × `(1 + Simple.bri)` × (white-balance RGB / its Rec.601 luma). Default white balance is 6500 K, and that is **not** neutral: the normalised vector is `(1.0365, 0.9778, 1.0187)` (E-0209, E-0231), a fixed warm cast no share code can remove.
 - `.w = zone.sat + Simple.sat − 1` (saturations add around the neutral 1).
 
 A per-key clamp (`ConstrainValue`) caps `(bri, sat, minLuma, maxLuma)` as one `vec4` at `(1, 2, 5, 5)` (E-0052, E-0158, E-0179), and `ConstrainKeys` repairs non-monotonic Range splits by `+0.01f` (`+10` raw, E-0158; note `0x9982f88` is an in-function label, E-0185).
@@ -77,14 +77,16 @@ A per-key clamp (`ConstrainValue`) caps `(bri, sat, minLuma, maxLuma)` as one `v
 
 where `W(x) = ApplyMasterOnRuntimeData(x)` is the frame-wide Simple + white-balance fold (`WhiteBalanceToColorTemperature` piecewise Kelvin remap around 6500 K / 15000 K max, E-0172, E-0178). Because `W` is applied identically to each band before subtracting, `Simple.sat − 1` cancels in `key1Delta.w` / `key2Delta.w` and stays a constant offset in `key0.w`. With the default Range (`30/300/1000/1500`), `keyLerp ≈ (3.704, −0.111, 2.0, −2.0)`: `.xy` ramps over `0.03–0.30` (`midMin − darkMax`, Shadows falloff to Midtones handle) and `.zw` over `1.0–1.5` (`brightMin − midMax`, Midtones falloff to Highlights handle, E-0186). On DMZ collectibles screens, `OnNavigationShowed` temporarily writes `−0.301f` into `darkKey.brightness` (`+0x20`, restored to `0.0f` on close, E-0179).
 
-Apex (Cranked), default white balance (E-0047):
+Apex (Cranked), from the code chain, computed with `scripts/bcgs_grade_model.py` (E-0234):
 
-| Uniform | ≈ value |
-| --- | --- |
-| `key0` | `(1.137, 1.166, 0.883, 0.980)` |
-| `key1Delta` | `(0.254, 0.141, −0.042, 0.040)` |
-| `key2Delta` | `(−0.159, −0.068, 0.238, −0.020)` |
-| `keyLerp` | `(3.704, −0.111, 2.000, −2.000)` |
+| Uniform | at 6500 K white balance | with white balance forced off |
+| --- | --- | --- |
+| `key0` | `(0.886, 1.104, 0.896, 0.980)` | `(0.855, 1.129, 0.880, 0.980)` |
+| `key1Delta` | `(0.034, 0.215, −0.064, 0.040)` | `(0.033, 0.220, −0.063, 0.040)` |
+| `key2Delta` | `(0.198, −0.107, 0.276, −0.020)` | `(0.191, −0.109, 0.271, −0.020)` |
+| `keyLerp` | `(3.704, −0.111, 2.000, −2.000)` | same |
+
+**This replaces the table E-0047 published** (`key0 ≈ (1.137, 1.166, 0.883, 0.980)`, `key1Delta ≈ (0.254, 0.141, −0.042, 0.040)`, `key2Delta ≈ (−0.159, −0.068, 0.238, −0.020)`), whose `keyLerp` lane agrees but whose RGB lanes cannot be reproduced from the Apex code: with `darkMax < midMin` the red difference `W(mid).r − W(dark).r` must be positive for this code, and E-0047's is negative, while its `key0` needs a dark-group hue near `890` raw rather than the code's `190` (E-0233). E-0047's structure — `key0 = W(dark)` and the two adjacent-band differences across all 16 components — is unaffected; E-0184 re-verified it from the native lane trace. Reproduce either column with `python3 scripts/bcgs_grade_model.py uniforms <code>`.
 
 ## 4. Per-pixel colour (the Uber shader)
 
@@ -102,7 +104,7 @@ rgb    = ACES_Narkowicz(rgb; _aces_pack, whitePoint)   // e = 0.14 hard-coded
 rgb    = pow(rgb, 0.4545)                        // ≈ 1/2.2 encode
 ```
 
-Confidence: **L3** for the algebra (shader text); the runtime `_aces_pack` / white-point numbers are uniforms whose values were not read (**L2** for the exact curve shape).
+Confidence: **L3** for the algebra and for the shipped `_aces_pack` / white point (`(17.9285, 0.214285, 17.3571, 4.21428)`, `50.0`, E-0188/E-0189). The whole chain runs as `scripts/bcgs_grade_model.py` (E-0234); §6 of docs/FILTERLAB_MODEL.md now carries the code model per row rather than Filter Lab's fit.
 
 What this settles against Filter Lab's fit:
 

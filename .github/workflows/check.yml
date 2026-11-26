@@ -16,3 +16,4 @@ jobs:
         with:
           python-version: "3.12"
       - run: python3 scripts/check_evidence.py
+      - run: python3 scripts/bcgs_grade_model.py --selftest
