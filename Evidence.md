@@ -4057,3 +4057,49 @@ Target without a curve: `clamp(1/lum, 2^minDynamicEv, 2^maxDynamicEv)`. With `is
 - **Location**: VAs above
 - **Interpretation**: This answers T-32's ordering half, and it comes out in two parts. **Lag:** `Update` reads bit 9 into `+0xd8` before calling `UpdateFlag`, so the `isCSAE` value frame *n*'s passes consume comes from the mask rebuilt during frame *n-1*; the mask written later in the same call is what frame *n+1* reads. **Position:** the histogram pass is recorded from `SetupPostAllCommandBuffer`, which `UpdateParam` precedes in the same `Update`, so the pass that meters the scene runs after this frame's BCGS keys were applied. Together that means the metered input is the previous frame's graded, tone-mapped output — the same conclusion E-0226 reached for the CPU probe path from the other side, and the reason the two exposure modes are interchangeable in the model. This also corrects E-0208/E-0217's *location* only, not their content: the AE pass is in the post-all command buffer reached through the relocated `SetupWorldCommandBuffer` copy, not in the `SetupWorldCommandBuffer` body at its metadata VA (E-0061's page rule applies to the page, not to whole-function relocation, and this function's body is stored +0x30000). Not derived here: the order *within* the recorded command buffer between this pass and the Uber draw (recorded order is not C call order and was not traced), and whether the pass writes the 1x1 texture `EXPOSURE_WITH_TEXTURE` samples.
 - **Relates to**: Q-2, Q-4; E-0061, E-0208, E-0217, E-0221, E-0226, E-0289; T-32
+
+### E-0291: `ApplyLobbyProfile` and `ApplyEffectiveProfile` both end in the same `ApplyPostEffectProfile` call, so lobby and match share one binding path; what differs is which asset each resolves, and lobby applies it before the match even starts
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent; model: Arena Agent Mode's default coding model)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: A-1.2 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`): `ApplyLobbyProfile` `0xc53b4c8`, `ResolveLobbyProfileAssetID` `0xc53b194`, `ApplyEffectiveProfile` `0xc538d2c`, `ApplyTemporaryOverridePostProfile` `0x66c689c`, `ResetTemporaryOverridePostProfile` `0x66c69f0`, `ApplyGraphicsStyle` `0x66c494c`, the ticker `Update` `0xc53ba74`, and `CODPostEffectChain.ApplyPostEffectProfile` `0x9a16a9c`
+- **Method**: `tools/coi/elf_meta.py --disasm` over each method end to end, `bl` targets decoded from real encodings and resolved to metadata names, and field-store scans (`str`/`strb` unsigned-immediate, stack frames excluded) over each body to see which of the three fields each function writes. No asset packs opened.
+- **Observation**: All three entry points terminate in the same call. `ApplyLobbyProfile` (`0xc53b4c8`) resolves an id with `bl 0xc53b194` (`ResolveLobbyProfileAssetID`, `0xc53b5bc`), and on its success path calls `ApplyPostEffectProfile` (`bl 0x9a16a9c`, `0xc53b888`) and then caches the profile pointer at `[this+0x38]` (`str x22,[x8,#0x38]!`, `0xc53b898`) and the id at `[this+0x18]` (`str w21,[x19,#0x18]`, `0xc53b8d4`). `ApplyEffectiveProfile` (`0xc538d2c`) instead builds the profile from owner overrides — `RemoveInvalidOverrides` (`0xc53a7cc`), `get_EnableTemporaryPostEffectOverride` (`0xc538994`), `FindEffectiveOverride` (`0xc53af68`), `EnsureOverrideProfile` (`0xc53abf8`) — then calls the same `ApplyPostEffectProfile` (`0xc539358`, with `w2 = 0` instead of lobby's `x2 = 0`), and writes `[this+0x48]` (`0xc5391c8`, `0xc539288`, `0xc5393ec`) and `[this+0x18]` (`0xc5393e8`). The ticker's `Update` (`0xc53ba74`) is the only caller of `ApplyEffectiveProfile` (`0xc53bb04`) and guards it with `[this+0x28]` (a "lobby profile active" byte), `EnableTemporaryPostEffectOverride`, `[this+0x48]` and `IsOverrideOwnerValid` (`0xc53a978`).
+- **Excerpt**:
+  ```
+  c53b5bc  bl       0xc53b194        ; ApplyLobbyProfile -> ResolveLobbyProfileAssetID
+  c53b888  bl       0x9a16a9c        ; ApplyPostEffectProfile
+  c53b898  str      x22, [x8, #0x38]!; cache profile
+  c53b8d4  str      w21, [x19, #0x18] ; cache id
+  c539358  bl       0x9a16a9c        ; ApplyEffectiveProfile -> the same call
+  c5391c8  str      ..., [x19, #0x48] ; override/effective slot
+  c53baa0  ldrb     w8, [x19, #0x28] ; Update: lobby-profile-active gate
+  c53bb04  bl       0xc538d2c        ; Update -> ApplyEffectiveProfile
+  ```
+- **Location**: VAs above
+- **Interpretation**: T-30's first half: the binding *mechanism* is identical in lobby and match, so no code path distinguishes them at the chain. What distinguishes them is the source of the `CODPostEffectProfile` — a lobby-specific asset id resolved by `ResolveLobbyProfileAssetID`, versus the match path's override/effective set — and the timing: `ApplyLobbyProfile` runs while the lobby scene is up (E-0148's owner statement that the grade is not visible there is about the *pass*, not the *binding*), and its cached pointer at `+0x38` and id at `+0x18` are what the ticker later reacts to. The lobby-to-match transition therefore does not need a new "match profile" rule: the same setter is called again with whatever `ApplyEffectiveProfile` resolves. The asset side is L2, not L3: `ResolveLobbyProfileAssetID`'s lookup is an unlabelled icall chain (`0x6bfc380`, `0x8c8d7b4`, `0xb5a7918` all resolve to anonymous bodies), and the per-map asset census is #114, not this entry.
+- **Relates to**: Q-6; E-0148, E-0171, E-0192; T-27, T-30, T-44
+
+### E-0292: `ApplyGraphicsStyle` is gated by a `PlanData` asset and a `progression` index rather than by scene, and it shares its two fields with the temporary-override API — so Graphic Style is not "match-only", it is "any scene where a green plan asset and a progression index are set"
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent; model: Arena Agent Mode's default coding model)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: A-1.2 `libunity.so`: `ApplyGraphicsStyle` `0x66c494c`, `ApplyTemporaryOverridePostProfile` `0x66c689c`, `ResetTemporaryOverridePostProfile` `0x66c69f0`
+- **Method**: Disassembly of the three methods; the shared fields are established by store-site comparison (`[this+0x278]`, `[this+0x288]`) rather than by struct metadata, because A-1's `type_def` is unusable (E-0086).
+- **Observation**: `ApplyGraphicsStyle` (`0x66c494c`) returns early unless `[this+0x278]` is non-null and its `+0x18` int is non-zero (`ldr x8,[x19,#0x278]; cbz; ldr w8,[x8,#0x18]; cbz`), and returns early again unless `[this+0x288]` differs from a singleton it fetches at `0x10495dd0` (`bl 0x73f2e30` with `x0 = 0`); it then walks a list from `0x7117878` indexed by an increasing `w20` compared against `[this+0x278]+0x18`. `ApplyTemporaryOverridePostProfile` (`0x66c689c`) stores its argument to exactly those two fields (`str x20,[x19,#0x288]`, `0x66c68ec`, plus the write-barrier record), and `ResetTemporaryOverridePostProfile` (`0x66c69f0`) clears them the same way. None of the three tests the active scene, the game mode, or the match state.
+- **Excerpt**:
+  ```
+  66c4998  ldr      x8, [x19, #0x278]
+  66c499c  cbz      x8, #0x66c49e0      ; no plan asset -> return
+  66c49a0  ldr      w8, [x8, #0x18]
+  66c49a4  cbz      w8, #0x66c49e0      ; progression index == 0 -> return
+  66c68ec  str      x20, [x19, #0x288]  ; the temporary-override setter writes the same field
+  66c49fc  ldr      x1, [x8, #0xdd0]    ; singleton fetched before the second gate
+  ```
+- **Location**: VAs above
+- **Interpretation**: T-30's second half: there is no scene gate on the Graphic Style path. The only gates are "a plan asset is attached" (`+0x278`) and "its progression index is non-zero", and the two fields it reads are the same pair the temporary-override API writes — which is consistent with E-0285's finding that applying a style never starts a ramp. So the honest statement is weaker than "match-only": the path is reachable in any scene where the plan/progression data is present, and what keeps Graphic Style out of the lobby in practice is the data (a plan and progression index), not a branch. Level L2 because the gate's *inputs* (`+0x278`'s identity as a `PlanData` asset and the `+0x18` index's meaning) are inferred from the call shape and the `PlanData`/`GetGraphicStylePlanIndex` naming in A-1.1, not read from a struct definition. Where `+0x278` is populated, and whether any lobby scene ever has a non-zero progression index, are open.
+- **Relates to**: Q-6; E-0171, E-0192, E-0291; T-27, T-30
