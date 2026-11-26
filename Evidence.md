@@ -3974,3 +3974,81 @@ An `adrp`+`ldr` scan of the whole `il2cpp` section for that VA returns exactly o
 - **Location**: metadata `methodPointers` `0xf4c9848`+8·191714; type row `0x2fb3214`+80·51920; vtable entries `0x29661bc`+4·{1,566,098…1,566,476}
 - **Interpretation**: No table places this MethodInfo, so no delegate or interface slot is built from it at load time. The method has no direct caller. It is therefore a normal instance method invoked through a delegate created in managed code (most plausibly a field read by another class), and the call site is not recoverable from A-1's data without a runtime trace. This closes the "find the consumer" question as far as static analysis allows: the consumer cannot be named; the value it reads can (E-0290, E-0291). The vtable block omitting prominent methods also shows it is not a full interface map, so its gaps carry no negative evidence on their own.
 - **Relates to**: Q-1; Q-6; E-0043, E-0086, E-0227; T-43
+
+### E-0293: `GetFullScreenRedBCGS` returns a separate clone of the active BCGS, so the share-code override and the profile are never mutated by the damage-tint effect
+- **Date**: 2026-11-26
+- **Contributor**: Arena agent session (T-46); whole function read
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-4
+- **Artifact**: A-1.9 `global-metadata.dat`; A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`)
+- **Method**: `scripts/t46_fullscreen_red_bcgs.py`, checks E-0293-* (lief 1.0.0-b1, capstone 5.0.7). The `0x9a4f`/`0x9a5f` page is stored `+0x10000` from its runtime VA; `.rodata` at `0x3ce040`/`0x3ce588` is stored `−0x10000`. Method names from the relocation-filled `methodPointers` table.
+- **Observation**: The whole family is six contiguous `CODPostEffectChain` rows (typeDefinition row 19522): 161514 `GetBCGS` `0x9a16714`, 161515 `SetOverrideBCGS` `0x9a4fa28` → `+0x920`, 161516 `get_IsFullScreenRedEffectEnabled` `0x9a4fb44` → `+0x930`, 161517 `SetFullScreenRedEffect` `0x9a4fb4c`, 161518 `GetFullScreenRedBCGS` `0x9a4f7a8`, 161519 `ApplyFullScreenRedKey` `0x9a4fc54`. `GetFullScreenRedBCGS` allocates and caches a **new** setting at `chain+0x928`, reached through a computed base:
+```
+09a4f7f8  ldr  x21, [x19, #0x928]      ; cache
+09a4f7fc  add  x22, x19, #0x928
+09a4f804  adrp x8, #0x10456000         ; class ref for BCGSColorGradingSetting
+09a4f80c  bl   allocator               ; new BCGSColorGradingSetting()
+09a4f818  bl   .ctor
+09a4f820  str  x21, [x22]              ; chain+0x928 = clone
+09a4f868  bl   CopyFrom(clone, chain+0xd0, 0)
+09a4f8dc  bl   ApplyFullScreenRedKey(key, clone+0x18)
+09a4f908  bl   ApplyFullScreenRedKey(key, clone+0x28)
+09a4f934  bl   ApplyFullScreenRedKey(key, clone+0x30)
+09a4f960  bl   ApplyFullScreenRedKey(key, clone+0x38)
+```
+No store into `chain+0x920` (the override) or `chain+0xd0` (the profile) occurs anywhere in the function.
+- **Location**: `il2cpp` `0x9a4f7a8`–`0x9a4f9d0` (stored `+0x10000`); field offsets `+0x920` override, `+0x928` red clone, `+0x930` enable, `+0xd0` profile
+- **Interpretation**: `GetBCGS` tier (c) builds a private modified copy rather than mutating the share-code override or the profile. A saved plan or an imported code therefore survives the effect unchanged, and the pre-existing `m_OverrideBCGS` the issue also named (`+0x920`, `SetOverrideBCGS`) is a *different* field from the red clone's cache (`+0x928`) — the earlier reading that both were `+0x928` was wrong. The clone is refreshed on every call (`CopyFrom` each time), so the four modified keys do not accumulate across frames.
+- **Relates to**: Q-2; Q-4; E-0192, E-0210, E-0211; T-46
+
+### E-0294: `ApplyFullScreenRedKey` only rewrites the key's own four runtime components — a `Color.Lerp` on the tint and a `Mathf.Lerp` on the luminance weight
+- **Date**: 2026-11-26
+- **Contributor**: Arena agent session (T-46)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-4
+- **Artifact**: A-1.9; A-1.10 (`7b4a28e5…1d9`)
+- **Method**: `scripts/t46_fullscreen_red_bcgs.py`, checks E-0294-*.
+- **Observation**: The function takes `(key, colour, tint, a, b)` and rewrites exactly four fields of the key it is handed:
+```
+09a4fcdc  ldp   s0, s1, [x19, #0x10]    ; the key's own components
+09a4fce0  ldp   s2, s3, [x19, #0x18]
+09a4fce8  bl    #0xaa55ebc              ; unresolved forwarder target (decodes to a lone `ret`)
+09a4fcf0  stp   s0, s1, [x19, #0x10]
+09a4fcfc  stp   s2, s3, [x19, #0x18]
+09a4fd28  bl    #0xaa79808   ; Lerp
+09a4fd30  str   s0, [x19, #0x20]
+09a4fd48  bl    #0xaa79808   ; Lerp
+09a4fd4c  str   s0, [x19, #0x24]
+```
+Writes land on `+0x10/+0x18/+0x20/+0x24` and nowhere else. `Color.Lerp`'s own call site reads its colour pairs from `[x19+0x10]` and `[x19+0x18]`, i.e. the key is both the source and the destination.
+- **Location**: `il2cpp` `0x9a4fc54`–`0x9a4fd64` (stored `+0x10000`)
+- **Interpretation**: The red tint is a per-band `lerp` toward a damage colour plus a second `lerp` on the band's luma weight — the same shape as a normal key, so a preview can model it with the existing four-component key maths and does not need a separate pipeline. Because `GetFullScreenRedBCGS` passes the clone (`E-0293`), these writes never reach a plan.
+- **Relates to**: Q-2; Q-4; E-0046, E-0176, E-0293; T-46
+
+### E-0295: `SetFullScreenRedEffect` is the only writer of the `+0x930` enable byte; the alpha it stores is `clamp(a, 0, 1)` and the setter ends by forcing the chain to update
+- **Date**: 2026-11-26
+- **Contributor**: Arena agent session (T-46)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-4
+- **Artifact**: A-1.9; A-1.10 (`7b4a28e5…1d9`)
+- **Method**: `scripts/t46_fullscreen_red_bcgs.py`, checks E-0295-*: the setter body, plus a whole-`il2cpp` scan for `STRB` with unsigned offset `0x930` (`0x39000000` class, `imm12 = 0x930`).
+- **Observation**: The setter writes four fields and clamps the fourth; the enable byte has exactly one writer in the family.
+```
+09a4fba4  and   w9, w20, #1
+09a4fbac  strb  w9, [x19, #0x930]      ; enable = arg & 1
+09a4fbcc  str   s9, [x19, #0x938]      ; colour
+09a4fbd4  str   s8, [x19, #0x93c]      ; colour
+09a4fbe0  fcmp  s10, s0                ; s0 = 1.0
+09a4fbe8  fcsel s0, s0, s10, gt        ; min(a, 1)
+09a4fbec  fcmp  s10, #0.0
+09a4fbf0  fcsel s0, s1, s0, mi         ; max(.., 0), s1 = 0
+09a4fbf4  str   s0, [x19, #0x934]
+09a4fc00  b     #0x9a27e74             ; ForceUpdate (tail call)
+```
+The section-wide `STRB [xN, #0x930]` scan finds 77 sites; exactly one lies in this family, at stored `0x9a5fbac` = runtime `0x9a4fbac`. `get_IsFullScreenRedEffectEnabled` is `ldrb w0, [x0, #0x930]; ret`.
+- **Location**: `il2cpp` `0x9a4fb44`–`0x9a4fc04` (stored `+0x10000`); `rodata` `0x3ce040` = `0.2f`, `0x3ce588` = `0.16f` at `−0x10000`
+- **Interpretation**: The effect is enabled only through this setter, and the setter is a member of the same class, so a caller outside the family can switch it on but cannot bypass the alpha clamp. The setter always ends with `ForceUpdate`, so an enable/disable takes effect on the next update rather than at the next unrelated refresh. The clip `clamp(a,0,1)` means an "over-strength" tint cannot be requested past 1.0 even though the other three components are stored unclamped.
+- **Relates to**: Q-2; Q-4; E-0293, E-0294; T-46

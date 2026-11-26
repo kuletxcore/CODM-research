@@ -103,7 +103,7 @@ A zone whose `k ≤ 0.001` is skipped; a zone with tint 0, saturation 50 and bri
 
 The Hue slider blends from one swatch towards the next, linearly in display values, then the result is raised to gamma 2.2. "Their second channel is stronger than a plain hue wheel's" — that is the observation the code should confirm or replace.
 
-## 3. Worksheet: H-1 to H-8
+## 3. Worksheet: H-1 to H-8, H-10, H-12, H-13
 
 Each hypothesis gets what would confirm it, what would refute it, and where in A-1 to look. Per E-0008 the compiled code is inside `lib/arm64-v8a/libunity.so` (no `libil2cpp.so`), with `global-metadata.dat` in `base.apk`; per E-0009 the asset packs are custom `.pak`, so a shader or LUT may not be directly readable.
 
@@ -126,6 +126,8 @@ Each hypothesis gets what would confirm it, what would refute it, and where in A
 **H-10 · Unity SMH + LUT bake.** *Confirm:* Unity's stock Shadows/Midtones/Highlights adjustment and/or a Texture3D LUT bake. *Refute:* a custom grade with no LUT on the displayed path. *Found:* L3 refuted for the displayed path (E-0050): custom BCGS uniforms into Uber, no LUT sampler. Stock Unity SMH helpers exist but are not called from BCGS (E-0048). The grade and the tone map are written by one post-effect class (E-0055), so there is no hidden LUT stage between them that a preview would have to replicate.
 
 **H-12 · Master-temperature white balance.** *Confirm:* a Kelvin remap before CCT-to-RGB conversion that turns `masterTemperature` into a Rec.601-normalised white-point multiplier, equal to `1` at `6500 K`. *Found (partial, L3, E-0172, E-0173):* `WhiteBalanceToColorTemperature` piecewise remaps `[0..6500..15000] K` around `6500 K` (`(0..6500] -> 6500 + 8500*(6500-t)/6500`, `>6500 -> 6500*(1-(t-6500)/8500)`) before `CorrelatedColorTemperatureToRGB`; the managed CCT body is an indirect `blr x8` internal-call wrapper, so the native RGB curve remains open (#79).
+
+**H-13 · a transient damage tint can sit on top of any grade.** *Confirm:* a third BCGS tier that replaces the four runtime components for as long as an effect flag is set, built from the active setting rather than written into it. *Refute:* the effect mutating the saved plan or the profile, or needing a separate shader path. *Found:* supported (L3, E-0293 to E-0295). `CODPostEffectChain.GetBCGS`'s third tier allocates a **private** `BCGSColorGradingSetting` (`+0x928`), copies the active one into it (`CopyFrom(chain+0xd0, 0)`) and applies four per-band `ApplyFullScreenRedKey` edits — each band is a `Color.Lerp` toward the tint colour plus a `Lerp` on its luma weight, so the existing four-component key maths already models it. The override (`+0x920`) and the profile (`+0xd0`) are never written, and `SetFullScreenRedEffect` clamps its alpha to `[0,1]` and keeps `+0x930 = enabled & 1`. **A Filter Lab preview does not need to model this**: the effect exists only while some caller enables it, and a saved or imported plan reads back unchanged afterwards, so a preview compared against a still frame is only wrong if that frame was captured mid-effect.
 
 ## 4. Check these first — the model's own weak spots
 
