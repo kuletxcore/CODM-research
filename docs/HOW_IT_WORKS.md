@@ -152,6 +152,8 @@ Filter Lab (and any web preview) grades **already-tonemapped LDR screenshots**. 
 | HUD coverage | L1: scene only, not HUD | E-0067 |
 | Quality / API variants | L3: GLES=Vulkan variant set; grade always with ACES; `ONEPASS_TONEMAPPING` strips both | E-0069, E-0070 |
 | Malformed-code toast | L1: "Invalid Share code" | E-0065, E-0068 |
+| Auto-exposure mode (compute vs CPU probe) | L3: one predicate, `UseComputeShaderForAutoExposure() = quality > 4 && device fit`; the CPU probe path is its complement | E-0217, E-0226, E-0288, E-0289 |
+| Exposure metering lag and position | L3: `isCSAE` comes from the previous frame's mask; the histogram pass is recorded after `UpdateParam` pushed this frame's BCGS keys, so metering sees a graded frame | E-0290 |
 | Auto-exposure on/off per scene | L2: not a per-map asset. `SceneSetting+0x74` is recomputed as `requested && !chain.IsEffectEnabled(9)`; the only callers are the killstreak camera brackets (VTOL / Chopper Gunner / AC130) | E-0288 |
 | Profile transitions (mid-blend frames) | L3: only the style/trigger-zone component ramps `t`; style switches and apply snap; blend is over keys, not uniforms | E-0219, E-0285 to E-0287 |
 | Match against game screenshots | not done (would be L4) | — |

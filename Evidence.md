@@ -4006,3 +4006,54 @@ Target without a curve: `clamp(1/lum, 2^minDynamicEv, 2^maxDynamicEv)`. With `is
 - **Location**: VAs above
 - **Interpretation**: This answers the "who sets it" half of T-44, and it is not a per-map asset: the field is a **runtime suppression latch**. The only writes are (a) the scripted killstreak cameras — `Start*` passes `0` and `End*` passes `1` for VTOL / Chopper Gunner / AC130, with `Reset` also passing `1` — which switch the CPU probe metering off while the player is looking through one of those views and back on afterwards, and (b) the B-copy setter, which recomputes the byte from the post-effect chain's effect bit 9 rather than from any scene or map data. So CPU auto-exposure follows the chain's own auto-exposure effect enablement, and E-0226's probe path is what runs when that bit is clear. Level is L2 rather than L3 because the A pair's `set_` VA (`0x9961a20`) resolves into the middle of a much larger routine whose field store at `0x99621bc` (`ApplyProbeAnchorForRenderers`) is a *different* `+0x74` on a *different* object (`[x19+0x220]`, a probe-anchor block, adjacent to `+0x70` and `+0x6c`), so the A-pair setter's own store was not located; the B pair is clean and self-contained. Not checked: what sets chain effect bit 9 (that is T-32's `m_UseAutoExposure` consumer side, E-0217/E-0226) and whether any asset can set the scene byte directly through a serialization path that does not go through this setter.
 - **Relates to**: Q-2, Q-6; E-0187, E-0217, E-0226; T-32, T-44
+
+### E-0289: Chain bit 9 is `UseComputeShaderForAutoExposure()` — the exact quantity `+0xd8`/`isCSAE` already holds — and `Update` re-derives `+0xd8` from it every frame, so the CPU probe path is the complement of the GPU compute path
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent; model: Arena Agent Mode's default coding model)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-6
+- **Artifact**: A-1.2 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`): `UpdateFlag` `0x9a1e638`, `UseComputeShaderForAutoExposure` `0x9a1ee00`, `ShouldUseAutoExposureInCurrentQuality` `0x9a3add0`, `BeAbleToUseComputeShaderForAutoExposure` `0x9a3ae30`, `DeviceFitForComputeShader` `0x9a1dabc`, `Update` `0x9a301a0`, and `get_UseSSAO` `0x9a1eea0` for the contrast
+- **Method**: `tools/coi/elf_meta.py --disasm` over `UpdateFlag` (0x7a8 bytes, every `+0x1a8` writer inspected), plus direct-`bl` cross-references decoded from real branch encodings for the two helpers and for `Update` (0x9c8 bytes). Method boundaries from the A-1.1 code-pointer table (E-0043). Reproduce with `workspace/tools/venv/bin/python scripts/autoexposure_flag_trace.py --selftest`.
+- **Observation**: `UpdateFlag` clears `+0x1a8` (`str xzr,[x19,#0x1a8]`, `0x9a1e694`), then calls `UseComputeShaderForAutoExposure` (`bl 0x9a1ee00`, `0x9a1e6b8`) and stores its low bit to `+0xd8` (`and w11,w0,#1; strb w11,[x19,#0xd8]`, `0x9a1e6c0`/`0x9a1e6c8`), keeping the whole result in `w20`. Later it rebuilds the mask one bit at a time. Bit 9 (`0x200`) is ORed in from `w20` alone: `tst w20,#1; mov w9,#0x200; csel x9,x9,xzr,ne; orr x8,x8,x9` (`0x9a1e9d8`–`0x9a1e9f0`), in the same block where a separate `bl 0x9a1eea0` (`get_UseSSAO`) feeds bit 24 (`mov w8,#0x1000000`, `0x9a1e9c8`). `UseComputeShaderForAutoExposure` (`0x9a1ee00`) is `if (!ShouldUseAutoExposureInCurrentQuality()) return 0; else return BeAbleToUseComputeShaderForAutoExposure();` — the first is `profile.exposure+0xec` (`[x0+0xd0]→[+0x78]→ldrb [+0x10]`, `cmp w8,#4` at `0x9a3ade4`) and the second tail-calls `DeviceFitForComputeShader` (`0x9a1dabc`) when the profile's exposure block is present and enabled.
+- **Excerpt**:
+  ```
+  0x9a1e6b8  bl       0x9a1ee00            ; UseComputeShaderForAutoExposure()
+  0x9a1e6c0  and      w11, w0, #1
+  0x9a1e6c8  strb     w11, [x19, #0xd8]    ; isCSAE, written before the mask is rebuilt
+  0x9a1e9c4  bl       0x9a1eea0            ; get_UseSSAO -> bit 24
+  0x9a1e9c8  mov      w8, #0x1000000
+  0x9a1e9d0  mov      w9, #0x200           ; bit 9, from w20 (the AE result), not from this call
+  0x9a1e9d8  tst      w20, #1
+  0x9a1e9f0  str      x8, [x19, #0x1a8]
+  0x9a3041c  ldr      w8, [x19, #0x1a8]
+  0x9a3042c  ubfx     w8, w8, #9, #1
+  0x9a30430  strb     w8, [x19, #0xd8]     ; isCSAE = bit 9 of (mask & disableMask)
+  ```
+- **Location**: VAs above
+- **Interpretation**: This closes E-0288's open edge and completes T-32's "who enables it" half. Bit 9 is not set by any authoring field: it is recomputed once per `UpdateFlag` (only when the dirty byte `+0x1a2` is set, checked at `0x9a30434`/`0x9a30440`) from the profile's compute-support triple — quality index > 4, the profile's `exposure+0xec` enable byte, and the device fit — and `Update` copies it back out of the effective mask (`mask & +0x1b0`) into `+0xd8`. Since `UpdateFlag` also writes the same boolean to `+0xd8` directly at `0x9a1e6c8`, bit 9 adds nothing to `+0xd8` except the `& +0x1b0` interplay: the two writes agree unless the disable mask clears the bit. E-0217 read the `+0xd8` write at `0x9a1e6c8` and attributed it to a helper it did not name; the helper is `UseComputeShaderForAutoExposure`, which is the same predicate `ShouldUseAutoExposureInCurrentQuality`/`BeAbleToUseComputeShaderForAutoExposure` behind E-0217's own reading, so the two agree. With E-0288's `EnableAutoExposureInCurrentScene = requested && !IsEffectEnabled(9)`, the CPU probe path is therefore exactly the complement of the compute path — the structural reason E-0217's keyword gate and E-0226's CPU branch can never both be live. Not claimed here: the per-map value of `exposure+0xec` (still unread), and whether the `+0xec` byte read by `ShouldUseAutoExposureInCurrentQuality` is the same "quality index" E-0217 named.
+- **Relates to**: Q-2, Q-6; E-0208, E-0217, E-0221, E-0226, E-0288; T-32, T-44
+
+### E-0290: In `CODPostEffectChain.Update` the `isCSAE` decision is read from the mask `UpdateFlag` built one frame earlier, and the BCGS key apply (`UpdateParam`) is called before the AE histogram pass, so exposure is metered against an already-graded frame
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent; model: Arena Agent Mode's default coding model)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-4
+- **Artifact**: A-1.2 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`): `CODPostEffectChain.Update` `0x9a301a0`, `UpdateFlag` `0x9a1e638`, `UpdateParam` `0x9a31c60`, `SetupCommandBuffer` `0x9a2d37c`, `SetupPostAllCommandBuffer` `0x9a2d494`, `SetupWorldCommandBuffer` `0x9a22110` and its relocated copy at `+0x30000` (`0x9a52110`)
+- **Method**: Direct-`bl` cross-references decoded from real branch encodings over `Update` (0x9c8 bytes) and over `SetupCommandBuffer` (0x118 bytes, ending at the next metadata method start); every target resolved to its owning metadata method from the A-1.1 code-pointer table. The AE call site inside the relocated copy was found by scanning that copy's body for `bl` targets, not by assuming one.
+- **Observation**: `Update` writes `+0xd8` (`strb w8,[x19,#0xd8]`, `0x9a30430`) and only then calls `UpdateFlag` (`bl 0x9a1e638`, `0x9a30444`), `UpdateEffectRT` (`0x9a305dc`), `UpdateParam` (`0x9a305e8`) and `SetupCommandBuffer` (`0x9a305f0`), in that order. `SetupCommandBuffer` (`0x9a2d37c`) calls, in order: `SetupCameraRT` `0x9a1fdac`, `ClearCommandBuffers` `0x9a13274`, `UpdatePPCameraDepth` `0x9a20184`, `SetupWorldCommandBuffer` `0x9a22110`, `SetupUICommandBuffer` `0x9a2c3fc`, `SetupPostAllCommandBuffer` `0x9a2d494`. The auto-exposure pass is *not* in `SetupWorldCommandBuffer`'s body at `0x9a22110` (which is only a 0x5c-byte guard plus a tail `b 0xd008b14`): the live body is the relocated copy at `0x9a52110`, and that body calls `bl 0x9a55b3c` at `0x9a5241c` — the `+0x30000` copy of `DoAutoExposureComputeShaderPass` `0x9a25b3c`. Immediately after that call the same body branches on the frame's `isCSAE` byte (`ldrb w8,[x19,#0xd8]`, `0x9a5243c`) to pick one of two icalls.
+- **Excerpt**:
+  ```
+  0x9a3041c  ldr      w8, [x19, #0x1a8]    ; Update: mask built by the PREVIOUS frame's UpdateFlag
+  0x9a3042c  ubfx     w8, w8, #9, #1
+  0x9a30430  strb     w8, [x19, #0xd8]
+  0x9a30444  bl       #0x9a1e638           ; UpdateFlag: rebuilds the mask for the NEXT frame
+  0x9a305e8  bl       #0x9a31c60           ; UpdateParam: pushes this frame's BCGS keys
+  0x9a305f0  bl       #0x9a2d37c           ; SetupCommandBuffer
+  0x9a2d43c  bl       #0x9a2d494           ;   -> SetupPostAllCommandBuffer
+  0x9a5241c  bl       #0x9a55b3c           ;     -> DoAutoExposureComputeShaderPass (+0x30000 copy)
+  ```
+- **Location**: VAs above
+- **Interpretation**: This answers T-32's ordering half, and it comes out in two parts. **Lag:** `Update` reads bit 9 into `+0xd8` before calling `UpdateFlag`, so the `isCSAE` value frame *n*'s passes consume comes from the mask rebuilt during frame *n-1*; the mask written later in the same call is what frame *n+1* reads. **Position:** the histogram pass is recorded from `SetupPostAllCommandBuffer`, which `UpdateParam` precedes in the same `Update`, so the pass that meters the scene runs after this frame's BCGS keys were applied. Together that means the metered input is the previous frame's graded, tone-mapped output — the same conclusion E-0226 reached for the CPU probe path from the other side, and the reason the two exposure modes are interchangeable in the model. This also corrects E-0208/E-0217's *location* only, not their content: the AE pass is in the post-all command buffer reached through the relocated `SetupWorldCommandBuffer` copy, not in the `SetupWorldCommandBuffer` body at its metadata VA (E-0061's page rule applies to the page, not to whole-function relocation, and this function's body is stored +0x30000). Not derived here: the order *within* the recorded command buffer between this pass and the Uber draw (recorded order is not C call order and was not traced), and whether the pass writes the 1x1 texture `EXPOSURE_WITH_TEXTURE` samples.
+- **Relates to**: Q-2, Q-4; E-0061, E-0208, E-0217, E-0221, E-0226, E-0289; T-32
