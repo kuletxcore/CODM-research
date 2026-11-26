@@ -60,9 +60,16 @@ Every file analysed gets a row before any entry cites it. Hashes come from `sha2
 | A-1.6 | `split_AssetPackConfig.apk` (in A-1) | 1.0.60 | A-1 | `4ba53a6a74f58f3e0487aef3ab2e37e5f9ce692ebb70daac3b8e676b0eb716a1` | 2026-11-23 | 50,225,626 bytes |
 | A-1.7 | `split_AssetPackAudioLQ.apk` (in A-1) | 1.0.60 | A-1 | `163df32030141a61d1302257a2d1a9da926a4cc8da4c0e0a9bb16c2a06cf3bf9` | 2026-11-23 | 225,678,709 bytes; audio, likely irrelevant |
 | A-1.8 | `split_AssetPackVideo.apk` (in A-1) | 1.0.60 | A-1 | `b2694e2e0ad280ce3e7ec6936b22975d0f367bfe8c6bec1ad5e6e9b13c5b91dc` | 2026-11-23 | 39,406,042 bytes; video, likely irrelevant |
+| A-1.9 | `assets/bin/Data/Managed/Metadata/global-metadata.dat` (in A-1.1) | 1.0.60 | A-1.1 | `4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4` | 2026-11-26 | 63,951,972 bytes, IL2CPP v23; extracted in `workspace/` only (row added for entries E-0203 onward) |
+| A-1.10 | `lib/arm64-v8a/libunity.so` (in A-1.2) | 1.0.60 | A-1.2 | `7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9` | 2026-11-26 | 274,610,392 bytes; extracted in `workspace/` only |
 | A-2 | `Call+of+Duty®_+Mobile+-+Garena_1.6.59_APKPure.xapk` (APKPure XAPK, 2,392,662,682 bytes) | Garena SEA edition `com.garena.game.codm` 1.6.59, versionCode 28100, min SDK 23, target SDK 36, arm64-v8a only | [APKPure](https://apkpure.com/search?q=com.garena.game.codm); a copy came from the owner | `d734e3d5dc9bf1c640fe520e433653ba1bb916c82950222ba8d6eb25f6fa521f` | 2026-11-23 | Secondary, for comparison with A-1 only. Splits: `com.garena.game.codm.apk`, `config.arm64_v8a.apk`, and the same five asset packs as A-1 (Main, Patch1, Config, AudioLQ, Video). Split hashes not yet recorded. |
 | A-2.1 | `com.garena.game.codm.apk` (in A-2) | 1.6.59 | A-2 | `6c819169a2ca9cd01c23285fe52945f93d92abaedb1f7926da68290b150e886c` | 2026-11-23 | 90,281,941 bytes; base APK (holds `global-metadata.dat`) |
 | A-2.2 | `config.arm64_v8a.apk` (in A-2) | 1.6.59 | A-2 | `23766431e05e11d5bb8377b2a888804b6df58af01364988705fe7c40001af4f2` | 2026-11-23 | 117,985,207 bytes; native libraries (`libunity.so` 259,122,456 bytes) |
+| A-2.3 | `AssetPackMain.apk` (in A-2) | 1.6.59 | A-2 | `a2a8637c73dd9a4362f450801b2c6331e62a23dc2f924c4f9a0b2633eba46f73` | 2026-11-26 | 1,029,513,908 bytes; Main asset pack; chunked in `apk/A-2/` |
+| A-2.4 | `AssetPackPatch1.apk` (in A-2) | 1.6.59 | A-2 | `6fcb391d74a3178271fd5393b719c467c1df46b424a7a24db90d4a6bb26e8798` | 2026-11-26 | 854,164,183 bytes; Patch1 asset pack; chunked in `apk/A-2/` |
+| A-2.5 | `AssetPackConfig.apk` (in A-2) | 1.6.59 | A-2 | `01851d6fa6ad0196793f61a4494e682ea8f16d60cb92d53b63b87fc0b7524cb7` | 2026-11-26 | 36,389,338 bytes; Config asset pack; chunked in `apk/A-2/` |
+| A-2.6 | `assets/bin/Data/Managed/Metadata/global-metadata.dat` (in A-2.1) | 1.6.59 | A-2.1 | `0f4546625b24f33493ae83f7b2c37ed639eb72f4e3b8535619814db0e9f32ff5` | 2026-11-26 | 63,814,100 bytes, IL2CPP v23; extracted with `unzip` in `workspace/` only |
+| A-2.7 | `lib/arm64-v8a/libunity.so` (in A-2.2) | 1.6.59 | A-2.2 | `4e2e723da70deefb2cb986375645ae2fcab47343472cb7fdfcb49077b4919111` | 2026-11-26 | 259,122,456 bytes; extracted with `unzip` in `workspace/` only. A-2's AudioLQ and Video packs are not chunked (out of scope) |
 
 ## Hypotheses under test
 
@@ -3424,3 +3431,477 @@ DMZ_PlanProfiles{0}_ProfileIdx
   ```
 - **Interpretation**: This is nighttime BR, so it is in the same broad setting as E-0103, but this footage cannot show whether the match was one of the three capped modes (`PVP_NIGHT_TDM`, `PVP_NIGHT_INF`, `PVP_BR_CAT`) or ordinary `PVP_BR` with night lighting. E-0103's cap would only pull Very High/Extreme (`>= 5`) down to High (`4`); it would not make Low look like Max, so a Low-vs-Very-High difference is expected either way. Sharper water and deeper shadows on Very High are consistent with lighting/reflection quality, texture LOD, or a different tone-mapping path (E-0102 one-pass vs full Uber, including bloom). The nearly equal mean luma argues against a simple global exposure lift. The 4K YouTube encode and unmatched High/Max shots cannot test whether High, Very High and Max collapsed together, so this does not confirm or refute the night cap, and it is not a same-device owner capture (T-19 / issue #59 stay open). The creator's "basic one" reply is consistent with no posted share code; the colour differences are not attributed to a custom filter. The `120 FPS` overlay and the later "60 fps" comment are both recorded as written and are not reconciled here.
 - **Relates to**: Q-6, E-0102, E-0103, E-0169, E-0196, E-0197, E-0198, E-0199, T-19
+
+### E-0203: The only managed reader of `.rodata 0x3bdd38` (`1/2.2`) is the `value > 1` branch of the stock `LinearToGammaSpaceFloat`, which is not called from the BCGS uniform path
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.2 (`split_config.arm64_v8a.apk`), inner file `lib/arm64-v8a/libunity.so` (SHA-256 `7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`, same file as E-0166); A-1.1 `global-metadata.dat` for method names
+- **Method**: `scripts/assemble_apk.sh`; `lief` 1.0.0 + NumPy scan of every executable section for `adrp xN, #0x3bd000` followed within 40 instructions by an `ldr s/w/d` or `add` on `xN` whose scaled offset is `0xd38` (E-0061 page XOR applied to `il2cpp` only). Validated on E-0166's constant: the same scan for `0x3bdd84` returns exactly E-0166's four `SetACESParam` loads (`0x996323c`, `0x9966cc8`, `0xb814754`, `0xb8154b0`) and nothing else. Load sites were then mapped to methods and disassembled with `scripts/bcgs_uniforms.py`'s `Bin` class (42-byte method rows, E-0043), Capstone 5.0.7, and direct-`bl` callers counted with `Bin.callers`.
+- **Observation**: `0x3bdd38` is loaded at 25 distinct sites: 24 in `.text` (native engine code, not characterised here) and 1 in `il2cpp`, at `0xda35de0` inside `LinearToGammaSpaceFloat` (`0xda35cf8`, next method `ToHSV` at `0xda35e28`). Its `.rodata` constants read `0.0031308` (`0x3be264`), `12.92` (`0x3be848`), `0.416667` = 1/2.4 (`0x3bddf8`), `1.055` (`0x3be6e0`), `-0.055` (`0x3bda68`) and `0.4545455` = 1/2.2 (`0x3bdd38`). Branches: `x <= 0` returns 0; `x <= 0.0031308` returns `12.92·x`; `x < 1` returns `fmadd(pow(x, 1/2.4), 1.055, -0.055)`; `x == 1` returns `x`; `x > 1` tail-calls the same `pow` target `0xc4ba5a0` with exponent 1/2.2:
+```
+0da35dd8  adrp  x8, #0x3bd000
+0da35de0  ldr   s1, [x8, #0xd38]
+0da35de4  fmov  s0, s8
+0da35dec  b     #0xc4ba5a0
+```
+Its only direct callers are three `bl`s in `LinearToGammaSpace` (`0xda35c2c`, the r/g/b lanes of a colour). `LinearToGammaSpace` has two direct callers: a `LateUpdate` at `0xb767754` and a `GetMpbColor` at `0xbfcbeb0` (owning classes not resolved).
+- **Location**: VAs `0xda35cf8`, `0xda35de0`, `0xda35c2c`, `0xb767754`, `0xbfcbeb0`; `.rodata` `0x3bdd38`.
+- **Interpretation**: The managed `1/2.2` is the over-range branch of Unity's exact sRGB encode (the same helper cluster as E-0034/E-0048), used to convert colours on the CPU, not an encode exponent on the grade path. The grade's own `pow(1/2.2)` stays in the Uber shader (E-0051), so E-0166's "use `pow(1/2.2)`, not `0.4545`" advice rests on the shader, not on this constant. Limits: callers were counted by direct `bl` only (virtual or delegate calls would be missed), the two callers' classes are not named, and the 24 `.text` loads are native engine code whose purpose is not checked here. Nothing here touches encryption beyond E-0061's published page rule.
+- **Relates to**: H-3; E-0034, E-0048, E-0051, E-0061, E-0166; T-20c
+
+### E-0204: A-2 (Garena 1.6.59) ships the same colour-filter names as A-1, its method map is recovered, and its code has non-plain pages on different page classes than A-1
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-0
+- **Artifact**: A-2 (`d734e3d5dc9bf1c640fe520e433653ba1bb916c82950222ba8d6eb25f6fa521f`), A-2.1 `global-metadata.dat` (SHA-256 `0f4546625b24f33493ae83f7b2c37ed639eb72f4e3b8535619814db0e9f32ff5`, v23), A-2.2 `libunity.so` (259,122,456 bytes, SHA-256 `4e2e723da70deefb2cb986375645ae2fcab47343472cb7fdfcb49077b4919111`); compared with A-1.1/A-1.2 (E-0166 hashes)
+- **Method**: `scripts/assemble_apk_a2.sh --packs` (all five splits verify). `grep -a -c` of 16 colour-filter identifiers in both metadata files. `lief` 1.0.0 section and PT_LOAD tables. Page census: count `ret` (`0xd65f03c0`) and `ret`^`0x9E9E9E9E` per `(VA>>12)&0xF` class over A-2's `il2cpp`. Method map: metadata header pair 5 (methods, 42-byte rows, `methodIndex` at +4), pointers from `R_AARCH64_RELATIVE` addends. Table base anchored on the only A-2 functions loading `0.0031308` (`.rodata 0x6aaa18`): of six candidate bases, only `0xe182d68` places `LinearToGammaSpace`, `LinearToGammaSpaceFloat` and `ToHSV` contiguously (`0xc25c078`, `0xc25c12c`, `0xc25c254`), as in A-1. Then Capstone 5.0.7 disassembly of the mapped bodies, with `adrp`+`ldr s` pairs resolved to `.rodata` floats.
+- **Observation**: All 16 checked names occur with the same counts in both metadata files, among them `BCGSColorGradingSetting`, `CalculateShaderUniformData`, `ApplyMasterOnRuntimeData`, `SetBCGSParam`, `SetACESParam`, `ApplyPlanProfileCode` (2), `PlanProfiles` (4), `ConstrainKeys`, `WhiteBalanceToColorTemperature`, `CODPostEffectProfile`, `SimpleACESSetting`, `graphicStyles` and `m_OverrideBCGS`. A-2's `il2cpp` starts at VA `0x437b49c`, file offset `0x437749c` (VA − offset = `0x4000`; A-1 has VA = offset). The `ret` census finds about 20,000 plain `ret`s in each of page classes `0x1`–`0xc`, and 0 plain and 0 `0x9E`-XORed in classes `0x0`, `0xd`, `0xe`, `0xf` (A-1's E-0061 rule is classes `0x0`, `0x1`, `0x2`, `0xf` under `0x9E`). A second view confirms the method map independently: a blind masked-signature search for A-1's `CalculateShaderUniformData` picked `0x9bcb7a4`, which is where the map puts it. The `.rodata` read at `0x6ab04c` and `0x6ab240` gives `77231d19` and `f2231d19`. A-1's matching loads read `1.055` and `12.92` (E-0203), and A-2's neighbouring loads on pages `0x6a9`/`0x6aa` read `0.0031308`, `1/2.4`, `-0.055` and `1/2.2` as plain float32.
+
+| Function (A-2 VA) | A-2 code page class | Plain? | Loads matching A-1 |
+| --- | --- | --- | --- |
+| `CalculateShaderUniformData` `0x9bcb7a4` | `0xb` | yes | no `.rodata` floats in either build |
+| `ApplyMasterOnRuntimeData` `0x9bcb5e8` | `0xb` | yes | `6500`, `15000`; luma weights via a helper (E-0205) |
+| `ConstrainKeys` `0x9bcb0ec` | `0xb` | yes | `0.01` (E-0205) |
+| `LinearToGammaSpaceFloat` `0xc25c12c` | `0xc` | yes | `0.0031308`, `1/2.4`, `-0.055`, `1/2.2` |
+| `SetACESParam` ×4 | `0xa`–`0xb` / `0xd`–`0xe` / `0x2`–`0x3` / `0x3` | 3 of 4 | `0.14` in the 3 readable copies |
+| `SetBCGSParam` ×2 | `0xc`–`0xd` / `0x3` | 1 of 2 | — |
+- **Location**: A-2 `il2cpp` VAs above; method-pointer base `0xe182d68`; `.rodata` `0x6aaa18`, `0x6ab04c`, `0x6ab240`.
+- **Interpretation**: The Garena build carries the same BCGS, ACES, share-code and Graphic Style classes, and the readable bodies keep A-1's key constants (`0.14` ACES scale, `6500`/`15000` Kelvin anchors, the sRGB encode). That is consistent with the same colour pipeline, but this is names and spot constants, not a body-by-body equivalence, so the comparison stays at L2. The instruction-level similarity of matched bodies is only 0.29–0.73 (different compiler output), so equivalence needs a body-by-body read (E-0205). Part of A-2's code (4 of 16 code page classes) and at least one `.rodata` page are not plain: neither plain nor E-0061's `0x9E` XOR reads there, and the transform was not identified. Per AGENTS.md rule 1 that transform was not investigated. The values it hides on the colour path (A-2's `0.001` white-point offset and the `1.055`/`12.92` words) are recorded as unreadable here, not as different.
+- **Relates to**: issue #55; Q-0; H-3; E-0043, E-0061, E-0166, E-0203
+
+### E-0205: In A-2, the BCGS CPU path (`ConstrainKeys`/`ConstrainValue`, `GetRuntimeKeyValue`, `ApplyMasterOnRuntimeData`, `CaculateRuntimeKeyLerpValue`, `CalculateShaderUniformData`) computes the same thing as in A-1; E-0204's "two extra constants" were a resolver error
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-0
+- **Artifact**: A-2.2 `libunity.so` (SHA-256 `4e2e723da70deefb2cb986375645ae2fcab47343472cb7fdfcb49077b4919111`), A-2.1 metadata; A-1.2 `libunity.so` (`7b4a28e5…ff1d9`)
+- **Method**: E-0204's method map (A-2 pointer base `0xe182d68`; A-1 via `scripts/bcgs_uniforms.py`). Capstone 5.0.7, with `adrp`+`ldr s` pairs resolved to `.rodata` only while the base register has not been overwritten since its `adrp` (E-0204's resolver lacked this check). The A-1 and A-2 bodies were read side by side.
+- **Observation**: **`ConstrainKeys`** (A-2 `0x9bcb0ec`, A-1 `0x9982f88`, code page class `0xb`) calls `ConstrainValue` on the three key objects at `+0x28`, `+0x30` and `+0x38`. It then enforces the range ordering by writing a neighbour's bound `+ 0.01f` (`.rodata 0x6aa80c`) in three places. The `-1.3`/`0.065` E-0204 reported come from `ldr s, [x8, #0x2c/#0x28]` after `mov x8, x20`, so they are object field reads, not constants. **`ConstrainValue`** (A-2 `0x9bcb31c`, A-1 `0x9983110`): A-2 clamps with `fmov` immediates `-1/1`, `0/2`, `0/5`, `0/5`. A-1 does the same with vector compares (`fcmgt`/`bit`) against the `.rodata` upper bound `(1,2,5,5)` (`0x314af0`); its lower-bound vector (`0x3118f0`) is on a non-plain page and was not read (E-0212). **`ApplyMasterOnRuntimeData`** (A-2 `0x9bcb5e8`): `WhiteBalanceToColorTemperature(t, 6500, 15000)` → `CorrelatedColorTemperatureToRGB` → `bl 0x52dbd94` → `op_Division(rgb, luma)`. Then `r·[+0x10]`, `g·[+0x14]`, `b·[+0x18]` are each scaled by `(1 + [+0x20])` and by the input colour, and alpha becomes `input.a + ([+0x24] − 1)`. `0x52dbd94` (between mapped `get_clear` at `0x52dbd80` and the next method at `0x52dbe7c`) is:
+```
+052dbd94  adrp  x8, #0x6aa000
+052dbd98  ldr   s0, [x0, #4]          ; g
+052dbd9c  ldr   s1, [x8, #0xe98]      ; 0.587
+052dbda0  adrp  x8, #0x6a9000
+052dbda4  ldr   s2, [x8, #0xaf8]      ; 0.299
+052dbda8  adrp  x8, #0x6aa000
+052dbdac  fmul  s0, s0, s1            ; 0.587·g
+052dbdb0  ldr   s1, [x0]              ; r
+052dbdb4  fmadd s0, s1, s2, s0        ; + 0.299·r
+052dbdb8  ldr   s1, [x0, #8]          ; b
+052dbdbc  ldr   s2, [x8, #0xa68]      ; 0.114
+052dbdc0  fmadd s0, s1, s2, s0        ; + 0.114·b
+052dbdc4  ret
+```
+A-1's `ApplyMasterOnRuntimeData` (`0x998337c`) does the same with the `0.299/0.587/0.114` dot product inlined (`0x3bd828`, `0x3be64c`, `0x3be360`), dividing r, g and b by it, and uses the same fields and the same `6500`/`15000` anchors. **`CalculateShaderUniformData`** (A-2 `0x9bcb7a4`, A-1 `0x9983504`) makes the same call sequence as A-1 (`ConstrainKeys`, `GetRuntimeKeyValue` on `+0x28`/`+0x30`/`+0x38`, 3× `ApplyMasterOnRuntimeData`, 2× `op_Subtraction` `0x5352b10`, `CaculateRuntimeKeyLerpValue` `0x9bcb434`). `scripts/bcgs_uniforms.py`'s `trace_lanes` returns the same out-slots on both builds (E-0176): A-1 `{'out1': 'W(raw(dark)[2])', 'out2': '(W(raw(middle)[2]) - W(raw(dark)[2]))', 'out3': '(W(raw(bright)[2]) - W(raw(middle)[2]))'}` and A-2 the identical string. The symbolic trace is the second view on the hand read of the call order. Only the A-2 addresses are swapped in, plus one patch: A-2 loads the band object into `x24` rather than `x0`. **`GetRuntimeKeyValue`** (A-2 `0x9bcb9d8`, A-1 `0x9983720`): both take luma (A-2 by calling `0x52dbd94`, which returns luma; A-1 inline), form `1/luma`, then `rgb / (1/luma)`, scale by `(1 + [+0x20])`, take alpha from `[+0x24]`, and cache the result at `+0x30..+0x3c`. **`CaculateRuntimeKeyLerpValue`** (A-2 `0x9bcb434`, A-1 `0x998320c`): both return `(1/(mid.min − dark.max), −dark.max/(mid.min − dark.max), 1/(bright.min − mid.max), −mid.max/(bright.min − mid.max))` from fields `+0x28` (min) and `+0x2c` (max) of the keys at `+0x28`/`+0x30`/`+0x38`.
+A-2's three readable `SetACESParam` copies (`0x8b7afa8`, `0xaa12f88`, `0xaa13d7c`) load `0.14f` from `0x6aa248` into `op_Multiply`. They then `fadd` a scalar from `0x6ab670`, in the same position where A-1 adds `0.001f` (E-0166). The value at `0x6ab670` is unread. A census of the share of zero bytes per `.rodata` page class (`(VA>>12)&0xF`, separate from the code page classes above) finds 4 of 16 classes with none (about 0.00, against 0.51–0.56 for the rest): classes `0x0`–`0x3` in A-1 and `0xb`–`0xe` in A-2. `0x6ab670`, and the A-2 slots where A-1 has `1.055`/`12.92`, sit on such a page, and `1.055`/`12.92` occur nowhere in A-2's other `.rodata` pages. All A-1 constants cited in E-0166 and E-0203 sit on readable classes.
+- **Location**: A-2 VAs `0x9bcb0ec`, `0x9bcb31c`, `0x9bcb434`, `0x9bcb5e8`, `0x9bcb7a4`, `0x9bcb9d8`, `0x52dbd94`; A-1 VAs `0x9982f88`, `0x9983110`, `0x998320c`, `0x998337c`, `0x9983504`, `0x9983720`; A-1 `.rodata` `0x3bd828`, `0x3be64c`, `0x3be360`, `0x3be190`; A-2 `.rodata` `0x6aa80c`, `0x6aa5bc`, `0x6aa794`.
+- **Interpretation**: For these six functions the Garena build has the same arithmetic as A-1, so the CPU side of the share-code-to-uniform path is the same in both regions. The differences are compiler-level (the luma dot product called as `Color.grayscale` instead of inlined, NEON lane packing), not maths, so E-0178's "master group is a global multiplier" holds for A-2. A draft of E-0204 listed `-1.3`/`0.065` as extra A-2 constants. Those were field reads mis-resolved by a stale `adrp` base, and E-0204 was corrected before merge. The four `SetACESParam` copies (one sits on a transformed page), the two `SetBCGSParam` copies and the Uber shader still need the same read before the two builds can be called identical on the whole grade path.
+- **Relates to**: E-0158, E-0176, E-0178, E-0204; issue #55; T-40
+
+### E-0206: A-1 and A-2 ship a byte-identical `CODM/PostEffect/Uber` shader, so every program in that shader (BCGS, ACES, encode) is the same in both regions
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session; extraction by a delegated agent, key hashes re-checked in the main session)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-0
+- **Artifact**: A-1.4 (`split_AssetPackMain.apk`, SHA-256 `cf4df60d5ee602ea7738fb08923b3989436437a8d2e0425e089a5edd6b016286`) and A-2.3 (`AssetPackMain.apk`, SHA-256 `a2a8637c73dd9a4362f450801b2c6331e62a23dc2f924c4f9a0b2633eba46f73`), each `assets/AssetBundle/base/AssetBundle_base_0.pak`; tooling `pyooz==0.0.8` (AGENTS.md § Critical tool exceptions, installed with `scripts/setup_decoders.sh pyooz`), `zstandard` 0.23.0, `lz4` 4.4.4
+- **Method**: `scripts/assemble_apk.sh --packs`, `scripts/assemble_apk_a2.sh --packs`. Each pack's records were decoded with pyooz using E-0024's exact cut, in `workspace/` only. The 44 one-byte-fill records per pack (quantum header `0x07ffff`, 14 bytes, E-0025) were expanded to their fill byte, and `cc0c` records were copied raw. 0 records failed in either pack, and A-1's stream length (2,423,635,968 bytes) matches E-0025. The `CAB-868ac26fe1c0428efea1a226b42fe77f` node was located in each stream, and `Shader` path ID 26 (class 48) was carved from it. Its two `SZSK` containers were unpacked as E-0050 does (28-byte header, (offset, size) table, sequential zstd frames), and the GLES3 text from `#ifdef FRAGMENT` to the end of each program was hashed. Main-session check: `sha256sum` and `cmp` of the two carved `Shader` objects, and of the two per-program fragment index files.
+- **Observation**: Both builds hold the same CAB node name. The node differs (A-1: 118,819,780 bytes, 3,722 objects; A-2: 118,976,636 bytes, 3,731 objects; serialized format 18). `Shader` path ID 26 is 756,508 bytes in both, with SHA-256 `c2d0d8959a15505d8be8baa8dd57b3b1b17beebe5281591126ab5c5fb972ac68` in both, and `cmp` reports no differing byte. Its GLES3 `SZSK[0]` hashes to `9b82ec5e9b568af3f6dc0272e2e1d9985ce2668a856cc8eaf345df7a45e04151` and its Vulkan `SZSK[1]` to `8cf0dc4fe9d09e39a998a5aaaedbfa165a58d6da6ac00888e64570ea6ce5792c`, identical in both builds. Each container has 2,304 entries; 1,728 GLES3 programs carry text, with 204 distinct fragment texts. 448 programs contain the grade (both `key0` and `_aces_pack`). The per-program fragment index hashes to `d0658dc0adc299d48752e43007563b866fa78b1a0dfe62748b40bfecc94edc80` in both builds. The 12 keywords are the E-0168 set (`ONEPASS_TONEMAPPING`, `EXPOSURE_WITH_TEXTURE`, `USE_*` bloom/DoF/godray/grayscale and others).
+- **Location**: A-1.4 / A-2.3 `AssetBundle_base_0.pak` → `CAB-868ac26fe1c0428efea1a226b42fe77f` → path ID 26 `CODM/PostEffect/Uber`; working copies in `workspace/uber_cmp/{A1,A2}/`
+- **Interpretation**: The GPU half of the colour filter is the same in the Garena and global builds: key blend, ACES-family tone map and `pow(1/2.2)` encode (E-0050, E-0051). With E-0205's CPU-side equivalence, a share code produces the same uniforms and the same shading in both regions, unless runtime data differs. That data includes profile ACES coefficients and the white-point offset that A-2 keeps on a transformed `.rodata` page (E-0204). This answers issue #55's shader question for `CODM/PostEffect/Uber`. The ~180 other shaders that inline the grade (E-0168) were not compared. The carve came from the pre-E-0220 decoded streams; that it decompressed to the declared sizes in both builds argues against stray bytes, but re-deriving from E-0220's rebuilt files would make it exact. The count of 576 keyword sets here, against E-0168's 595, comes from a different counting method that was not reconciled; it does not affect the byte-identity result.
+- **Relates to**: issue #55; Q-0; H-3; E-0024, E-0025, E-0050, E-0051, E-0168, E-0204, E-0205; T-40
+
+### E-0207: Last resort (owner-authorised): A-2's non-plain pages are XOR `0x19` plus page relocation; behind them, A-2's white-point offset is `0.001`, all four `SetACESParam` copies match A-1, and the hidden `SetBCGSParam` copy keeps A-1's FullScreenRed gate
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-0, Q-2
+- **Artifact**: A-2.7 `libunity.so` (`4e2e723da70deefb2cb986375645ae2fcab47343472cb7fdfcb49077b4919111`); A-1.2 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`)
+- **Method**: Done under AGENTS.md rule 1's last-resort clause, at the owner's explicit request on 2026-11-26. It was limited to the colour-filter values E-0204 found blocked: the ACES white-point offset, the sRGB encode words, and the hidden `SetACESParam`/`SetBCGSParam` copies. It worked only from the stored bytes (key statistics and known-plaintext matching against A-1's values). No loader, packer or integrity code was read, run or emulated, nothing was patched, and no decoded bytes were committed. Steps: (1) for every single-byte key, count plain `ret` (a statistical key check over a sample of non-plain pages, needed only to read the colour-filter pages; no key material is recorded beyond the byte itself) (`0xd65f03c0`) in 400 non-plain code pages, and the zero-byte share in 200 non-plain `.rodata` pages; (2) apply the best key over the non-plain page classes and search the result for the float32 words A-1 holds at the same load sites; (3) find hidden function bodies by masked-signature search of the XOR-decoded `il2cpp` against their readable sibling copies, then disassemble them (Capstone 5.0.7) at their runtime VA, so `adrp` targets resolve.
+- **Observation**: Key census: A-2's non-plain pages decode with `0x19`. Code classes `0x0`/`0xd`/`0xe`/`0xf` give 1,594 `ret` under `0x19` and 0 under every other key. `.rodata` classes `0xb`–`0xe` give a zero-byte share of 0.59 under `0x19`, against ≤0.03 for every other key. A-1's non-plain `.rodata` classes `0x0`–`0x3`, not covered by E-0061, decode with E-0061's own key `0x9E` (zero share 0.48; code: 2,755 `ret`). XOR alone is not enough on every page. After `0x19`, the words A-2's `LinearToGammaSpaceFloat` and `SetACESParam` load from `.rodata` page `0x6ab000` are small integers. The A-1 values sit at the same page offsets `0x60000` higher: `0x70b04c` = `1.055`, `0x70b240` = `12.92`, `0x70b670` = `0.001`. Likewise the hidden `SetACESParam` copy mapped at VA `0x8b7df48` is stored at `0x8b5df48` (`0x20000` lower); its masked match against the readable copy at `0xaa13d7c` is 81/84 instructions. Disassembled at its runtime VA, it loads `0.14f` from `0x6aa248`, then `fadd`s `0.001f` from `0x6ab670` (relocated page), as A-1's four copies do (E-0166). The hidden `SetBCGSParam` copy at `0x8b7cde8` reads with code page `0x8b7d` taken from `0x8b5d`. It calls `get_Instance` → `op_Inequality` → `get_IsFullScreenRedEffectEnabled` → `GetBCGS` → `CalculateShaderUniformData` → 4× `SetVector` / 3× `SetGlobalVector`. A-1's copy (`0x9965324`) does the same with the null check and the `m_FullScreenRedEffectEnabled` read (`ldrb w8, [x21, #0x930]`) inlined before `GetBCGS` (`0x9a16714`).
+- **Location**: A-2 `.rodata` `0x6ab04c`/`0x6ab240`/`0x6ab670` (stored at `+0x60000`), `0x6aa248`; A-2 code `0x8b7df48` (stored at `0x8b5df48`), `0x8b7cde8`, `0x8b7d000` page (stored at `0x8b5d000`); A-1 `0x9965324`.
+- **Interpretation**: With E-0205 and E-0206, nothing found on the share-code → uniform → shader path differs between the Garena and global builds: same CPU maths, same constants (`0.14`, `0.001`, `6500`/`15000`, Rec.601 luma, sRGB `1.055`/`12.92`/`1/2.4`/`1/2.2`), same Uber shader. Filter Lab codes should therefore grade the same in both regions, given the same profile data. The relocation offsets were found per page by content, not derived as a rule. Only the pages these values needed were resolved, and the transform was not studied further. Runtime profile data (per-map ACES coefficients) is still unchecked for A-2.
+- **Relates to**: issue #55; Q-0; Q-2; H-3; E-0061, E-0166, E-0203, E-0204, E-0205, E-0206; T-40
+
+### E-0208: A-1 ships the auto-exposure pass E-0147 hypothesised. Uber multiplies by its result after the Graphic Style key blend and before ACES, either from a scalar or from a 1×1 GPU texture
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.1 `global-metadata.dat` (`4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4`); A-1.2 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); A-1.4 Main pack, decoded as in E-0206 (`CODM/PostEffect/Uber` path ID 26, SHA-256 `c2d0d895…ac68`); A-2.3 Main pack, decoded the same way
+- **Method**: `grep -a -c` for the E-0147 names in the decoded Main streams of both builds, and `grep` over E-0206's 1,728 extracted Uber GLES3 fragment programs. IL2CPP literal → slot → global (E-0062) for `_ExposureParams`, `_ExposureParams2`, `_HistogramBuffer`, `_ExposureTexture`, `_CameraExposure`, `_CameraExposureTexture` and `EXPOSURE_WITH_TEXTURE`. Then an `adrp`+`ldr x` scan of every executable section for the globals, and E-0043 method mapping of the hits (`scripts/bcgs_uniforms.py` `Bin`, Capstone 5.0.7).
+- **Observation**: In the decoded Main streams of both A-1 and A-2: `AutoExposure` 4 hits, `KEyeHistogram` 10, `KAutoExposureAvgLuminance` 4, `_ExposureParams2` 17, `ExposureCurveTexture` 12. None of the E-0147 names appears in Uber's fragment text. All 448 grade programs declare `uniform mediump float _CameraExposure` (or, under keyword `EXPOSURE_WITH_TEXTURE`, `uniform lowp sampler2D _CameraExposureTexture`). No-keyword variant (program 0), and the `EXPOSURE_WITH_TEXTURE` variant (program 1, line 57):
+```
+54  u_xlat16_2.xyz = u_xlat10_0.xyz * u_xlat16_1.www + (-u_xlat16_2.xxx);
+55  u_xlat16_2.xyz = u_xlat16_1.xyz * u_xlat16_2.xyz;
+56  u_xlat16_20 = _ExposueOffsetValue + _CameraExposure;
+57  u_xlat16_20 = max(u_xlat16_20, 0.0);
+58  u_xlat16_2.xyz = vec3(u_xlat16_20) * u_xlat16_2.xyz;
+59  u_xlat16_3.x = _aces_whitePoint_scalar + 0.00100000005;
+57' u_xlat10_3 = textureLod(_CameraExposureTexture, vec2(0.5, 0.5), 0.0).x;
+```
+In code, one static constructor (`.cctor` `0xb227594`) loads the `_ExposureParams`, `_ExposureParams2`, `_HistogramBuffer`, `_ExposureTexture` and `_CameraExposure` IDs together, and loads `_CameraExposureTexture` too. The `EXPOSURE_WITH_TEXTURE` literal is read at `0x9a0c720` (and `0x9a0cd5c`, which rejoins it) inside the `.ctor` at `0x9a0c4b0`, next to `CODPostEffectChain.get_Instance` (`0x9a0d0c0`). That constructor stores the string into instance field `+0x268` (`str x9, [x19, #0x268]`), together with other defaults (`+0x260` = `(1,1)`, `+0x23c` = 1, `+0x28c` = −100). The `byte [x23+0xb08]` / `word [x22+0xda4]` tests before each `bl 0x409aaf0` guard IL2CPP's GC write barrier (card marking), not a feature gate.
+- **Location**: Uber path ID 26, GLES3 programs 0 and 1, lines 54–59; A-1 `.cctor` `0xb227594`; keyword-name field store `0x9a0c720`–`0x9a0c730` in `.ctor` `0x9a0c4b0`
+- **Interpretation**: E-0147's auto-exposure names, first seen only in A-2's PSO cache, are real A-1 content: the histogram compute pass's names appear in the Main pack streams of both builds (grep on the pre-E-0220 streams, so hits could straddle file boundaries; the code-side pass is confirmed separately in E-0217). Its output reaches the grade only through `_CameraExposure`/`_CameraExposureTexture`. The scene exposure scale, `max(_ExposueOffsetValue + exposure, 0)` (spelling as in the shader), is applied after the BCGS key blend and before the ACES tone map. Exposure therefore scales the graded colour going into ACES. The key blend at lines 54–55 works on the `_MainTex` sample before exposure, so band weighting is likely unaffected by exposure; the band-selection lines were not re-read here. When `EXPOSURE_WITH_TEXTURE` is on, the value is the GPU result read at the texture centre, so it can change frame to frame. Without it, the value is a CPU-set scalar (E-0059, E-0187). This answers T-32's position question. The keyword name is kept as a field (`+0x268`) set by a constructor. The code that enables or disables it (via that field) was not traced, so whether the texture path is on in MP/BR/DMZ matches is not resolved. The names `ShouldUseAutoExposureInCurrentQuality`, `EnableAutoExposureInCurrentScene` and `BR_GroupAFixExposureEV100` suggest it depends on quality tier, scene and mode, but that is names only (L2).
+- **Relates to**: H-7; Q-2; E-0059, E-0062, E-0147, E-0168, E-0187, E-0206; T-31, T-32, T-33
+
+### E-0209: A-1's native `CorrelatedColorTemperatureToRGB` is a piecewise rational fit; the shipped master temperatures give non-neutral white-balance vectors, and 6500 K is not neutral either
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.2 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); A-2.7 `libunity.so` (`4e2e723da70deefb2cb986375645ae2fcab47343472cb7fdfcb49077b4919111`) for the cross-build check
+- **Method**: The managed wrapper `0xaa7a5a0` (E-0173) calls `bl 0x3bbf2a0`, which is `adrp x0, #0x3bbe000; add x0, x0, #0x904; ret`: a constant function pointer. `0x3bbe904` stores the four floats returned by `bl 0x348e2b4`. `0x348e2b4` (plain `.text`) was disassembled with Capstone 5.0.7. Its `.rodata` loads all sit on readable page classes (`0x3bd`, `0x3be`). The function was re-implemented in float32 with numpy 2.x and evaluated at E-0172's remapped Kelvin values.
+- **Observation**: `K` is clamped to `≤ 40000`; `t = K/1000`, or `t = 1` when `K < 1000`. If `t < 6.57`: `r = 1`, `g = (−399.809 + 414.271t + 111.543t²)/(2779.24 + 164.143t + 84.7356t²)`. Otherwise `r = (1.35651 + 0.216422t + 0.000633687t²)/(−3.24223 + 0.918711t)` and `g = (1370.38 + 734.616t + 0.689955t²)/(−4625.69 + 1699.87t)`. If `t ≤ 6.57`: `b = (348.963 − 523.53t + 183.62t²)/(2848.82 − 214.52t + 78.8614t²)`; otherwise `b = 1`. Each channel is clamped to `[0,1]`, and alpha = 1. Results; the last column divides by Rec.601 luma, as `ApplyMasterOnRuntimeData` does (E-0205):
+
+| Shipped value | CCT (E-0172) | RGB | RGB / luma |
+| --- | --- | --- | --- |
+| 5800 | 7415.38 | (0.83919, 0.85917, 1.0) | (0.9654, 0.9884, 1.1504) |
+| 6200 | 6892.31 | (0.93153, 0.91200, 1.0) | (1.0039, 0.9829, 1.0777) |
+| 6500 | 6500.00 | (1.0, 0.94336, 0.98279) | (1.0365, 0.9778, 1.0187) |
+| 6800 | 6270.59 | (1.0, 0.92206, 0.93085) | (1.0567, 0.9743, 0.9836) |
+| 7000 | 6117.65 | (1.0, 0.90717, 0.89536) | (1.0711, 0.9717, 0.9591) |
+
+A-2 (last resort, E-0207 method): A-2's wrapper at VA `0x530e374` is stored `+0x10000` higher (XOR `0x19`), with the same body as A-1's. Its resolver `0x3e9b188` returns `0x3e9a938`, which calls native `0x37146e0`. That body is stored at file offset `0x37206e0`, also `+0x10000` and XOR `0x19`, and it has the same branch structure, clamps and 23 coefficients. A-2 builds them with `movz`/`movk` immediates (for example `0x43cf22b0` = `414.271`, `0x452db3d7` = `2779.24`) instead of `.rodata` loads, which is why a word search of A-2's data found none of them.
+- **Location**: A-1 `.text` `0x3bbf2a0`, `0x3bbe904`, `0x348e2b4`–`0x348e440`; `.rodata` `0x3bd6a0`–`0x3bec44`; A-2 VAs `0x530e374`, `0x3e9b188`, `0x3e9a938`, `0x37146e0`–`0x37148cc` (stored at `+0x10000`)
+- **Interpretation**: The master temperature acts as a fixed colour multiplier before the BCGS bands. Higher shipped values push the image towards red, lower values towards blue, because E-0172's remap inverts direction. 6500 K is not neutral after luma normalisation: green drops by about 2% and red rises by about 4%. A model that treats 6500 as identity will be off by that much (Filter Lab, docs/FILTERLAB_MODEL.md §3). This answers T-25 for A-1. A-2 computes the same CCT→RGB, so E-0207's conclusion extends to the white-balance step.
+- **Relates to**: H-12; Q-2; E-0046, E-0172, E-0173, E-0205, E-0207; T-25; issue #79
+
+### E-0210: Frontend and match bind different `CODPostEffectProfile`s, and Graphic Style (built-in index and BCGS override) is applied only on the match path in readable code
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session; trace by a delegated agent, `ApplyGraphicsStyle` gate re-read in the main session)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: A-1.1 `global-metadata.dat` (`4392275d…9ce4`); A-1.2 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`)
+- **Method**: `scripts/bcgs_uniforms.py` `Bin` (E-0043 mapping, E-0061 page rule) plus a direct-`bl`/`b` caller scan over the decoded `il2cpp`, with Capstone 5.0.7. Class names are inferred from neighbouring methods and from E-0171/E-0190, and marked as such.
+- **Observation**: (1) **Frontend** (`FrontEndPostEffectManager`, inferred): `Update` `0xc53ba74` → `Check` `0xc53ba10` → `ApplyEffectiveProfile` `0xc538d2c` → `ApplyLobbyProfile` `0xc53b4c8`. That calls `ResolveLobbyProfileAssetID` (`0xc53b194`), loads the profile by ID, and calls `CODPostEffectChain.ApplyPostEffectProfile` `0x9a16a9c` directly. A second binder, `TryEnablePostEffect` `0x5636cc8`, applies `GetDormitoryProfile`. Neither reaches `SystemSetting.ApplyGraphicsStyle`, `ChangeGraphicsStyles` or `SetOverrideBCGS`. (2) **Built-in style**: `SceneInfo.Start` `0xb68aba0` → `ApplySetting` → `ApplySettingInternal` → `ChangeGraphicsStyles` → `ApplyGraphicsStyle` `0x66c494c`. That function returns early when a temporary override profile is set (`+0x288`). Otherwise it picks the style index from the match data store:
+```
+066c4a0c  bl    #0x7117878           ; get_GameInfoDataStore
+066c4a10  cbnz  x0, #0x66c4b78       ; store present: per-mode index
+066c4a14  mov   w20, wzr             ; no store: style 0
+066c4bfc  ldr   w20, [x19, #0x140]   ; DMZ
+066c4c30  ldr   w20, [x19, #0x148]   ; MP (BR +0x144, PVE +0x14c)
+```
+(3) **BCGS override**: `SetOverrideBCGS` (`0x707f1b8`) has two direct callers: `MatchGameUIScene.OnChangeColorStyle` `0x7e16fc4` and `BRColorLabController.ApplyColorParam` `0xbbae8cc`. `OnChangeColorStyle` tests `cmp w0, #1; b.lt` on `GetGraphicStylePlanIndex`: plan ≥ 1 goes to `ApplyCustomColor(plan)`, plan < 1 to `SetOverrideBCGS(null)`. `CODPostEffectChain.ApplyPostEffectProfile` never touches `m_OverrideBCGS` (`+0x920`), and it returns early when the profile is unchanged.
+- **Location**: VAs above; `ApplyGraphicsStyle` gate `0x66c4a0c`–`0x66c4c30`
+- **Interpretation**: In readable code, the lobby gets its own profile through `FrontEndPostEffectManager`, and the user's Graphic Style index is used only when a match data store exists. Outside one, style 0. In the readable code, the share-code / Customize Color override reaches the chain from match UI (`MatchGameUIScene`) or the colour-lab controller; callers of `PlayerCamera.SetOverrideBCGS` were not enumerated, and E-0211 shows that setter has no guard of its own. This matches the owner's statement that filters apply only in MP/BR/DMZ matches (E-0148) and answers T-30. It also corrects E-0171's reading of the plan test (`< 1`, not `== 1`). Limits: `ApplyColorParam` itself has no match gate, so if the Customize Color panel exists in the lobby it could set the override there. `PlayerCamera.SetOverrideBCGS`/`ApplyPostEffectProfile` (`0x707f1b8`, `0x707f014`) sit on a class-`0xf` page that does not start with a prologue after E-0061's XOR (likely a relocated page, as in E-0207), so their bodies are unread. Every method starts with the hotfix dispatch check, so a server-side patch could change any of these paths at runtime.
+- **Relates to**: Q-6; E-0148, E-0171, E-0190, E-0192, E-0207; T-27, T-30; issue #113
+
+### E-0211: Last resort on A-1: `PlayerCamera.ApplyPostEffectProfile` clears the BCGS override after binding a profile, and `PlayerCamera.SetOverrideBCGS` forwards to the chain with no lobby guard
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: A-1.2 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`)
+- **Method**: Done under the owner-authorised last-resort clause (2026-11-26), limited to these two colour-filter setters, which E-0210 could not read. The method was E-0207's, data only: no loader or packer code was read. Search every `il2cpp` page of the same page class (`0xf`) for one that, after E-0061's XOR `0x9E`, decodes at the target's page offset to a function prologue whose `adrp` targets (computed at the runtime VA) land in A-1's data range (`0x10400000`–`0x10900000`) and whose `bl` targets land in code. Exactly one page qualified for each target (one view only; a second view such as E-0207's masked match against a readable sibling was not done, so L2), the same page for both: `0x701f000`, `0x60000` below the runtime page `0x707f000`. Their method-init flags are adjacent bytes (`[0x105ec000+0x5a9]` and `+0x5aa`), which fits two neighbouring methods of one class. Disassembled with Capstone 5.0.7 and named through E-0043.
+- **Observation**: `PlayerCamera.ApplyPostEffectProfile` (`0x707f014`), after the hotfix check:
+```
+0707f0e4  bl   #0xaa228c4          ; op_Inequality(profile, null)
+0707f108  ldr  x8, [x0, #0x78]     ; PlayerCamera statics
+0707f10c  ldr  x0, [x8, #0x48]     ; static chain
+0707f11c  bl   #0x9a16a9c          ; chain.ApplyPostEffectProfile(profile)
+0707f134  mov  x1, xzr             ; null
+0707f144  b    #0x9a4fa28          ; chain.SetOverrideBCGS(null)
+```
+`PlayerCamera.SetOverrideBCGS` (`0x707f1b8`): if the static chain at statics `+0x48` is non-null, `bl 0x9a4fa28` (`SetOverrideBCGS`, with the caller's BCGS in `x1`) then `b 0x9a17e74` (`ForceUpdate`, `w1 = 0`). There is no scene, lobby or mode test in either body. Each also null-checks with `op_Inequality`, `SetOverrideBCGS` on its chain and `ApplyPostEffectProfile` on both the chain and the profile.
+- **Location**: A-1 VAs `0x707f014`, `0x707f1b8` (stored at `0x701f014`, `0x701f1b8`); callees `0x9a16a9c`, `0x9a4fa28`, `0x9a17e74`
+- **Interpretation**: Every built-in Graphic Style application (`SystemSetting.ApplyGraphicsStyle` → `PlayerCamera.ApplyPostEffectProfile`, E-0210) resets the custom-colour override to null. The custom plan survives only because the match UI re-applies it afterwards (`MatchGameUIScene.OnChangeColorStyle` → `ApplyCustomColor`, E-0210). This finishes E-0190's step from `PlayerCamera.ApplyPostEffectProfile` to `CODPostEffectChain.ApplyPostEffectProfile` at instruction level. The setter has no guard of its own, so "match only" (E-0210) rests on who calls it, not on the setter. A-1's `il2cpp` therefore also stores some pages relocated, as A-2 does (E-0207). Only this one page was resolved.
+- **Relates to**: Q-6; E-0061, E-0171, E-0190, E-0192, E-0207, E-0210; T-30
+
+### E-0212: Share-code fields 2–5 become the Range keys as `R/1000` and reach `keyLerpData` through a clamp to `[lo, 5]` and a `≥`-triggered `+0.01` ordering repair
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session; trace by a delegated agent, the field-2 load re-read in the main session)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-3
+- **Artifact**: A-1.1 `global-metadata.dat` (`4392275d…9ce4`), A-1.2 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); A-2.7 `libunity.so` (`4e2e723da70deefb2cb986375645ae2fcab47343472cb7fdfcb49077b4919111`) for the repair logic
+- **Method**: `scripts/bcgs_uniforms.py` `Bin` (E-0043, E-0061, E-0062 literals) with Capstone 5.0.7. Import side `ApplyPlanProfileCode` (`0xbbb17d8`) and load side `GetOnePlanProfileFromLocal_New` (`0xbbaba30`) read side by side, then `ColorKey.ConstrainValue`/`ConstrainKeys` and `CaculateRuntimeKeyLerpValue`. A-2's plain `ConstrainKeys` was used where A-1's head sits on a relocated page.
+- **Observation**: Import stores fields 2–5 unchanged under the key literals `{0}_Range0`…`{0}_Range3` (slots `0x105a38d8`–`0x105a38f0`; e.g. `split[2]` at `0xbbb1b18` → `SetCurrentPlayerInt` `0xbbb1bd0`). Load reads each with `GetCurrentPlayerInt(key, 0)`, converts it and divides by `1000.0f`, then stores Range0 → dark `+0x2c` (max), Range1 → middle `+0x28` (min), Range2 → middle `+0x2c` (max), Range3 → bright `+0x28` (min):
+```
+0bbabc1c  scvtf s0, w0
+0bbabc20  mov   w8, #0x447a0000      ; 1000.0f
+0bbabc28  fmov  s1, w8
+0bbabc44  fdiv  s0, s0, s1
+0bbabc48  str   s0, [x24, #0x2c]     ; dark.max
+```
+The other three stores are at `0xbbabca0`, `0xbbabcfc` and `0xbbabd54`. dark.min and bright.max are never set from the code, and `CaculateRuntimeKeyLerpValue` does not read them. `SetParams` (`0x9983d38`–`0x9983dc0`) writes a Range vector to the same four fields in the same order (E-0045). `ConstrainValue` clamps (bri, sat, min, max) = `+0x20..+0x2c` to `[lower, (1,2,5,5)]`; A-2's lower bound is `(-1,0,0,0)`. A-2's `ConstrainKeys` (`0x9bcb17c`–`0x9bcb210`) then repairs three times in sequence: `if !(d < m0) m0 = d+0.01`; `if !(m0 < m1) m1 = m0+0.01`; `if !(m1 < b0) b0 = m1+0.01`. Nothing is clamped again afterwards. A-1's readable tail has the same three `+0.01f` stores (`0x99830a0`, `0x99830c8`, `0x9983100`, constant `0x3be190`) and an `fcmp`/`b.ge` against bright.min.
+- **Location**: VAs above; `.rodata` `0x314af0` (upper bound), `0x3118f0` (A-1 lower bound, page class `0x1`, not read)
+- **Interpretation**: Closed form, with R0..R3 the int32 values of fields 2..5 and `lo` = 0 (A-2; A-1's vector is unread but presumably the same):
+  `d = clamp(R0/1000, lo, 5)`, `m0 = clamp(R1/1000, lo, 5)`, `m1 = clamp(R2/1000, lo, 5)`, `b0 = clamp(R3/1000, lo, 5)`; repair as above; `keyLerpData = (1/(m0−d), −d/(m0−d), 1/(b0−m1), −m1/(b0−m1))`.
+  Without clamp or repair this is `(1000/(R1−R0), −R0/(R1−R0), 1000/(R3−R2), −R2/(R3−R2))`. The defaults 30/300/1000/1500 give `(3.7037, −0.1111, 2, −2)`, which matches E-0186. Equal neighbours are repaired (`≥`, not `>` as E-0158 reads it), so `R1 = R0` jumps to a 0.01 denominator (×100). Repaired values can exceed 5 (5.01–5.03). This corrects two details of E-0158: the repair condition, and its cited addresses (the clamp is the `fcmgt`/`bit` sequence at `0x998317c`–`0x998318c`; `0x9983058`–`0x9983098` hold other code). The map from fields to fields and the ÷1000 are L3. A-1's lower bound and its full repair head are L2, read from A-2 plus A-1's tail. Runtime blending between profiles (`Lerp`) was not checked.
+- **Relates to**: Q-3; E-0045, E-0149, E-0150, E-0158, E-0163, E-0186, E-0205, E-0207; T-28
+
+### E-0213: On the tiers that run the Uber grade, `_MainTex` is scene-linear HDR (R11G11B10F, Linear read/write, Linear colour-space project), so the BCGS grade operates on linear light
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session; trace by a delegated agent, the `CreateScreenRT` call re-read in the main session)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.1 `base.apk` (`938708201bc48bbb1279a66e88a3b00d7cb216109c5d4f380bd36fa412466300`) → `assets/bin/Data/globalgamemanagers` (`PlayerSettings`); A-1.1 `global-metadata.dat` (`4392275d…9ce4`); A-1.2 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); E-0206's extracted Uber GLES3 programs
+- **Method**: `PlayerSettings` was parsed by hand (UnityPy 1.25.4's 5.6.4p4 node list; the file has no embedded type tree). Alignment was checked against neighbouring fields: company string, 1920×1080 and 960×600 defaults, `m_MTRendering` = 1. Code was read with `scripts/bcgs_uniforms.py` `Bin` and Capstone 5.0.7, literals were decoded via E-0062, and constructor overloads were taken from the metadata parameter table. All 1,728 Uber GLES3 programs were grepped for `2.2`, `12.92`, `0.04045`, `1/2.4`, `0.4545` and framebuffer fetch.
+- **Observation**: `PlayerSettings.m_ActiveColorSpace` = `1` (Linear). `CheckRTFormat` (`0x9a16628`) probes formats `0x16` → 8 → 2 → 7 into `mRTFormat` (`+0x1c`). Uber's grade runs only when it is `0x16` (RGB111110Float) (E-0096, E-0102); other formats take the one-pass, no-grade variants. `UpdateRT` (`0x9a193e0`) creates `"MainRT"` (literal slot `0x10574ac8`) through `CreateScreenRT` (`0x9a1a5f4`), with `format = [this+0x1c]`:
+```
+09a1a72c  mov  w1, w27        ; width
+09a1a730  mov  w2, w26        ; height
+09a1a734  mov  w3, wzr        ; depth 0
+09a1a738  mov  w4, w25        ; format = mRTFormat
+09a1a73c  mov  w5, #1         ; RenderTextureReadWrite = 1
+09a1a748  bl   #0xaaa22fc     ; RenderTexture(w,h,depth,format,readWrite)
+```
+`MainCopyRT`, `AfterOpaque_ColorSnapshotRT`, `GrabCameraRT` and the DoF RTs use the same call with `mRTFormat`. In the Uber programs, `_MainTex` is sampled directly (`lowp sampler2D`). None of the programs contains an sRGB decode or a 2.2 power, and `0.4545…` appears only in the 448 grade variants, after ACES.
+- **Location**: `globalgamemanagers` `PlayerSettings` object offset `0x100`; VAs `0x9a16628`, `0x9a193e0`, `0x9a1a5f4`, `0x9a1a73c`
+- **Interpretation**: `RenderTextureReadWrite` value 1 is `Linear` in Unity's API (the enum numbering comes from Unity's API, not from this binary), and R11G11B10F has no sRGB variant in any case. With the project in Linear colour space, and the LOD-500/700 forward shaders skipping their own encode when `_OnePassToggle` = 0 (E-0060, E-0095, E-0099), Uber's `_MainTex` holds scene-linear HDR. The BCGS grade therefore runs on linear light, which supports Q-2's input half and supports H-3's "linear before tonemap" clause at L3. Limits: `SetupCameraRT` (`0x9a1fdac`) and the `RenderTexture` constructor bodies (page `0xaaa2000`) sit on non-plain pages and were not read, so this rests on the call sites and the metadata. `lowp` samplers could clamp values above 2 on strict implementations (common GPUs run them as fp16). Output side: `TonemappingRT` (slot `0x10574c10`) is created as ARGB32 with Default read/write, which is sRGB in a Linear project. Whether Uber's `pow(1/2.2)` output lands there, and so whether it is encoded twice, was not traced.
+- **Relates to**: H-3; Q-2; E-0050, E-0051, E-0060, E-0062, E-0095, E-0096, E-0099, E-0102, E-0168, E-0170, E-0206, E-0208
+
+### E-0214: BR's five Graphic Styles share one ACES curve and differ mainly in BCGS; A-2's 14 shared profiles are bit-identical to A-1's; MP scenes list only one style profile
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session; census by a delegated agent)
+- **Level**: L2
+- **Status**: superseded by E-0221
+- **Question**: Q-6, Q-2
+- **Artifact**: A-1.4 / A-2.3 Main packs, decoded as in E-0206 (`workspace/decoded/{A1,A2}_main.bin`); UnityPy 1.25.4
+- **Method**: UnityPy read `SceneInfo.graphicStyles` on format-17 nodes that carry type trees. A structural scan of `CODPostEffectProfile` bodies, keyed on the MonoBehaviour header and `aces_a..d == aces_pack`, used E-0088/E-0188's word numbering. The scan reproduces E-0089's values, including WinnerCircle and GameFrontEnd, and E-0093's ≡2 mod 4 phase. The five BR profiles were compared word by word, and A-1 and A-2 profiles of the same name were compared in full.
+- **Observation**: BR scenes (`BR_Desert4K_Light_Urban`, `_Carnival_CN`, `_CodeTA`) list five profiles, styles 0..4 = `01AW`, `01BO`, `02MW`, `03RH`, `01WZ` `_Post-EffectProfile`. The MP scenes read (`MP_Crash…`, `MP_NukeTown_Final…`, `MP_NukeTown_BO6…`) list one. Across BR styles 0..4: ACES words 65–85 are identical in all five (`17.928499, 0.214285, 17.3571, 4.21428`, whitePoint 50); BCGS differs in 24 of 34 words; the Exposure block differs in one word (w47: 0.75/4/4/4/0.75); Bloom differs in one word (w90: 5/4/4/4/4.6); some later words differ (w138, w144–152, w168–174), not yet mapped to sub-settings. The 14 profiles present in both builds (01AW, 01AlchemyStars, 01BO, 01WZ, 02MW, 03RH, 4kBR_GreyColor, DMZ, GameFrontEnd, Nightvision, CLY, City4K, YGX, WinnerCircle) are bit-identical across A-1 and A-2 over their 232-word bodies. A-1 has three more readable profiles than E-0089 found (FiringRange BO4 `_NEW_IN`/`_NEW_OUT`, NukeTown BO6 `_in`), all Narkowicz/0.14 with whitePoint 50.
+- **Location**: `CAB-a017ff9a…` path IDs 13, 31–34 (BR styles); profile bodies in the decoded Main streams
+- **Interpretation**: For BR, choosing a built-in Graphic Style changes mostly the BCGS grade, plus a few exposure/bloom/effect words. It never changes the tone curve. With E-0205 to E-0207 and E-0209, A-2's profile data closes T-40's last open item: the global and Garena builds match on code, shader and the shared profiles. The premise that every MP/DMZ map has five style profiles is not supported by the scenes read here (one entry each, as in E-0029). The labels for w47/w90 are unverified guesses, and the post-bloom words are unmapped. Caveat for older carves: a bundle's later 16 KiB blocks are not contiguous in the decoded Main stream (for example `CAB-a017ff9a` at block 18505 is followed by another file's header). E-0089's census therefore undercounts, and any carve past 16 KiB that assumed contiguous blocks needs re-checking against the pack index (`AssetBundle_base.pak` QTSF / `_packorder.bin`), which was not parsed. E-0206 is not affected: its two `Shader` carves are byte-identical, and both `SZSK` containers decompress to their stated sizes.
+- **Relates to**: Q-2; Q-6; E-0029, E-0088, E-0089, E-0093, E-0188, E-0190, E-0192, E-0206, E-0207; T-23, T-40; issue #114
+
+### E-0215: Uber's `pow(1/2.2)` is not encoded twice on the `TonemappingRT` branch; when Uber renders into `TonemappingRT` (ARGB32, sRGB in a Linear project), the RT's encode and decode cancel; every path ends on `CameraTarget`
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session; trace by a delegated agent, the TonemappingRT branch and `mDeviceTarget` constant re-read in the main session)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.1 `global-metadata.dat` (`4392275d…9ce4`); A-1.2 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`)
+- **Method**: `scripts/bcgs_uniforms.py` `Bin` and Capstone 5.0.7 over the chain's final-pass methods. Field names come from metadata field order, and constructor overloads from the parameter table. `.rodata` was read through PT_LOAD.
+- **Observation**: The chain `.ctor` copies `(2, 7)` from `.rodata 0x3bb3c0` into `+0x18`/`+0x1c`: `mDeviceTarget = 2` (`BuiltinRenderTextureType.CameraTarget`) and a default `mRTFormat = 7`. Final passes pass `mDeviceTarget` to `SetRenderTarget` (`orr x2, x8, #0xffffffff00000000`). Uber's destination depends on the branch. Plain `DoPostFinalPass` (`0x9a427f0`) renders Uber straight to `CameraTarget`. With PostAll/PostUber or SMAA, Uber renders to `GetNextRT()` (an R11G11B10F, Linear RT) and a copy or SMAA pass renders to `CameraTarget`. With Blit, SGSR or QNSS (`0x9a41f34`, `0x9a4211c`, `0x9a4143c`), Uber renders to `TonemappingRT` and a copy, SGSR or QNSS pass renders to `CameraTarget`:
+```
+09a41f90  ldr  x1, [x20, #0x168]                 ; dest = TonemappingRT
+09a41fb4  ldr  x22, [x20, #0x490]                ; mUberMat
+09a41ff4  str  x9, [x20, #0x140]                 ; currentRT = TonemappingRT
+09a42064  orr  x2, x8, #0xffffffff00000000       ; mDeviceTarget
+09a42098  mov  w4, #-1                           ; plain copy to device
+```
+`TonemappingRT` (literal slot `0x10574c10`) is created in `UpdateEffectRT` (`0x9a1c644`–`0x9a1c664`) only when flag bits `0x40800000` are set. It uses the 4-argument `RenderTexture` `.ctor` (`0xaaa2474`) with format 0 (ARGB32) and no read/write argument (Default).
+- **Location**: VAs above; `.rodata 0x3bb3c0`
+- **Interpretation**: The display encode is a single `pow(x, 1/2.2)` in Uber, a pure gamma-2.2 curve rather than the piecewise sRGB curve. On the `TonemappingRT` branch, Unity sRGB-encodes on write and decodes on read, so the copy/SGSR/QNSS pass sees the `pow(1/2.2)` values again: net identity apart from 8-bit quantisation, consistent with E-0169's "display space". That is not a second encode. A real double encode would need the `CameraTarget` EGL surface itself to apply sRGB on write. `libunity.so` logs `EGL_GL_COLORSPACE_KHR` at runtime, so this cannot be settled statically. The one-pass tiers, which encode in their own forward shaders into a Linear `MainRT` and reach the same backbuffer (E-0099), suggest the surface is not sRGB. Settling it needs a GPU capture of the surface colour space. Which effects set bits `0x40800000` is not identified.
+- **Relates to**: H-3; Q-2; E-0051, E-0099, E-0168, E-0169, E-0213
+
+### E-0216: On the override path, a share code or Customize Color reaches Uber only through `key0`, `key1Delta`, `key2Delta` and `keyLerpData`
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session; trace by a delegated agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-1, Q-2
+- **Artifact**: A-1.2 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); A-1.1 `global-metadata.dat`
+- **Method**: Call trace with `Bin` and Capstone 5.0.7. The relocated chain `SetOverrideBCGS` (`0x9a4fa28`) was read where it is stored (`0x9a5fa28`, XOR `0x9E`) by E-0211's method. Three candidate pages qualified; the chosen one decodes into coherent code with correct `ForceUpdate`/`Lerp` call targets, and the other two were not disassembled.
+- **Observation**: `ApplyCustomColor` (`0xbbae4f0`) → `ApplyPlanProfile` (`0xbbae624`) → `ApplyColorParam` (`0xbbae834`) → `PlayerCamera.SetOverrideBCGS` (`0x707f1b8`, E-0211) → chain `SetOverrideBCGS` (stores to `+0x920` and logs; no uniform writes) → `ForceUpdate` → `ForceUpdateBCGS` (`0x9a35bc4`) → `GetBCGS` (`0x9a16714`: the override if non-null, else profile `+0x20`; the red variant when `+0x930` is set) → `SetBCGSParam` (`0x9965324`). That function makes exactly four `SetVector` calls (`key0`, `key1Delta`, `key2Delta`, `keyLerpData`, E-0177), and nothing else is uploaded before its epilogue (`0x99657b0`). The second copy (`0xb8147ec`) uploads the same four as globals, for the one-pass forward shaders (E-0095, E-0098).
+- **Location**: VAs above
+- **Interpretation**: On the override path, a share code changes only the four BCGS uniforms. `_OnePassToggle` depends on the tier and RT format (E-0060, E-0102). Vignette, exposure (`_ExposueOffsetValue`, `_CameraExposure`) and ACES (`_aces_pack`, `_aces_whitePoint_scalar`) are not written on this path; they come from the active profile, which a plan could only change if it also selects a base style (not traced). A Filter Lab preview therefore needs only the BCGS uniforms from the code, plus the base style's ACES and exposure. Caveat (L2): whether a plan also selects a base Graphic Style (which would change those uniforms indirectly) depends on `ApplyPlanProfile`'s helpers `0x8387998`, `0x83878f4` and `0xc4b93f4`, which were not traced. The FullScreenRed variant builds on the same base BCGS.
+- **Relates to**: Q-1; Q-2; E-0095, E-0098, E-0171, E-0177, E-0207, E-0210, E-0211, E-0212; issue #115
+
+### E-0217: `EXPOSURE_WITH_TEXTURE` is a global keyword set each frame from `isCSAE`, which needs quality index > 4, the profile's auto-exposure enable byte, and a compute-capable device
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session; trace by a delegated agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.2 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); A-1.1 `global-metadata.dat`
+- **Method**: `Bin`, Capstone 5.0.7. `SetupWorldCommandBuffer` (`0x9a22110`) sits on a relocated page, stored at `+0x30000` (`0x9a52110`). That delta was chosen because it scores best on `bl` targets landing on method starts (30 hits against 26 for the next delta, a margin, not uniqueness); done under the owner-authorised last-resort clause (E-0207). It was then read at its runtime VA.
+- **Observation**: `SetupWorldCommandBuffer` runs the compute auto-exposure pass and sets the keyword from field `+0xd8`:
+```
+09a223fc  ldrb w8, [x19, #0xd8]     ; isCSAE
+09a2241c  bl   #0x9a25b3c           ; DoAutoExposureComputeShaderPass(profile+0x78, cmd)
+09a22440  ldr  x22, [x19, #0x268]   ; "EXPOSURE_WITH_TEXTURE" (field set by .ctor, E-0208)
+09a22448  bl   #0x3bc8c84           ; isCSAE: Shader.EnableKeyword resolver
+09a22470  bl   #0x3bc8c90           ; else: Shader.DisableKeyword resolver
+```
+`UpdateFlag` (`0x9a1e638`) writes `UseComputeShaderForAutoExposure()` into `+0xd8` (and into flag `0x200` of `+0x1a8`); it is skipped while byte `+0x4c8` is set, a flag not identified. `UseComputeShaderForAutoExposure` (`0x9a1ee00`) is `ShouldUseAutoExposureInCurrentQuality` (`0x9a3add0`: `[chain+0xec] > 4`) && `BeAbleToUseComputeShaderForAutoExposure` (`0x9a3ae30`: `m_Profile->[+0x78]->byte[+0x10] != 0` and `DeviceFitForComputeShader` `0x9a1dabc`). `Update` (`0x9a306bc`) calls `UpdateCSAEParam` (`0x9a3257c`). No method named `BR_GroupAFixExposure*` exists in A-1.
+- **Location**: VAs above
+- **Interpretation**: GPU histogram auto-exposure, which drives `_CameraExposureTexture` into Uber after the grade (E-0208), runs only when the chain's quality index is 5 or more, the bound profile's `+0x78` sub-setting (CSAEConfig in E-0221's layout) has its enable byte set, and the device supports compute. Otherwise Uber uses the CPU scalar (E-0059, E-0187). This answers T-32's "who enables it". E-0221 reads CSAEConfig.enabled = 0 in all five BR `graphicStyles` profiles (assuming its word 166 is that byte); MP/DMZ profiles and which named tiers map to index ≥ 5 are still open. Each method has a hotfix-delegate escape. `SetGlobalTexture(_CameraExposureTexture)` is presumed in `DoAutoExposureComputeShaderPass`'s tail (L2).
+- **Relates to**: H-7; Q-2; E-0059, E-0147, E-0187, E-0207, E-0208, E-0211, E-0214; T-32; issue #112
+
+### E-0218: Night vision swaps in `postEffectProfile_Night` as a temporary override, which clears the share-code BCGS and suspends the user's Graphic Style
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session; trace by a delegated agent, `ApplyTemporaryOverridePostProfile` re-read in the main session)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: A-1.2 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); A-1.1 `global-metadata.dat`
+- **Method**: `Bin`, Capstone 5.0.7. SceneInfo field order from metadata.
+- **Observation**: `ToggleGameNightVision(on)` (`0xe218a20`, class not resolved) takes SceneInfo `+0x90` (`postEffectProfile_Night`) when on and `+0x98` (`postEffectProfile_Night_Normal`) when off, and calls `SystemSetting.ApplyTemporaryOverridePostProfile` (`0x66c689c`). That stores the profile at `SystemSetting+0x288` (`str x20, [x19, #0x288]` at `0x66c68ec`). If the profile is non-null (`op_Inequality` at `0x66c695c`), it calls `PlayerCamera.ApplyPostEffectProfile`; if null, it calls `ApplyGraphicsStyle`. `ApplyGraphicsStyle` returns early while `+0x288` is set (E-0210). `SceneInfo.Start` calls `ResetTemporaryOverridePostProfile` (`0x66c69f0`). `OnCutsceneStarted` (`0x8a9a804`), `StopEffect` (`0x8f5c0ac`) and `OnStage2` (`0xc127934`) use the same override.
+- **Location**: VAs above
+- **Interpretation**: With night vision on, the night profile replaces the bound profile, and E-0211's `SetOverrideBCGS(null)` drops the custom-colour BCGS. The Graphic Style index is ignored while the override slot is set. Turning night vision off applies `_Night_Normal` if that profile exists, still not the user's style, and keeps the slot set. Only a null `_Night_Normal` (or the next `SceneInfo.Start`) restores the user's style. No path from night vision back to `MatchGameUIScene.OnChangeColorStyle` was found (not exhaustive), so the custom colour likely stays off until the UI re-applies it. Cutscenes and some events use the same mechanism. Which scenes ship a non-null night pair, and which modes call `ToggleGameNightVision`, was not checked.
+- **Relates to**: Q-6; E-0103, E-0171, E-0210, E-0211, E-0214; issue #115
+
+### E-0219: Built-in style switches and share-code applies snap in one frame; only zone and range blends ease, and they lerp raw keys, not uniforms
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session; trace by a delegated agent, `Lerp` callers re-counted in the main session)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2, Q-6
+- **Artifact**: A-1.2 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`)
+- **Method**: `Bin`, Capstone 5.0.7; a direct-`bl` caller scan over the decoded `il2cpp`.
+- **Observation**: `BCGSColorGradingSetting.Lerp(dst, a, b, t)` (`0x99837d4`) sets `dst+0x20 = a + (b−a)·clamp01(t)` and calls `ColorKey.Lerp` (`0x99839fc`: `Color.Lerp` on `+0x10..+0x1c`, then clamped scalar lerps from `+0x20` on) for master/dark/middle/bright. It has exactly four direct callers: `DoLerp` `0x73b24c0`, `DoLerp` `0x9906858`, and `UpdatePostProcessParams` `0xc0ac5c8`/`0xc20a91c`. The `0x9906858` path is a trigger-zone blender whose `t` at `[this+0x78]` moves by `deltaTime/duration` (`[cfg+0x14]`) while entering or leaving (`0x9904e68`–`0x9904eb0`, `0x9905348`–`0x9905388`), with profiles from `GetPostProfileByStyle`. `UpdatePostProcessParams` uses `t = clamp01(CountShowRange(...))` from pawn position each frame and then calls `SetBCGSParam`. Neither `ApplyPostEffectProfile`, `SetOverrideBCGS`, `ForceUpdate` nor the style setters calls `Lerp`.
+- **Location**: VAs above
+- **Interpretation**: Changing Graphic Style or applying a share code takes effect in one frame. That rests on the absence of a direct call, hence L2: callers on relocated pages, or hotfix replacements, would be missed. In the readable callers found, gradual transitions happen in style-aware trigger zones (linear in time over a configured duration) and in position-based range effects. Both interpolate the raw ColorKey fields, and the uniforms are rebuilt afterwards, so in-between frames are linear in keys but nonlinear in `keyLerpData` (E-0212). This bears on T-33 (in-match brightness ramps).
+- **Relates to**: Q-2; Q-6; E-0186, E-0211, E-0212; T-33; issue #115
+
+### E-0220: The Main pack has a plain file→block index; E-0214's "non-contiguous blocks" were a decoder bug (last short block dropped), and every file rebuilds in order
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session; parsing by a delegated agent, rebuild counts re-checked in the main session)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-0
+- **Artifact**: A-1.4 `split_AssetPackMain.apk` (`cf4df60d…6286`) and A-2.3 `AssetPackMain.apk` (`a2a8637c…6f73`), each `assets/AssetBundle/base/AssetBundle_base.pak` (index) + `AssetBundle_base_0.pak` (data) + `_packorder.bin`; pyooz 0.0.8 per its tool exception
+- **Method**: Walked the node chains of both `.pak` files, joined index entries to data records by the 8-byte file key, and rebuilt each file from its blocks in `blockidx` order, decoding records with pyooz (E-0024 cut). Outputs stay in `workspace/rebuilt/`. The index is plain binary; nothing was decrypted.
+- **Observation**: Both files start `01000001 01020304`, use 4 KiB pages, and hold a node chain from `0x1a000`; each node begins `u32 self_offset, u32 link, u32 node_size, key8`. Data nodes (tag 16) hold `len`, `04000300`, `u32 blocksize`, the Oodle payload, `filekey8`, `u64 blockidx`. Index nodes (tag 8) hold `QTSF`, `filekey8`, `dirkey8`, the name, `u64 size` and a 16-byte hash (not the rebuilt file's MD5). `_packorder.bin` is `QPKO`, a count, then file keys. Names are `<32 hex>.cpak` or letter-substituted (e.g. `FLMVMF$EPA$KT$KT_JMFMTR3B#URGMT.pak`). E-0214's tool matched only full 16 KiB records (`blocksize 0x4000`), silently dropping each file's last, shorter block, so the next file's header appeared to follow. Rebuilt: A-1 18,951 files (= the `QPKO` count; 5,111 UnityFS `.pak`, 13,839 `.cpak`), A-2 18,909. Every file's rebuilt size equals its index size, with 0 blocks missing or out of order. The BR style bundle `CAB-a017ff9a…` is file key `7ab3ec90e8c55324`, 27,893 bytes, 39 objects. SceneInfo bundles unreadable before: 15 of 23; after: 0 of 23. Readable named `CODPostEffectProfile`s in A-1 rose from 17 to 44.
+- **Location**: `AssetBundle_base.pak` index nodes; `workspace/rebuilt/{A1,A2}_files.tsv`
+- **Interpretation**: The pack is a straightforward indexed container. E-0214's block-order caveat is withdrawn: the earlier undercounts (E-0089, E-0214) came from the dropped last blocks. Any carve from the old `workspace/decoded/*.bin` streams that crossed a file boundary may contain stray bytes. E-0206's Uber comparison stands: both `Shader` objects decompressed to their `SZSK`-declared sizes and match byte for byte. Re-deriving it from the rebuilt files would make it exact.
+- **Relates to**: Q-0; E-0009, E-0010, E-0024, E-0025, E-0089, E-0206, E-0214; issue #115
+
+### E-0221: Re-census on rebuilt bundles: default ACES everywhere except front end, Winner Circle and one `graphicStyles_EN` profile; MP and DMZ scenes bind one profile; BR style differences named by field
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session; census by a delegated agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2, Q-6
+- **Artifact**: E-0220's rebuilt A-1/A-2 Main files; A-1.1 `global-metadata.dat` and A-1.2 `libunity.so` for field tables (`s_Il2CppMetadataRegistration.types` at VA `0x0fcc19e0`, E-0188)
+- **Method**: Field labels rest on a layout that sums to 232 words with consistent bool/curve slots, which is a structural check, not a name-by-name proof (hence L2). UnityPy 1.25.4 on SceneInfo objects; a structural `CODPostEffectProfile` scan (`aces_a..d == aces_pack`). Word→field layout built from this build's IL2CPP field definitions (10-byte rows) and type table. It sums to exactly 232 words; every bool slot holds 0/1 across all 46 A-1 and 45 A-2 profiles, and curve headers read correctly. Primitive types were assigned by field name and confirmed against the data.
+- **Observation**: Scenes: BR maps list `graphicStyles` = path IDs 13 `01AW`, 31 `01BO`, 33 `02MW`, 34 `03RH`, 32 `01WZ`, and `graphicStyles_EN` = 45 `01AW`, 46 `01BO_Back`, 47 `02MW` (+32 in some); BR_GW swaps style 0 for `BR_4K_GW`; BR_AlchemyStars uses `01AlchemyStars` as style 1; BR_Night and SevenDay list one profile. MP Crash, NukeTown, NukeTown BO6, FiringRange BO4 and TrainingGround each list one profile. No SceneInfo references `DynamicScene_DMZ_PostEffectProfile`. `postEffectProfile_Night` = `Nightvision-Effect Profile` on BR Light, Fortress, Carnival_CN, GW and CodeTA, and on MP Crash. ACES: `17.928499, 0.214285, 17.3571, 4.21428`, whitePoint 50, on every profile except GameFrontEnd (`11.85357, 0.410767, 11.04023, 3.768189`, 4.65), WinnerCircle (`1.429277, 0.70248, 1.367991, 0.794256`, 5.16), and `02MW` path 47 in `graphicStyles_EN` (`8.516916, 0.4874, 8.098456, 2.253132`, 5.09). Profiles present in both builds are identical (A-2 shifts path IDs ≥31 by +1). Word blocks: BCGS 0–33, Exposure 34–64, ACES 65–85, Bloom 86–100, GaussianBloom 101–134, SimpleBlur 135–136, RadBlur 137–142, Distort 143–148, Godray 149–157, CharacterMotionBlur 158–161, WaterWave 162–165, CSAEConfig 166–206, SSAO 207–216, LobbyDof 217–226, VulkanVRS 227–231. BR style differences outside BCGS: w47 `Exposure.probeForwardDistance`, w90 `Bloom.iterations_foe`, w138 `RadBlur.m_radBlurStrength` (RadBlur off), w144–148 `Distort` strength/tiling/offset, w150–152 `Godray.mGodrayColorTint` (02MW only), w168–174 `CSAEConfig` percents/EV/speeds (01BO only; CSAE off, w166 = 0).
+- **Location**: `workspace/rebuilt/census/` (`{A1,A2}.sceneinfo.json`, `aces_table.txt`, `fieldlist_A1.txt`, `br_styles_wordmap.txt`)
+- **Interpretation**: In the `graphicStyles` list, BR styles differ in BCGS, distortion and godray tint, plus non-colour tuning; never in ACES or exposure EV. The CSAE (auto-exposure) block is disabled in all five, so E-0217's GPU auto-exposure is off for these BR styles. That corrects E-0214's guess that w47/w90 were colour-relevant. The `graphicStyles_EN` list is a different set: its `02MW` uses a different ACES curve and its `01AW` a different `exposureEV`. When the game picks `_EN` (`GetUsedGraphicStyles`, E-0190) decides which curve a Filter Lab preview should use. MP and DMZ have no per-style profiles in their scenes, so their Graphic Style choice likely reaches the grade another way (likely the BCGS override, E-0210/E-0216), not by profile swap.
+- **Relates to**: Q-2; Q-6; E-0029, E-0088, E-0089, E-0188, E-0210, E-0214, E-0216, E-0217, E-0218, E-0220; T-23; issue #115
+
+### E-0222: Corrections to E-0089 (profile census count) and E-0158 (ConstrainKeys repair condition and addresses), recorded without editing those entries
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2, Q-3
+- **Artifact**: A-1.9 `global-metadata.dat`, A-1.10 `libunity.so`, A-1.4 Main pack (via E-0220's rebuilt files)
+- **Method**: Cross-reference of E-0212, E-0220 and E-0221 against the earlier entries; no new reads.
+- **Observation**: E-0089 counts 14 inline Main `CODPostEffectProfile`s. On E-0220's rebuilt files, E-0221 reads 44 named profiles in A-1 (46 structural matches). E-0158 states the `ConstrainKeys` repair as a `<` test and cites `0x9983058`–`0x9983098` and an `fmin` at `0x9983148`. E-0212 reads a `≥`-triggered repair (equal neighbours are repaired; A-2 body plus A-1's readable tail), with the clamp as `fcmgt`/`bit` at `0x998317c`–`0x998318c`, and the cited range holding other code.
+- **Location**: E-0089, E-0158; E-0212, E-0220, E-0221
+- **Interpretation**: E-0089's count is an undercount caused by the pre-E-0220 decoder dropping each file's last block; its ACES values are unaffected and agree with E-0221. E-0158's clamp limits stand, but its repair condition and addresses should be read from E-0212. Both earlier entries stay as written (rule 4).
+- **Relates to**: E-0089, E-0158, E-0212, E-0220, E-0221
+
+### E-0223: On rebuilt files: E-0206's Uber identity holds, the auto-exposure compute shaders are identical in both builds, and GPU auto-exposure (CSAE) is enabled in 10 A-1 profiles, none of them a BR style, night, DMZ or front-end profile
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session; census by a delegated agent, file locations and hit counts re-checked in the main session)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: E-0220's rebuilt A-1.4 / A-2.3 Main files (`workspace/rebuilt/{A1,A2}_files.{bin,tsv}`)
+- **Method**: E-0221's word labeller applied per profile. CSAEConfig's position follows from the profile's sub-setting order: index 11 → `+0x20 + 11·8 = +0x78`, `enabled` at `+0x10` (E-0217's gate), checked by arithmetic, not name by name. Shader objects carved from the rebuilt bundles and hashed. `grep -obaF` for the E-0208 names over the rebuilt files, with offsets mapped back to file, node and object.
+- **Observation**: **Uber**: `CAB-868ac26f…` is file `ba75980608414c34` (`_LUJE_FGPJMT.pak`; A-1 118,819,891 bytes). Path ID 26 is `CODM/PostEffect/Uber`, 756,508 bytes, SHA-256 `c2d0d895…ac68` in both builds. Of 261 uniquely named shaders in the bundle, 216 match and 45 differ (water, particles, terrain, HUD, legacy diffuse). All 26 `CODM/PostEffect/*` shaders match. The only colour-related difference is `Unlit/Transparent Colored DeACES 1PWeapon`. **Auto-exposure**: all 66 hits per build sit in file `17b3b4a7a590ee7c` (`_LUJE_ZFUCPRMJ.pak`, node `CAB-17805d70…`), in two ComputeShader objects: `ExposureHistogram` (53,712 bytes, `KEyeHistogram`) and `AutoExposure` (569,364 bytes, `_ExposureParams2`, `ExposureCurveTexture`, `KAutoExposureAvgLuminance`). Each is identical across builds. **CSAEConfig.enabled = 1** in: BR_City4K `_OUT_Event` and `_OUT_Verdansk`; MP_NukeTown_BO6 `_in`/`_out` (A-1 only); MP_FiringRange_BO4 `NEW_OUT`; MP_TrainingGround_New; MP_Zoo_CW_OUT; lobby ScenesRoot_LazarusYZK, Team_City4K and YGX_EventMinigame. It is 0 in all BR `graphicStyles`/`_EN` profiles, BR night and anniversary profiles, Crash, NukeTown, DynamicScene_DMZ, Nightvision, GameFrontEnd, WinnerCircle and Zombie. Values agree for every profile present in both builds. In 3 profiles the field sits at word 170, not 166, because their exposure curve has more keys.
+- **Location**: `workspace/rebuilt/census/`; rebuilt files `ba75980608414c34`, `17b3b4a7a590ee7c`
+- **Interpretation**: E-0206 now rests on exact files, and E-0208's "ships in both builds" is confirmed with object names. GPU histogram auto-exposure (E-0217) can run only in those 10 profiles, on high tiers with compute support. That includes some MP maps (NukeTown BO6, FiringRange, TrainingGround, Zoo) but no BR Graphic Style, so for most BR play the exposure in front of ACES is the CPU-set value (E-0059, E-0187). Crash, NukeTown and FiringRange `NEW_IN` set the Exposure block's `m_UseAutoExposure` = 1 with CSAE off; whether that is a CPU auto path is not traced. E-0221's fixed "w166" index holds only for 2-key exposure curves.
+- **Relates to**: H-7; Q-2; E-0059, E-0168, E-0187, E-0206, E-0208, E-0217, E-0220, E-0221; T-32
+
+### E-0224: A-1's backbuffer is not an sRGB surface on GLES3 or Vulkan, so the display sees Uber's single `pow(1/2.2)` (gamma 2.2)
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session; trace by a delegated agent, EGL attribute lists re-read in the main session)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`), native `.text`/`.rodata`
+- **Method**: Capstone 5.0.7 and `llvm-objdump` on the EGL window-context and Vulkan swapchain code. Immediate and constant searches for `EGL_GL_COLORSPACE_KHR` (`0x309D`), `_SRGB_KHR` (`0x3089`), `GL_FRAMEBUFFER_SRGB_EXT` (`0x8DB9`) and the `VK_FORMAT_*_SRGB` values.
+- **Observation**: `eglCreateWindowSurface` is called from `WindowContextEGL` (around `0x3774ef0`; call sites `0x3775058`–`0x3777974`). Its normal attribute lists hold no colour-space attribute; the second form adds the protected-content pair `0x32C0, 1`:
+```
+0041d3d0  3086 3084 3038             ; RENDER_BUFFER=BACK_BUFFER, NONE
+0041d3e0  32c0 0001 3086 3084 3038   ; + PROTECTED_CONTENT_EXT
+```
+`0x309D` is used only on an HDR branch gated by `[ctx+0xa8]` (`0x3774ff0` → `0x3775320`), with value `0x3340` (BT2020_PQ). `0x3089` (sRGB colour space) is never used. Vulkan swapchain format choice (`0x37eed44`–`0x37ef040`) searches the same UNORM list (37, 44, 51, 23, 30) with `colorSpace` 0 on both colour-space branches, and never selects 43 or 50 (`*_SRGB`). An HDR probe tries 58, 64 and 97. `GL_FRAMEBUFFER_SRGB` (cap 6) is toggled at `0x3163ce0`/`0x3163ce8` and enabled at `0x376d03c`, which affects only sRGB-format attachments. The bytes `0x376c000`–`0x376cffc` don't disassemble (likely transformed on disk); per rule 1 they are recorded as present only.
+- **Location**: VAs and `.rodata` addresses above
+- **Interpretation**: An EGL surface without `EGL_GL_COLORSPACE_KHR` is linear (no hardware encode), and Vulkan picks UNORM swapchain formats, so on SDR devices the final image is Uber's `pow(x, 1/2.2)` applied once: a pure gamma-2.2 encode, not piecewise sRGB. Stock Unity 5.6 requests an sRGB surface in Linear projects, so this custom build appears to have removed that. With E-0215, the TonemappingRT path cancels and nothing encodes twice. HDR (BT2020 PQ) devices take a different path, not analysed. L3 needs a runtime capture of the surface format, or a known-pixel comparison. Two `LinearToSRGB` GLSL snippets (`.rodata 0x374ebc`, `0x3ae094`) have unresolved users.
+- **Relates to**: H-3; Q-2; E-0051, E-0099, E-0213, E-0215
+
+### E-0225: `graphicStyles_EN` is used whenever it is non-empty (no region test), so most BR maps use the `_EN` set; an out-of-range style index resets to 0, which makes MP styles 1–4 apply profile 0
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session; trace by a delegated agent, both branches re-read in the main session)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); E-0220/E-0221 rebuilt SceneInfo census
+- **Method**: `Bin`, Capstone 5.0.7 on plain pages; scene list lengths from `workspace/rebuilt/census/A1.sceneinfo.json`.
+- **Observation**: `SceneInfo.GetUsedGraphicStyles` (`0xb68af60`) and the index check in `SystemSetting.ApplyGraphicsStyle` (`0x66c494c`):
+```
+0b68afa4  ldp  x0, x8, [x19, #0x80]   ; graphicStyles, graphicStyles_EN
+0b68afa8  cbz  x8, #0xb68afb8
+0b68afac  ldr  w9, [x8, #0x18]        ; _EN.Length
+0b68afb4  csel x0, x8, x0, gt         ; _EN if Length > 0
+066c4a24  cmp  w20, w8                ; idx vs list length
+066c4a9c  bl   #0xad0bb98             ; GeneralError(fmt, idx, len)
+066c4aa0  mov  w20, wzr               ; idx = 0
+```
+There is no language, region or server test, only the standard hotfix stub. A null `list[idx]` also falls back to `list[0]` (`op_Equality`, `0x66c4b20`). In A-1, `_EN` is non-empty in 11 of 23 scenes: 4 entries (BR Light, Fortress, Carnival_CN, GW, CodeTA), 3 (Sandstorm, dusk, CodmKG, Foggy), 1 (Night, SevenDay). It is empty for Urban, SkiResort, AlchemyStars and all MP scenes. A-2 has the same count. `CheckGetInitProfile` (`0xbbab37c`–`0xbbab49c`) seeds the five Custom Color plan defaults from `GetUsedGraphicStyles()[i].BCGS`, padding with `[0]`.
+- **Location**: VAs above
+- **Interpretation**: On unpatched code, those BR maps grade from the `_EN` profiles, including `_EN`'s `02MW` with its own ACES curve (E-0221) and `01AW` with a different `exposureEV`. With 3–4 entries, a higher style index resets to `_EN[0]`. E-0221's "styles never change ACES" holds only for the plain `graphicStyles` list, so a Filter Lab preview of BR should use `_EN` where the map has one. MP scenes list one profile, so the style index has no colour effect there beyond profile 0 (plus a logged error). In MP all five plan defaults are profile 0's BCGS, and per-style colour in MP can come only from the Custom Color override (E-0210, E-0216). This corrects E-0190's "when localized" reading of `_EN`. Lead (L1): a `GraphicStyleCoverToMp` / `ColorLabForPVP` setting; its getter (`0x977000c`) is on a relocated page and its match-side consumer was not found. A server hotfix could replace either function at runtime.
+- **Relates to**: Q-6; E-0029, E-0190, E-0210, E-0216, E-0218, E-0221; T-23
+
+### E-0226: `m_UseAutoExposure` selects a CPU auto-exposure path that meters a light probe ahead of the camera, with a one-frame lag and no speed-based easing; this corrects E-0187's branch labels
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session; trace by a delegated agent, the luma step re-read in the main session)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.9 `global-metadata.dat`; A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`)
+- **Method**: `ExposureSetting` field offsets from the IL2CPP `fieldOffsets` table (`0x101373b0`), matching declaration order. `Bin` and Capstone 5.0.7 on `GetExposureScale` and the `AutoExposureProcessor` methods (`0x998607c`–`0x9987b40`). Icall identities (raycast, probe lookup, SH evaluate, curve) are inferred from argument shapes (L2).
+- **Observation**: Fields: `+0x14 exposureEV`, `+0x18 noTargetCamEV`, `+0x1c useRealCameraParameter`, `+0x20/24/28` shutter/ISO/aperture, `+0x2c m_UseAutoExposure`, `+0x30 neutralGrey`, `+0x34/38` max/minDynamicEv, `+0x3c/40` lit2dark/dark2lit speed, `+0x44 probeForwardDistance`, `+0x48 probeHitBackwardOffset`, `+0x55 isUseCurve`, `+0x58 curve`. `GetExposureScale` (`0xb814ed4`): if `m_UseAutoExposure` is set and the manager is null or its `EnableAutoExposureInCurrentScene` (`+0x74`) is set, it runs `CopyFromSetting` (`0x99879d4`) then `PerFrameUpdateAutoEv` (`0x9987038`). Else, if `useRealCameraParameter` is set, it uses `CalculateExposureParam` (E-0059). Else `Exp2(exposureEV)`. `PerFrameUpdateAutoEv` sets the observe point to the camera position + horizontal forward × `probeForwardDistance` (optionally pulled back by a raycast), evaluates the light-probe SH there, and takes Rec.601 luma:
+```
+09987630  ldr   s0, [x8, #0x24]      ; G
+09987634  ldr   s1, [x9, #0x64c]     ; 0.587
+0998763c  ldr   s2, [x9, #0x828]     ; 0.299
+0998764c  fmadd s0, s1, s2, s0       ; + 0.299·R
+09987654  ldr   s2, [x9, #0x360]     ; 0.114
+0998765c  fmadd s8, s1, s2, s0       ; + 0.114·B -> lum
+```
+Target without a curve: `clamp(1/lum, 2^minDynamicEv, 2^maxDynamicEv)`. With `isUseCurve` (and `lum > 0.01`): `1/(1.2·2^curve(log2(lum·100/18)))`, with no clamp. Output is the previous frame's target × `neutralGrey` (`current = target` at entry, `0x99870a8`; return `0x9987938`). The speed fields are written only by `CopyFromSetting` and never read.
+- **Location**: VAs above
+- **Interpretation**: Profiles with `m_UseAutoExposure` = 1 and CSAE off (Crash, NukeTown, FiringRange `NEW_IN`, E-0223) meter scene brightness from baked light probes ahead of the player, not from rendered pixels. The value steps from frame to frame (one-frame lag) with no adaptation speed, then passes through E-0187's `CalcExposureParam` clamp into `_CameraExposure`. This corrects E-0187's labels: `[+0x1c]` is the physical-camera mode, not "auto", and `[+0x2c]` is the auto mode. It bears on T-33: brightness changes come from probe lighting at the observe point, as discrete steps. Whether the scene enable flag is on at runtime in those maps is open (its setter has no direct `bl` caller).
+- **Relates to**: H-7; Q-2; E-0059, E-0187, E-0208, E-0217, E-0223; T-31, T-33
+
+### E-0227: `GraphicStyleCoverToMp` stores a player pref (`ApplyColorLabToPVP`) that only `MatchGameUIScene.HasCustomColorProfile` reads in PVP; MP keeps its own plan index over a shared `MP_PlanProfiles{n}` store
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session; trace by a delegated agent, `HasCustomColorProfile` re-read in the main session)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-1, Q-6
+- **Artifact**: A-1.9 `global-metadata.dat`; A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`)
+- **Method**: `Bin`, Capstone 5.0.7. The getter and setter page `0x9770` is relocated: it is stored at `0x9780000` (+0x10000, XOR `0x9E`), the only class-0 candidate that decodes to valid prologues at 10 of 18 method entries. This was done under the owner-authorised last-resort clause (E-0211's method), and is one view only.
+- **Observation**: Getter `0x977000c` caches `GetCurrentPlayerBool("ApplyColorLabToPVP", false)` (literal slot `0x10591ce0`). The setter `0x97700d8` writes the pref and sends a UI event; it copies no plan index. Its direct callers are settings UI only; `RestoreSettingsByType_Base_System` resets it to false, and `SetCoverToMpState` (`0xe5583fc`) enables the toggle only when the BR plan index ≠ 0. On the match side, `HasCustomColorProfile` (`0x7e17018`) returns the pref in PVP, else `get_IsInOpenWorldGame`:
+```
+07e170c4  adrp x8, #0x10591000
+07e170cc  ldr  x1, [x8, #0xce0]      ; "ApplyColorLabToPVP"
+07e170d0  mov  w2, wzr               ; default false
+07e170dc  b    #0x9ac79bc            ; GetCurrentPlayerBool
+```
+`OnChangeColorStyle` selects the plan via `GetGraphicStylePlanIndex` (`0x9763ddc`: PVP → `PvpGraphicStylePlanIndex`, BR → `BrGraphicStylePlanIndex`, DMZ separate) and does not read the pref. Plan BCGS is loaded from `"{0}PlanProfiles{1}"` with `{0}` = `"MP_"` (set in `BRColorLabController..ctor`, `0xbbaac1c`/`0xbbaacd0`; no other store found).
+- **Location**: VAs above
+- **Interpretation**: The toggle does not copy the BR plan index into MP. The five plan profiles appear shared across modes, but each mode keeps its own selected index. The pref only changes what `HasCustomColorProfile` reports in PVP; that method has no direct `bl` callers (likely a virtual or delegate call), so what it gates is unread. An in-game check (toggle on, BR plan 2, MP plan 0) would settle the user-visible effect.
+- **Relates to**: Q-1; Q-6; E-0149, E-0153, E-0210, E-0211, E-0225
+
+### E-0228: The HDR output path (EGL BT2020_PQ / Vulkan HDR swapchain) is gated by a native `m_EnableTrueHDR` flag with no managed setting, and no shader applies a PQ encode
+- **Date**: 2026-11-26
+- **Contributor**: Claude Code (owner's session; search by a delegated agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.10 `libunity.so`; E-0206/E-0223 Uber programs; E-0220 rebuilt files (A-1 and A-2)
+- **Method**: String and xref search in native `.text`/`.rodata`; float32-word search for the ST2084 constants (`0.1593017578125`, `78.84375`, `0.8359375`, `18.8515625`, `18.6875`) across the extracted shaders, rebuilt files and `libunity.so`; metadata name search.
+- **Observation**: E-0224's `[ctx+0xa8]` is `m_EnableTrueHDR`: the log "[EGL] WindowContextEGL::m_EnableTrueHDR true" (`.rodata 0x3a978d`) prints under it at `0x37752a0`. In the EGL code it is only ever written as zero (constructor `0x3774b20`, reset `0x3775ef8`). Vulkan's equivalent is `[swapchain+0x106]` (`0x37eed24`), the `hdr` argument of `InitializeOrResetSwapChain` (reached through a thunk at `0x37aee10` with no direct callers); HDR metadata is set at `0x3804710`. The metadata has no TrueHDR or output-HDR setting (`EnableHDR`/`allowHDR` are camera render targets). None of the five PQ constants appears in any Uber or other GLES3 program, and at most one appears as a float32 word in any searched file (likely by chance).
+- **Location**: VAs above
+- **Interpretation**: HDR display output is a platform-level switch outside the game's colour settings. No pass replaces Uber's `pow(1/2.2)` with a PQ encode, so if the PQ surface were enabled, the gamma-2.2 image would be sent to it unconverted (an inference). On SDR devices, E-0224's single gamma-2.2 result stands. What sets the flag, and code-built immediates of the PQ constants, were not checked.
+- **Relates to**: H-3; Q-2; E-0213, E-0215, E-0224

@@ -51,7 +51,7 @@ The Thursday analysis gate in [AGENTS.md](AGENTS.md) rule 6 — no first decompi
 ## Getting started
 
 ```bash
-git clone https://github.com/kuletxcore/CODM-research && cd CODM-research   # plain git, no LFS needed
+git clone --single-branch --branch main --depth 1 https://github.com/kuletxcore/CODM-research && cd CODM-research   # main only, no history: other branches carry several GB of chunks and media
 scripts/assemble_apk.sh            # A-1 base.apk + arm64 split -> workspace/apk/splits/, hash-checked
 scripts/assemble_apk.sh --packs    # also the Main/Patch1/Config asset packs (~1.6 GB more), for shader/LUT work
 python3 scripts/check_evidence.py  # run before every push; CI runs it too
@@ -77,7 +77,7 @@ Out of scope, and not accepted here:
 
 ## Game files (private repo only)
 
-This repository is **private**. So that sandboxed agents (Arena and others) can work without file-host access, it carries A-1's two code splits, `base.apk` and `split_config.arm64_v8a.apk`, as chunks under `apk/A-1/`. Rebuild and verify them with `scripts/assemble_apk.sh`. **The repo must not be made public while `apk/` exists**; to publish the research, remove `apk/` and purge it from history first. Nothing else from the game is committed, and no copy is hosted anywhere else. Everything derived from the game (assembled APKs, `.so` files, extracted assets, decompressed packs) stays in `workspace/`, which is git-ignored.
+This repository is **private**. So that sandboxed agents (Arena and others) can work without file-host access, it carries A-1's two code splits, `base.apk` and `split_config.arm64_v8a.apk`, as chunks under `apk/A-1/`. Rebuild and verify them with `scripts/assemble_apk.sh`. Since 2026-11-26 it also carries the Garena 1.6.59 comparison build (A-2: base, arm64 split and the Main/Patch1/Config packs) as chunks under `apk/A-2/`, rebuilt with `scripts/assemble_apk_a2.sh`. **The repo must not be made public while `apk/` exists**; to publish the research, remove `apk/` and purge it from history first. Nothing else from the game is committed, and no copy is hosted anywhere else. Everything derived from the game (assembled APKs, `.so` files, extracted assets, decompressed packs) stays in `workspace/`, which is git-ignored.
 
 ## Contributing
 
