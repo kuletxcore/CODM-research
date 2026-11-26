@@ -5962,3 +5962,48 @@ For the shipped Apex/Cranked code `0_1_30_300_1000_1500_176_130_240_1000_190_130
 - **Interpretation**: The CPU path trusts the UI's `[0,2000]` raw range and only caps each key before the master fold; the sum is allowed to exceed the per-key ceiling and to go negative. A preview that clamps the sum to `[0,2]` will under-tint on a code that puts `100` saturation in both Simple and a band (e.g. `0_1_30_300_1000_1500_0_0_0_2000_0_0_0_2000_0_0_0_2000_0_0_0_2000` → shipped `key0.w=3`, clamped port gives `2`), and will hide the `key.w<0` sign-flip that `lerp(L,rgb,w)` can use to invert chroma. The panel never writes `2000+2000` in normal use, but the parser (`E-0150`) accepts it and `GetRuntimeKeyValue`/`ApplyMaster` would execute it.
 - **Relates to**: H-6; E-0046, E-0150, E-0158, E-0178, E-0205, E-0212; T-67 (#175)
 
+### E-0325: `UnityEngine.Color.HSVToRGB` is the stock HSV wheel — eight swatches are Red/Orange/Yellow/Lime/Cyan/Blue/Purple/Magenta with no biased index
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, H-4
+- **Artifact**: A-1.9 `global-metadata.dat` (`4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4`); A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`)
+- **Method**: `scripts/assemble_apk.sh` → `workspace/apk/x/` (A-1.1+A-1.2); `tools/coi/elf_meta LibUnity` (lief 0.12.3 + capstone 5.0.7, XOR `0x9E` pages `0x0/0x1/0x2/0xF` per E-0061) dumps `0xaa46700` 0x250 bytes; `scripts/hsv_sector_table.py --selftest` re-emulates the `frintm`/`fcvtms`/`fmsub` case blocks in `f32` and compares to `scripts/grade_reference.py hsv_to_rgb` (the same `f32` wheel E-0047 uses when `temperature=None`).
+- **Observation**: The method at file `0xaa10a8c` (VA `0xaa46700`, `Color.HSVToRGB(float H,float S,float V,bool hdr)`) is a straight sector table: `H*6`, `i= floor(H*6)` (fcvtms), `f= H*6 - floor`, `p=V*(1-S)`, `q=V*(1-S*f)`, `t=V*(1-S*(1-f))` via `fsub`/`fmsub`/`fmul`, then a branch ladder that returns `(V,t,p) (q,V,p) (p,V,t) (p,q,V) (t,p,V) (V,p,q)` for `i=0..5`, with `-1≡5` and `6≡0` wraps and out-of-range `i` falling to `(0,0,0)` when `hdr==false` (the `tbz w1` gate at `0xaa46780` and the `movi d1/d2/d4` zero blocks). No lookup table is indexed and no constant biases the switch. At `S==0` it returns `(V,V,V)` and at `V==0` it returns `(0,0,0)`, both before the switch. Re-emulation in `f32` matches `hsv_to_rgb` for all 256 hue steps and for the eight `S==1` swatches: `0 Red (1,0,0)` L601 `0.299`, `1 Orange (1,0.75,0)` `0.739`, `2 Yellow (0.5,1,0)` `0.737`, `3 Lime (0,1,0.25)` `0.616`, `4 Cyan (0,1,1)` `0.701`, `5 Blue (0,0.25,1)` `0.261`, `6 Purple (0.5,0,1)` `0.264`, `7 Magenta (1,0,0.75)` `0.385`. `Hue 0 Tint 1000` is Red, not Yellow, and `Hue 0..1000 Tint 0` is white for any hue; `|H|>1166` (`H raw 1000` is `H=1.0` exactly `(1,0,0)`, `1.2` is `0,0,0` black) with `S>0` follows E-0157. Partial-tint `H=0 S=0.5 V=1` gives `(1,0.5,0.5)` via `fsub s6=1-S; fmul s0=s6*V; fmsub t=1-S*(1-f)` and `fmsub q=1-S*f`, equal to the reference. Therefore the web port needs no permutation table and `docs/FILTERLAB_MODEL.md` §2.3's old colours `(1,0.84,0)/(0.59,1,0)/(0,1,0.42)` (best-fit `s≈0.86-0.97`, residual `0.03-0.14`) are not a reading of this method.
+- **Location**: A-1.10 `il2cpp` `0xaa46700`–`0xaa46930` (file `0xaa10a8c`), `.rodata` immediates `6.0`/`1.0` at `0xaa46728`/`0xaa4674c`
+- **Excerpt**:
+```
+aa46748 frintm s2, s0          ; s2=floor(H*6)
+aa46750 fcvtms w9, s0           ; w9=i
+aa4676c fmsub s5, s1, s5, s3    ; s5=1-S*(1-f)
+aa46770 fmul s5, s5, s4         ; t=V*(1-S*(1-f))
+aa46808 fmsub s1, s1, s2, s3    ; s1=1-S*f
+aa46814 fmul s2, s1, s4         ; q=V*(1-S*f)
+aa46824 fmov s4, s3             ; case -1: R=V
+aa468a4 fmov s4, s0             ; case 3: R=p
+aa468c4 cmp w9, #5              ; 5 wraps to -1
+```
+- **Interpretation**: The shipped converter is the stock Unity HSV wheel compiled without a table; the earlier "biased index" was a misread of the branch ladder, and the Filter Lab screenshot fit that shifted Yellow to slot 3 is orthogonal to it. For Apex/Cranked `0_1_30_300_1000_1500_176_130_240_1000_190_130_-40_980_131_310_220_1020_0_0_0_1000` the `temperature=None` keys `(1.1367,1.1663,0.8828,0.98)`/`(0.2535,0.1412,-0.0421,0.04)`/`(-0.1593,-0.0675,0.2381,-0.02)` (E-0047, `HOW_IT_WORKS.md` §3) are exactly this wheel; the shipped `6500 K` column `(1.1782,1.1404,0.8992,0.98)` is E-0323's multiply. A preview that permutes sectors to get Yellow at `Hue 0` will mis-tint every code.
+- **Relates to**: H-4, H-5, Q-2; E-0046, E-0047, E-0157, E-0298, E-0299, E-0323, E-0324; docs/FILTERLAB_MODEL.md §2.3, §3 H-12; T-66 (#176)
+### E-0326: Generator PR #44's paired Range clamp can make the Midtones coefficient negative on a code its own decoder accepts
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-3, H-8
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); A-1.9 `global-metadata.dat` (`4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4`); companion `kuletxcore/CODM-share-code-generator` PR #44 `ff756ea` (`src/lib/codm.ts` `packedKeys`)
+- **Method**: `scripts/grade_reference.py` (`key_lerp`/`range_keys`, `E-0212`'s `+0.01` `≥`-repair in `f32`) vs the generator's `packedKeys` at `ff756ea` (`s0=R0/1000, s1=max(R1/1000,s0+1e-6), h0=R2/1000, h1=max(R3/1000,h0+1e-6)`, two independent pairs, `ramp=(1/(s1-s0),-s0/(s1-s0),1/(h1-h0),-h0/(h1-h0))`); both evaluated in `f64` and `f32` for the denominators, then `w1=saturate(L*x+y)`, `w2=saturate(L*z+w)`, `mid=w1-w2`. Reproducer `scripts/range_negative_weight.py --selftest` grades the single accepted code `0_1_500_1000_600_700_0_0_0_1000_0_1000_0_1000_333_1000_0_1000_666_1000_0_1000` (shadows red, mid green, bright blue, all fields `0..1000` so `decode` at `ff756ea` returns non-null) and a neutral control; `scripts/hsv_sector_table.py` confirms the keys themselves are correct.
+- **Observation**: Shipped repair is four-edge sequential: `d=R0/1000,m0=R1/1000,m1=R2/1000,b0=R3/1000` clamped to `[lo,5]` then `if d≥m0 m0=d+0.01; if m0≥m1 m1=m0+0.01; if m1≥b0 b0=m1+0.01`; `keyLerp=(1/(m0-d),-d/(m0-d),1/(b0-m1),-m1/(b0-m1))`. For `500,1000,600,700` shipped gives `d=0.5,m0=1.0,m1=1.01,b0=1.02` → `keyLerp=(2.0,-1.0,100.0001,-101.0001)`; generator gives `s0=0.5,s1=1.0,h0=0.6,h1=0.7` → `keyLerp=(2.0,-1.0,10.0,-6.0)`. At scene-linear luma `L=0.65` (the `L` that `luma709` evaluates the ramps on, E-0050) shipped has `w1=0.30,w2=0.00,mid=+0.30`; generator has `w1=0.30,w2=0.50,mid=-0.20`. With the code's keys (`key0=(0.299,0,0,1)`, `key1Delta=(-0.298,0.588,0,0)`, `key2Delta=(-0.001,-0.587,0.116,0)`, E-0046/E-0176 in `f32`) the interpolated key is `(0.210,0.176,0.000,1.0)` shipped vs `(0.209,-0.117,0.058,1.0)` generator: green sign-flips and blue appears, because `key = key0 + w1*key1Delta + w2*key2Delta` uses `w2>w1`. At `L=0.8` the mid is `+0.60` vs `-0.40`. The default Range `30,300,1000,1500` gives `mid=+1.0` at `L=0.65` in both models (negative control), and the overlapping case `30,1200,1000,1500` gives shipped `mid=+0.53` vs generator `mid=+0.53` at `L=0.65` but `mid=+1.0` vs `+0.40` at `L=1.2`; the `500,1000,600,700` overlap is the minimal cross-pair inversion inside the editor domain.
+- **Location**: A-1.10 `il2cpp` `0x9983504` (`CalculateShaderUniformData`) `0x9983a00`–`0x9983b80` clamp+repair, `0x9983c00`–`0x9983d00` `keyLerp` build; `0x348e2b4` native CCT not on this path; companion `codm.ts` `ff756ea` `packedKeys` `s1=max(...,s0+1e-6)`/`h1=max(...,h0+1e-6)`
+- **Excerpt**:
+```
+R0/1000 -> d, R1/1000 -> m0, R2/1000 -> m1, R3/1000 -> b0
+if d >= m0: m0 = d + 0.01
+if m0 >= m1: m1 = m0 + 0.01
+if m1 >= b0: b0 = m1 + 0.01
+keyLerp = (1/(m0-d), -d/(m0-d), 1/(b0-m1), -m1/(b0-m1))
+w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
+```
+- **Interpretation**: The generator's independent-pair regularisation was fitted to the default Range (where `h0=1.0 ≫ s1=0.3` so no overlap shows) and matches shipped there, but it does not enforce `m0<m1` or `m1<b0` across the two pairs, so it can invert the middle band's order and give `w1-w2<0` where the shader guarantees `w1≥w2` (the `+0.01` chain makes `t2≤t1`, FILTERLAB_MODEL.md §3 H-8 update). A preview that uses `packedKeys` will tint an accepted custom code negatively in the midtones; the fix is to use the four-edge repair and `key0=W(dark)` / `key1Delta=W(mid)-W(dark)` / `key2Delta=W(bright)-W(mid)` exactly.
+- **Relates to**: H-8, Q-3; E-0045, E-0047, E-0050, E-0158, E-0176, E-0212, E-0216; T-69 (#180)
