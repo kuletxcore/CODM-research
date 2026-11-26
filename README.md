@@ -18,6 +18,7 @@ This is the companion to [CODM Filter Lab](https://github.com/kuletxcore/CODM-sh
 | [docs/IMPORT_FLOW.md](docs/IMPORT_FLOW.md) | How to apply a Filter Lab share code in game (owner- and site-provided context, E-0037 to E-0041): the site's seven steps, confirmed by the owner. Recordings and screenshots are not in the repo. |
 | [docs/PREPWORK.md](docs/PREPWORK.md) | What the analysis environment needs, and what was verified on 2026-11-23. |
 | [docs/DECOMPILATION_PLAN.md](docs/DECOMPILATION_PLAN.md) | The runbook for the first analysis pass on the 1.0.60 APK. |
+| [docs/RUNTIME_CHECKLIST.md](docs/RUNTIME_CHECKLIST.md) | The device-only checks left after the code reads: surface format, live exposure, import tests, and what a T-34 calibration pair must contain. |
 | [docs/sources/videos.md](docs/sources/videos.md) | Notes from the two REA videos that started this project. |
 | [docs/AGENT_PROMPT.md](docs/AGENT_PROMPT.md) | A copy-paste prompt that onboards any coding agent. |
 | [SECURITY.md](SECURITY.md) | How to report a leak, and security review guidelines for every PR. |
