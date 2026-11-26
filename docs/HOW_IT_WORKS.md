@@ -90,7 +90,9 @@ Apex (Cranked), default white balance (E-0047):
 **The table above is the white-balance step omitted** (L3, E-0302). Re-evaluated with the fold the code
 always applies at the 6500 K default, the same Apex code gives `key0 = (1.1782, 1.1404, 0.8992, 0.9800)`,
 `key1Delta = (0.2628, 0.1381, −0.0429, 0.0400)`, `key2Delta = (−0.1651, −0.0660, 0.2426, −0.0200)` and
-the same `keyLerp`. Reproduce both columns with `workspace/venv/bin/python scripts/master_wb_math.py`.
+the same `keyLerp`. Run through the shader's own order on a 512-patch sweep the change is at most 3 8-bit
+levels (mean 1.8), a warm shift rather than noise, and `keyLerpData` is untouched. Reproduce both columns with
+`workspace/venv/bin/python scripts/master_wb_math.py`.
 
 ## 4. Per-pixel colour (the Uber shader)
 
