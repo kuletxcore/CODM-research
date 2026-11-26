@@ -3905,3 +3905,27 @@ Target without a curve: `clamp(1/lum, 2^minDynamicEv, 2^maxDynamicEv)`. With `is
 - **Location**: VAs above
 - **Interpretation**: HDR display output is a platform-level switch outside the game's colour settings. No pass replaces Uber's `pow(1/2.2)` with a PQ encode, so if the PQ surface were enabled, the gamma-2.2 image would be sent to it unconverted (an inference). On SDR devices, E-0224's single gamma-2.2 result stands. What sets the flag, and code-built immediates of the PQ constants, were not checked.
 - **Relates to**: H-3; Q-2; E-0213, E-0215, E-0224
+
+### E-0234: The crop scorer recovers a known one-channel perturbation in a two-pixel control
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (coding agent)
+- **Level**: L2
+- **Status**: supported
+- **Question**: Q-2 (T-34 measurement tooling)
+- **Artifact**: n/a (tooling)
+- **Method**: Python 3.11.2 (standard library only): `python3 -m unittest discover -s scripts -p 'test_score_filter_crop.py'`. The fixture feeds two identical `(80,100,120)` RGB pixels to the CLI, then raises only the observed second pixel's green byte by 12. It also round-trips all five PNG row filters and checks CRC/RGBA rejection.
+- **Observation**: The unchanged baseline and both quantized model predictions report `mae_rgb` `(0,6,0)`, overall `mae` 2, and `max_abs` 12 for the control. All five tests pass.
+- **Interpretation**: This checks raw-byte decoding, CLI scoring and aggregate denominators for synthetic inputs only. It does not measure game footage or establish either model's accuracy on a profile.
+- **Relates to**: E-0193 (model comparison); T-9 remains unvalidated against matched frames; T-34.
+
+### E-0235: Crop scorer parses share-code field 1 as an Int32 but does not treat its value as an enable flag
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (coding agent)
+- **Level**: L2
+- **Status**: supported
+- **Question**: Q-2 (T-34 measurement tooling)
+- **Artifact**: n/a (tooling)
+- **Method**: Python 3.11.2 (standard library only): `python3 -m unittest discover -s scripts -p 'test_score_filter_crop.py'`. The synthetic test varies field 1 across `0`, `-2147483648` and `2147483647`, then checks the returned model settings; it also checks rejection above signed Int32.
+- **Observation**: `settings()` returns identical model groups and ranges for all three in-range field-1 values. It rejects `2147483648` as outside Int32.
+- **Interpretation**: This records a scorer correction, not a new A-1 read. Ignoring field 1's value follows E-0156/E-0180: the game checks key presence rather than treating this integer as an enable flag. The scorer does not treat Filter Lab's old `enabled` label as model input.
+- **Relates to**: E-0156, E-0180; T-34.
