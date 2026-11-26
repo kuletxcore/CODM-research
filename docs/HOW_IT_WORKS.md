@@ -152,6 +152,7 @@ Filter Lab (and any web preview) grades **already-tonemapped LDR screenshots**. 
 | HUD coverage | L1: scene only, not HUD | E-0067 |
 | Quality / API variants | L3: GLES=Vulkan variant set; grade always with ACES; `ONEPASS_TONEMAPPING` strips both | E-0069, E-0070 |
 | Malformed-code toast | L1: "Invalid Share code" | E-0065, E-0068 |
+| Profile transitions (mid-blend frames) | L3: only the style/trigger-zone component ramps `t`; style switches and apply snap; blend is over keys, not uniforms | E-0219, E-0285 to E-0287 |
 | Match against game screenshots | not done (would be L4) | — |
 
 ## 7. What's still unknown

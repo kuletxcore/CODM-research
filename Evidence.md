@@ -87,6 +87,7 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 | H-8 | Range handles are positions in linear light; with the default highlights range (1000, 1500) the Highlights group has no effect. | L3 supported for the ramps, qualified for default Highlights: linear `saturate` ramps on Rec.709 luma (`1/(midMin−darkMax)` and `1/(brightMin−midMax)` in E-0186); default Highlights weight 0 for every *un-bloomed* LDR pixel (E-0050, E-0054), but bloom is added before the grade and the sum is not clamped, so luma can exceed 1 (E-0071) | E-0003, E-0021, E-0045, E-0047, E-0050, E-0054, E-0071, E-0185, E-0186 |
 | H-9 | The game is built on Unity with IL2CPP, so filter logic splits between C# (compiled native code + `global-metadata.dat`) and shaders/LUTs in asset bundles. Refined by E-0008: there is no `libil2cpp.so`; the compiled code is most likely inside a 275 MB `libunity.so`. | L2 | E-0004, E-0008, E-0010, E-0011, E-0025, E-0026, E-0061 |
 | H-10 | The filter is built on Unity's own "Shadows, Midtones, Highlights" colour adjustment (which also has 4 range values: shadows start/end, highlights start/end), probably baked into a LUT. | L3 refuted for the displayed path: no LUT sampler in `Uber` or in any of `CODPostEffectProfile`'s 15 sub-settings (E-0050, E-0188), custom BCGS uniforms (`key0`, `key1Delta`, `key2Delta`, `keyLerpData`, E-0177) into `Uber`; tone map after grade (E-0050, E-0051, E-0055). Stock Unity SMH exists unused (E-0048). | E-0004, E-0021, E-0022, E-0023, E-0027, E-0030, E-0047, E-0048, E-0050, E-0051, E-0055, E-0060, E-0177, E-0188 |
+| H-13 | A profile change (Graphic Style switch, share-code apply, or a scene trigger) cross-fades the grade, and a frame rendered mid-transition is a blend of the two profiles' BCGS. | L3, refined: there is a per-frame blend, but only the post-effect-style / trigger-zone component drives it (linear in time over `[cfg+0x14]`, E-0285); `ApplyPostEffectProfile` writes neither the fraction nor its duration, so style switches and share-code applies snap (E-0285, consistent with E-0219). While a ramp is in flight `GetBCGS` returns the shared `get_LerpProfile()` object, whose colour keys are interpolated per frame (E-0286), and the uniforms are rebuilt from the blended keys afterwards, so the blend is linear in keys and not in `keyLerpData` or in the three delta vectors (E-0287). | E-0219, E-0285, E-0286, E-0287 |
 
 ## Entries
 
@@ -3905,3 +3906,77 @@ Target without a curve: `clamp(1/lum, 2^minDynamicEv, 2^maxDynamicEv)`. With `is
 - **Location**: VAs above
 - **Interpretation**: HDR display output is a platform-level switch outside the game's colour settings. No pass replaces Uber's `pow(1/2.2)` with a PQ encode, so if the PQ surface were enabled, the gamma-2.2 image would be sent to it unconverted (an inference). On SDR devices, E-0224's single gamma-2.2 result stands. What sets the flag, and code-built immediates of the PQ constants, were not checked.
 - **Relates to**: H-3; Q-2; E-0213, E-0215, E-0224
+
+### E-0285: The profile-lerp fraction behind `CODPostEffectChain+0xe0` is advanced in one place — the post-effect-style / trigger-zone component's own `Update`, by `±deltaTime / [cfg+0x14]` — and switching Graphic Style or applying a share code never touches it
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent; model: Arena Agent Mode's default coding model)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-6
+- **Artifact**: A-1.2 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`): component `Update` `0x9904c00`, its `Lerp` `0x99053f4`, `DoLerp` `0x99061dc`, `ResetState` `0x98fee2c`, `set_PostEffectStyle` `0x98fe890`, `CODPostEffectChain.ApplyPostEffectProfile` `0x9a16a9c`
+- **Method**: Capstone 5.0.7 over `tools/coi/elf_meta.py`'s `LibUnity.read` (E-0061's page rule), LIEF for the relocation table, and direct-`bl` cross-references decoded from real branch encodings over the whole `il2cpp` section. Every float store at displacement `0x10` was enumerated in the post-effect cluster (`0x98fd000`–`0x9907000`) and in `ApplyPostEffectProfile`; stack slots (`[sp]`, `[x29]`) were excluded. Reproduce with `workspace/tools/venv/bin/python scripts/posteffect_lerp_trace.py --selftest` then without `--selftest`.
+- **Observation**: `ApplyPostEffectProfile` (`0x9a16a9c`) stores nothing at displacement `0x10` anywhere in its `0x270` bytes; its only connection to the lerp object is `get_LerpProfile` (`0x998bd18`) → `CopyFrom` (`0x998bea0`) into the shared live profile, and `set_TargetProfile` (`0x98fd13c`). The fraction at `[+0xe0]+0x10` has exactly three writers: the component's `Lerp` publishes its own copy `str s8,[x8,#0x10]` (`0x9905a4c`), and two functions zero it — `ResetState` `str wzr,[x19,#0x78]` (`0x98fef04`) and `set_PostEffectStyle` `str wzr,[x19,#0x78]` (`0x98fe90c`). The value itself is integrated in `Update` (`0x9904c00`): `ldr s9,[x8,#0x14]` (`[cfg+0x14]`, the duration), `ldr s10,[x19,#0x78]`, `bl get_deltaTime`, `fdiv s0,s8,s9` (`0x9904e8c`), `fadd s0,s10,s0` (`0x9904e9c`), then a `fcmp`/`fcsel` pair clamps to `[0,1]` and stores to `[this+0x78]` (`0x9904eb0`); the leaving branch is the same with `fsub s0,s10,s0` (`0x9905374`). `DoLerp` has one caller, the component's own `Lerp` (`0x9905750`), and calls `BCGSColorGradingSetting.Lerp` once per frame (`0x9906858`) with `get_LerpProfile()->[+0x20]` as destination.
+- **Excerpt**:
+  ```
+  0x9904e60  ldr      s9, [x8, #0x14]
+  0x9904e64  ldr      s10, [x19, #0x78]
+  0x9904e8c  fdiv     s0, s8, s9
+  0x9904e9c  fadd     s0, s10, s0
+  0x9904eb0  str      s0, [x19, #0x78]
+  0x9905368  fdiv     s0, s8, s9
+  0x9905374  fsub     s0, s10, s0
+  0x9905a4c  str      s8, [x8, #0x10]
+  ```
+- **Location**: VAs above
+- **Interpretation**: This answers T-47's "who advances `+0xe0`". The blend is owned by one component (the post-effect-style / trigger-zone controller whose profiles come from `GetPostProfileByStyle` and whose `Update` also drives `PostEffectStyle` at `[this+0x78]`); it is linear in wall-clock time over a serialized duration `[cfg+0x14]`, not frame-counted, and it is the only thing that moves the fraction. Because the two style/apply entry points write neither the fraction nor its duration, a Graphic Style switch or a share-code apply does **not** start a blend by itself — consistent with E-0219, and it means the polarity question in the T-47 handoff (whether `GetBCGS` returns the live profile or the target while `t < 1`) does not bind on the apply path: `t` is 1.0 there (or 0.0 immediately after `ResetState`/`set_PostEffectStyle`, from which the component ramps it back up). The destination of the per-frame blend is the shared `get_LerpProfile()` object, i.e. the same object `GetBCGS` returns while a ramp is in flight, so in-flight frames are blended colour keys rather than one profile or the other. Which scenes carry this component, and what its default duration is, are not read here.
+- **Relates to**: Q-2, Q-6; E-0158, E-0171, E-0186, E-0212, E-0219; T-33, T-47
+
+### E-0286: While the profile-lerp fraction is below 1.0, `GetBCGS` returns the *target* profile, and only at or above 1.0 the shared live profile — the opposite way round from the T-47 handoff note
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent; model: Arena Agent Mode's default coding model)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.2 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`): `CODPostEffectChain.GetBCGS` `0x9a16714`, `get_LerpProfile` `0x998bd18`, `get_TargetProfile` `0x98fd134`, `get_FromProfile` `0x98fd18c`, `get_realProfile` `0x9a0f1dc`
+- **Method**: Disassembly of `GetBCGS` end to end and of the four one-liner accessors it branches to; the lerp object's published fields were read from the component's `Lerp` (`0x99053f4`: `str x20,[x8,#0x18]`, `str x19,[x8,#0x20]`, `str s8,[x8,#0x10]`). `scripts/posteffect_lerp_trace.py` prints the block and asserts the branch target.
+- **Observation**: `GetBCGS` loads `x8=[this+0xe0]`; if null it returns `[this+0xd0]`. Otherwise `s0=1.0`, `s1=[x8+0x10]` (the fraction), `fcmp s1,s0`, `b.lt 0x9a16824`; the fall-through at `0x9a16758` loads `x0=[x8+0x18]` and jumps to the common tail at `0x9a16764`. `0x9a16824` is `mov x0,xzr; mov x1,xzr; bl 0x998bd18` (`get_LerpProfile`). `get_TargetProfile` (`0x98fd134`) is `ldr x0,[x0,#0x18]`, `get_FromProfile` (`0x98fd18c`) is `ldr x0,[x0,#0x20]`, and the component's `Lerp` stores `x19` (its source profile) at `+0x20` and `x20` (its destination) at `+0x18`, so `+0x18` is the target and `+0x20` the live/from profile. `get_realProfile` (`0x9a0f1dc`) and the chain's own `realProfile` reader repeat the identical `fcmp`/`b.lt` shape with the same operands.
+- **Excerpt**:
+  ```
+  0x9a16740  ldr      x8, [x19, #0xe0]
+  0x9a16744  cbz      x8, #0x9a16760
+  0x9a16748  fmov     s0, #1.00000000
+  0x9a1674c  ldr      s1, [x8, #0x10]
+  0x9a16750  fcmp     s1, s0
+  0x9a16754  b.lt     #0x9a16824
+  0x9a16758  ldr      x0, [x8, #0x18]
+  0x98fd134  ldr      x0, [x0, #0x18]
+  0x98fd18c  ldr      x0, [x0, #0x20]
+  ```
+- **Location**: VAs above
+- **Interpretation**: The T-47 handoff note read this block as "`fcmp s1,#1.0; b.lt -> ldr x0,[x8,#0x18]`", i.e. target while below 1.0 and something else above. The branch goes the other way: below 1.0 the loader leaves for `get_LerpProfile`, at or above 1.0 the fall-through loads the target. Functionally this is harmless, because the component publishes its moving copy at `+0x10` alongside the two profiles and blends the shared live profile towards the target every frame (E-0285), so the shared object already carries the current mix; the branch is a liveness check, not the blend. It matters for anyone modelling a mid-transition frame from `GetBCGS` alone: the profile the grade receives during a ramp is `get_LerpProfile()`, whose BCGS is the per-frame lerp, and a `t` of exactly 1.0 is the only state that returns the target object itself. The polarity is L3 for the four accessors and the component's stores; what the grade does with a shared object that is also the CGSL destination is E-0285's reading, not re-derived here.
+- **Relates to**: Q-2; E-0171, E-0219, E-0285, E-0287; T-47
+
+### E-0287: In-flight profile blends are linear in the raw colour keys, so a mid-ramp frame's `keyLerpData` and per-band products are not a linear mix of the two endpoints
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent; model: Arena Agent Mode's default coding model)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-3
+- **Artifact**: A-1.2 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`): `BCGSColorGradingSetting.Lerp` `0x99837d4`, `ColorKey.Lerp` `0x99839fc`, `ColorKey.CopyFrom` `0x9984028`, `CalculateShaderUniformData` `0x9983504`, `CaculateRuntimeKeyLerpValue` `0x998320c`
+- **Method**: Read the lerp chain field by field against the uniform builder already recorded in E-0176/E-0184 and the `keyLerp` form in E-0186/E-0212, then evaluated the composite at the shipped default Range for `t = 0.5`. No game bytes are needed beyond the field offsets.
+- **Observation**: `BCGSColorGradingSetting.Lerp` interpolates `[dst+0x20]` (the Range vector) as `a + (b−a)·clamp01(t)` (`0x9983880`, `fmadd s0,s1,s2,s0` on `fsub s1,s1,s0`) and delegates each colour key to `ColorKey.Lerp` `0x99839fc`, which uses `Color.Lerp` on colour (`+0x10`) and the same `fmadd` shape on brightness/saturation/min/max (`+0x20`, `+0x24`, `+0x28`, `+0x2c`). There is no field that is interpolated *after* the uniform build: `CalculateShaderUniformData` (`0x9983504`) and `CaculateRuntimeKeyLerpValue` (`0x998320c`) take no interpolation parameter and read the same `ColorKey` fields that `Lerp` just wrote.
+- **Excerpt**:
+  ```
+  0x9983860  fmov     s2, #1.00000000
+  0x998386c  fsub     s1, s1, s0
+  0x9983870  fcmp     s8, s2
+  0x9983874  fcsel    s2, s2, s8, gt
+  0x9983880  fmadd    s0, s1, s2, s0
+  0x9983884  str      s0, [x21, #0x20]
+  0x9983b24  fsub     s1, s1, s0
+  0x9983b28  fmadd    s0, s1, s8, s0
+  0x9983b2c  str      s0, [x19, #0x28]
+  ```
+- **Location**: VAs above
+- **Interpretation**: With E-0212's closed form, a Range of `(d, m0, m1, b0)` becomes `keyLerp = (1/(m0−d), −d/(m0−d), 1/(b0−m1), −m1/(b0−m1))`. Interpolating the four handles and then forming the reciprocals is **not** the same as interpolating the four `keyLerp` components, so a mid-ramp frame's band edges move non-linearly even though the handles move linearly; the same holds for the per-band products `(1+bri)·colour·L601(colour)` and for the `key0`/`key1Delta`/`key2Delta` differences, which are contrasts between two interpolated keys. Two consequences worth stating for the webapp: a preview that wants to show a transition must re-derive the uniforms from the interpolated *keys* each frame rather than cross-fading the two rendered images' uniforms, and a single still frame captured mid-transition cannot be decomposed into "X % of style A" without the transition's `t` and duration. The magnitude at the default Range is small because both endpoints share it; it is not zero when a code or zone moves the Range. Nothing here changes the steady-state model in `docs/FILTERLAB_MODEL.md` §3.
+- **Relates to**: Q-2, Q-3; E-0046, E-0176, E-0184, E-0186, E-0212, E-0285, E-0286; T-47
