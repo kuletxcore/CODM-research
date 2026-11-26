@@ -3424,3 +3424,15 @@ DMZ_PlanProfiles{0}_ProfileIdx
   ```
 - **Interpretation**: This is nighttime BR, so it is in the same broad setting as E-0103, but this footage cannot show whether the match was one of the three capped modes (`PVP_NIGHT_TDM`, `PVP_NIGHT_INF`, `PVP_BR_CAT`) or ordinary `PVP_BR` with night lighting. E-0103's cap would only pull Very High/Extreme (`>= 5`) down to High (`4`); it would not make Low look like Max, so a Low-vs-Very-High difference is expected either way. Sharper water and deeper shadows on Very High are consistent with lighting/reflection quality, texture LOD, or a different tone-mapping path (E-0102 one-pass vs full Uber, including bloom). The nearly equal mean luma argues against a simple global exposure lift. The 4K YouTube encode and unmatched High/Max shots cannot test whether High, Very High and Max collapsed together, so this does not confirm or refute the night cap, and it is not a same-device owner capture (T-19 / issue #59 stay open). The creator's "basic one" reply is consistent with no posted share code; the colour differences are not attributed to a custom filter. The `120 FPS` overlay and the later "60 fps" comment are both recorded as written and are not reconciled here.
 - **Relates to**: Q-6, E-0102, E-0103, E-0169, E-0196, E-0197, E-0198, E-0199, T-19
+
+### E-0230: The crop scorer recovers a known one-channel perturbation in a two-pixel control
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: supported
+- **Question**: Q-2 (T-34 measurement tooling)
+- **Artifact**: n/a (tooling)
+- **Method**: Python 3.11.2, Pillow 13.0.0: `python3 scripts/test_score_filter_crop.py CalibrationTest.test_single_channel_error`. Start with two identical synthetic RGB pixels `(80,100,120)` and a neutral code; add 12 only to the observed second pixel's green channel.
+- **Observation**: The unchanged baseline and both quantized model predictions report channel MAEs `(0,6,0)`, overall MAE `2`, and maximum absolute error `12`.
+- **Interpretation**: The denominator counts both pixels for the green mean and all six channel samples for the overall mean. This checks the scoring tool at these input values, not a game profile or either model's accuracy on footage.
+- **Relates to**: E-0193 (model comparison); T-9 remains unvalidated against matched frames.
