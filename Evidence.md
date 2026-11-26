@@ -5933,3 +5933,42 @@ The section-wide `STRB [xN, #0x930]` scan finds 77 sites; exactly one lies in th
 - **Location**: `scripts/neutral_baseline_experiment.py`; `scripts/test_neutral_baseline_experiment.py`; `docs/GRADE_REFERENCE.md` §3.
 - **Interpretation**: E-0287 correctly describes the grade applied to pre-grade input, but its interpretation that applying that nonidentity neutral grade again to an already-neutral-graded picture is necessarily correct for a replacement preview omits the source grade. In this idealized case that would double-apply white balance and calculate band luma on the wrong input. A neutral identity shortcut is appropriate when source and target have the same known neutral grade and output conditions. This is a model calculation, not L4, not an audit of PR #44's implementation, and not a general way to undo an unknown or non-neutral source grade: clipping, the ACES floor, bloom, exposure, quantization, other effects, and other profiles can destroy or obscure information.
 - **Relates to**: Q-2, Q-4; H-12, H-13; E-0050, E-0051, E-0209, E-0282, E-0287; T-9; issue #177.
+
+### E-0351: Source exposure is not identifiable from a neutral synthetic pixel, and band grading breaks the scale cancellation
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2/Q-4; can an unknown source exposure be distinguished from source scene brightness?
+- **Artifact**: A-1 Uber grading and exposure path via E-0050, E-0051, E-0059; the source-neutral white balance via E-0209 and E-0282. No new game bytes are read.
+- **Method**: `scripts/screenshot_inverse_studies.py` constructs the same neutral-source pixel from `(0.12,0.22,0.35)` at exposure 2 and twice that RGB at exposure 1. It then applies the reference's Apex uniforms to each input with the paired exposures, and separately with both exposures set to 1. Tone uses the stored-coefficient form of E-0080, independently checked against upload scaling in the test; it does not call `grade_reference.aces_curve`, whose scale is the subject of #184/#189.
+- **Observation**: The source outputs match to under 0.000001 normalized display units. Paired-exposure target output is `(180.002,208.497,213.826)` versus `(183.363,210.243,213.341)` in unrounded 8-bit levels. At target exposure 1 for both, outputs are `(132.101,168.589,176.506)` versus `(183.363,210.243,213.341)`.
+- **Location**: `scripts/screenshot_inverse_studies.py` `exposure_example`; `scripts/test_screenshot_inverse_studies.py`.
+- **Interpretation**: Under the assumed neutral source, `WB * scene * exposure` cannot separate exposure from scene scale. A non-neutral target can select different luma weights before exposure, so even retaining each source exposure does not generally cancel the ambiguity. This synthetic calculation is not L4 and assumes the reference's Apex uniform construction, fixed tone curve, no clipping and no bloom.
+- **Relates to**: Q-2, Q-4, E-0050, E-0059, E-0287, E-0350; issue #186.
+
+### E-0352: Quantization makes the neutral-source inverse ambiguous even in the synthetic reference
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2/Q-4; how much error can 8-bit source quantization add to the synthetic baseline replacement?
+- **Artifact**: A-1 tone-map and BCGS model via E-0050, E-0051, E-0080, E-0209 and E-0282; no new game bytes read.
+- **Method**: `scripts/screenshot_inverse_studies.py` renders 256 scene-linear greys `i/255`, three colour patches and three extra black/HDR controls through a neutral grade and the corrected stored-coefficient ACES curve; source bytes are clamped to [0,255] and rounded to nearest with ties upward. Each non-endpoint byte is treated as an exact normalized value, inverted, divided by the known neutral white balance and regraded to the Apex target. Compare to direct target rendering, without final target quantization. Endpoint bytes are rejected; quantization remains an interval even at interior codes. Tests independently check stored versus uploaded coefficient algebra.
+- **Observation**: For these 262 inputs, two HDR samples yield endpoint bytes and are rejected. Among the remaining 260, the largest tested channel error is 0.583 of an 8-bit display level at grey `197/255`. A black source and a small positive scene input quantize to the same source byte; the floor and high-end clipping discard additional information. This maximum is for this sample set only, not a global bound.
+- **Location**: `scripts/screenshot_inverse_studies.py` `quantify`, `tone`, `q8`, `invert_display`; `scripts/test_screenshot_inverse_studies.py`.
+- **Interpretation**: A chosen inverse of a byte is a point estimate, not proof of recoverability, even when the unquantized tone curve is strictly monotone. Results depend on source curve, rounding, target grade, clipping and colour processing. E-0350's qualitative double-grade observation survives, but its numerical results used the unscaled reference ACES path identified in #184/#189; do not reuse those numbers as corrected-curve predictions. No L4 claim.
+- **Relates to**: Q-2/Q-4; E-0051, E-0080, E-0287, E-0350; issues #184, #187.
+
+### E-0353: A legal zero-saturation source grade has distinct inputs with the same BCGS output
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2/Q-4; is a known non-neutral BCGS source grade always invertible?
+- **Artifact**: A-1 Uber BCGS formula via E-0050 and key composition via E-0176 to E-0178; no new game bytes read.
+- **Method**: Construct a neutral code except all three zone saturations are 0, with Simple saturation 1. In the reference this gives effective alpha 0 in every band. Evaluate two linear RGBs `(0.7154,0,0)` and `(0,0.2125,0)` through `grade_linear`; cross-check algebraically that both have the same Rec.709 luma and `lerp(L,rgb,0)` discards chroma. Inputs and outputs are before exposure, ACES, quantization and clipping.
+- **Observation**: The two inputs are distinct and have the same theoretical luma `0.2125*0.7154`. Their computed output channels agree within 0.000001; output channels remain positive. Thus the collision is not due to black, clipping or tone mapping.
+- **Location**: `scripts/test_screenshot_inverse_studies.py` `test_zero_saturation_collision`.
+- **Interpretation**: A known, valid saturation setting can make the source grade many-to-one; no generic exact inverse exists for every source code. The example is a constructive counterexample, not a classification of which other codes are locally invertible, and the finite tolerance reflects float32 rounding rather than a proof of bit-identical execution. Not L4.
+- **Relates to**: Q-2/Q-4; E-0050, E-0176, E-0178, E-0350; issue #188.

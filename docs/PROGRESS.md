@@ -86,6 +86,8 @@ The Garena build comparison (A-2, [issue #55](https://github.com/kuletxcore/CODM
 
 | T-68 | Test whether ACES inversion alone restores pre-grade input for a known neutral-graded screenshot. Synthetic reference comparison: it retains the neutral white balance, so a replacement grade must account for the source under the stated ideal conditions; arbitrary screenshots remain unresolved. | in-review | Arena Agent Mode | E-0350; issue #177; `scripts/neutral_baseline_experiment.py` |
 
+| Screenshot inverse follow-ups | Code-only synthetic studies: exposure ambiguity, quantization error and non-neutral invertibility; no L4 validation. | in-review | Arena Agent Mode | E-0351 to E-0353; issues #186–#188; `scripts/screenshot_inverse_studies.py` |
+
 ## Open questions
 
 Public daytime Low vs High videos (E-0196 to E-0199) consistently show more fire/sun bloom or stronger shadows at the higher tier; mean luma is not uniformly higher. E-0202 adds a public nighttime BR Low-through-Max sequence with a nearly matched Low vs Very High pier view (similar luma, sharper water and a bluer sky on Very High), but it is not a locked split or a same-device owner capture, and it cannot confirm or refute the E-0103 night cap of Very High/Max down to High. They do not replace a same-device night Low vs Max capture (T-19, issue #59). Built-in BR Graphic Style clips (E-0200, E-0201) change colour/tone at matched sharpness, consistent with E-0190's full `m_Profile` swap rather than the BCGS-only Custom Color path (E-0192 / FILTERLAB).
