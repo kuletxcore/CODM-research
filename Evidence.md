@@ -7137,3 +7137,102 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Location**: owner chat, 2026-11-27
 - **Interpretation**: E-0040's string `0_1_30_300_..._0_0_0_1000` should be read as a Filter Lab output fitted to footage (a pushed version of the Apex look, E-0041), not as a code the game produced or exported. It still shows the 22-integer `_`-joined format the site emits, but it is not evidence of what the game itself writes, and it should not be used as a ground-truth calibration point for the in-game decode. E-0040 itself is left unchanged (rule 4).
 - **Relates to**: E-0040, E-0041; H-1
+
+### E-0397: A dense per-frame pass over both "Code testing" clips (every decoded frame, 15,869 in Part 1 and 29,124 in Part 2) finds 4 share-code imports in Part 1 and 11 in Part 2, against 1 and 1 reported by the 5 s first pass
+- **Date**: 2026-11-27
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: owner video G4Xz7VuuHNI ("Code testing part 1"), joined `.mp4` SHA-256 `06da1b24ee4e2e1291e6b29ce7b71cf14e281739ba1da89802fd4a7d8b7d99d5`; owner video ga0q-ObB-NQ ("Code testing part 2"), joined `.mp4` SHA-256 `6cd2617ddf912a971f2da5c9e4bc9068984328c7d6a0af3ae49883cab2e1500c` (both match `SHA256SUMS`)
+- **Method**: New `scripts/video_timeline.py` (`--selftest` passes) decodes every frame with `-fps_mode passthrough`, downscaled ×8 (area filter), and writes per-frame presentation time, full-frame and per-crop Rec.709 `Y'` mean, HSV saturation, R−G, B−G, and `d` (mean absolute luma change to the previous frame). Run: `video_timeline.py <clip> --crop 300,150,1800,700 --crop 900,300,2250,1000 -o tl.tsv`. Segments were split at `d >= 25`; the middle frame of each (89 in Part 1, 164 in Part 2) was viewed in contact sheets, and the share-code field and toasts were read at full resolution around every "This action will overwrite your current custom style settings. Confirm?" dialog (located by its frame signature). Times are stream presentation times (±0.05 s for cuts; ±0.5 s where read from stills). No frames committed. Caveat: a first Part 2 run without `passthrough` dropped 142 frames and drifted up to ~2 s late; all Part 2 times here come from the corrected run.
+- **Observation**: Import cycles (APPLY, overwrite confirm, toast). Part 1: t ≈ 60.5 candidate code → "Successfully applied."; t ≈ 133.2 `7_1_30_300_…_1000` → "Successfully applied."; t ≈ 210.7 code with a trailing `_` → "Invalid Share code" (E-0398); t ≈ 222.6 same code without it → "Successfully applied.". Part 2: t ≈ 75.6, 150.2, 210.8, 215.7, 245.8, 303.0, 349.1, 376.8, 406.6, 418.0, 458.5 (codes and toasts in E-0399). Every import is preceded by the overwrite-confirm dialog, including the one later rejected. Part 1 ends with Quit, a "You may be penalized if you leave the match" confirm and a loading screen (t ≈ 259.8–264.7). The Customize Color panel is also opened in both clips (Part 1 at t ≈ 27.8, 35.3, 43.5, 68.0, 141.8; Part 2 repeatedly), including a second layout with "Config #1/#2" and Preset #1–#5 buttons.
+- **Location**: `tl_p1.tsv`, `tl_p2.tsv` (workspace only); overwrite-confirm frames as listed
+- **Interpretation**: The first pass's "imported once" picture of each clip is incomplete: the owner ran a sequence of import tests, most of which are the T-20b items. Exact codes and outcomes are split into the next entries.
+- **Relates to**: Q-1; T-20b; E-0388, E-0389, E-0392
+
+### E-0398: In Part 1 an otherwise valid code with a trailing `_` is rejected with "Invalid Share code" after the overwrite confirm, and the same code without the trailing `_` is then accepted
+- **Date**: 2026-11-27
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: owner video G4Xz7VuuHNI, joined `.mp4` SHA-256 `06da1b24ee4e2e1291e6b29ce7b71cf14e281739ba1da89802fd4a7d8b7d99d5`
+- **Method**: As E-0397; stills at 2 fps over t = 205–225 s, then full-resolution crops of the input bar and the Graphic Style dialog's share-code field.
+- **Observation**: The input bar at t ≈ 209 s ends `…_0_1000_` with the cursor after the underscore. APPLY, then the overwrite confirm (t ≈ 210.7 s), then "Invalid Share code" over the CUSTOM 2 tile and on the settings page (t ≈ 211–213 s). The owner edits the field and pastes again; at t ≈ 222.6 s the field shows the code wrapped after `1500_` and "Successfully applied." appears over CUSTOM 2.
+- **Location**: Part 1, t ≈ 209–224 s
+- **Excerpt**:
+  ```
+  t≈209  0_1_30_300_1000_1500_176_130_240_1000_190_130_-40_980_131_310_220_1020_0_0_0_1000_
+  t≈212  toast: Invalid Share code
+  t≈224  0_1_30_300_1000_1500_
+         176_130_240_1000_190_130_-40_980_131_310_220_1020_0_0_0_1000
+         toast: Successfully applied.
+  ```
+- **Interpretation**: A trailing `_` makes a 23rd (empty) field or fails the split check, and the whole code is rejected. This is consistent with E-0149's "reject on first bad field". The rejection is checked only after the overwrite confirm. The second paste probably holds a line break or space after `1500_`, which would fit E-0151's whitespace tolerance, but the video cannot show which character it is.
+- **Relates to**: Q-1, H-1; T-20b; E-0149, E-0151
+
+### E-0399: Part 2's 11 imports: `2001` in field 9, leading zero `0176`, field values `1200`, `1500`, `5000` and `5001` are all "Successfully applied."; only `abc` in field 10 gives "Invalid Share code"
+- **Date**: 2026-11-27
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: owner video ga0q-ObB-NQ, joined `.mp4` SHA-256 `6cd2617ddf912a971f2da5c9e4bc9068984328c7d6a0af3ae49883cab2e1500c`
+- **Method**: As E-0397; the share-code field was read at full resolution 1–3 s after each overwrite confirm, and the toast in the 1.5–5 s after it. Fields are counted from 0. Base code B = `0_1_30_300_1000_1500_176_130_240_1000_190_130_-40_980_131_310_220_1020_0_0_0_1000`.
+- **Observation**: Field and toast per cycle (t ≈ s):
+  ```
+  75.6   B with f6=0176                 Successfully applied.
+  150.2  B with f6=1200                 Successfully applied.
+  210.8  (field not read)               no toast seen
+  215.7  (field not read)               Successfully applied.
+  245.8  B with f8=1500                 Successfully applied.
+  303.0  B with f5=5001                 Successfully applied.
+  349.1  B with f9=5000                 Successfully applied.
+  376.8  B with f9=2001                 Successfully applied.
+  406.6  B with f10=abc                 Invalid Share code
+  418.0  B                              Successfully applied.
+  458.5  candidate code (E-0388)        Successfully applied.
+  ```
+- **Location**: Part 2 Graphic Style dialog field and toast frames at the times above
+- **Interpretation**: This settles the first two T-20b items in game. The import accepts out-of-range numbers (`2001` saturation, `5001` range), with no range-check message, and a leading zero. It rejects a non-numeric field as a whole. This matches E-0149/E-0150 (TryParse chain, no range checks). Whether `2001`/`5001` are clamped later (E-0158) can't be read from the toast. Correction to E-0392: `2001` replaces field 9 (`1000`), while `abc` replaces field 10 (`190`); they are not the same field.
+- **Relates to**: Q-1, H-1; T-20b, issue #72; E-0149, E-0150, E-0158, E-0392
+
+### E-0400: Part 1 shows no grade change on a repeated gameplay view across the candidate-code import: wall crop `Y'` 76.8 vs 76.4, saturation 0.279 vs 0.282, R−G +1.9 vs +1.7, B−G −2.0 vs −2.0
+- **Date**: 2026-11-27
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: owner video G4Xz7VuuHNI, joined `.mp4` SHA-256 `06da1b24ee4e2e1291e6b29ce7b71cf14e281739ba1da89802fd4a7d8b7d99d5`
+- **Method**: `video_timeline.py` per-frame stats on crop `300,150,1800,700`, averaged over gameplay windows that show the same static view (pink wall, blue barrels, "FACTORY" on the minimap). The first window is before the pause that leads to the t ≈ 60.5 s import and the second is after it.
+- **Observation**: t = 44.4–47.1 s: `Y'` 76.8 (sd 0.0), sat 0.279, R−G +1.9, B−G −2.0. t = 68.1–71.9 s: `Y'` 76.4 (sd 0.0), sat 0.282, R−G +1.7, B−G −2.0. Throughout Part 1 the MP Mode Graphic Style dropdown reads CUSTOM 2 and the import tiles show CUSTOM 2 highlighted. No other same-view pair spans the t ≈ 133 s or 222.6 s imports.
+- **Location**: Part 1 windows t = 44.4–47.1 s and 68.1–71.9 s
+- **Interpretation**: This supports the owner's report that the Part 1 import did not visibly change the in-match grade. The differences are under 0.5 code, inside encode noise. The candidate code would move this view a lot if applied (E-0391 models about +27 `Y'` on a similar wall). So the in-match post-effect did not pick up the new values for the active slot while the match was running. Why is not read from code.
+- **Relates to**: Q-6; E-0388, E-0391
+
+### E-0401: The Part 2 grade switch is at frame 27068 (t = 464.396 s); it follows a change of MP Mode Graphic Style from CUSTOM 2 to CUSTOM 1 at t ≈ 462.2 s, not just a match-join timeout
+- **Date**: 2026-11-27
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: owner video ga0q-ObB-NQ, joined `.mp4` SHA-256 `6cd2617ddf912a971f2da5c9e4bc9068984328c7d6a0af3ae49883cab2e1500c`
+- **Method**: `video_timeline.py` (passthrough) frame index and `d`; frames pulled with `select='between(n,…)'` and viewed at 4 fps over t = 458–466 s.
+- **Observation**: t ≈ 458.0: the Graphic Style dialog has the CUSTOM 1 tile highlighted and the candidate code in the field; APPLY, overwrite confirm, "Successfully applied." At t ≈ 461–462 the settings page dropdown reads CUSTOM 2; it is opened and CUSTOM 1 is tapped (frames ≈ 26930–26942); the next settings frames read CUSTOM 1. Two "Failed to join the match. Waiting timeout." dialogs (QUIT GAME / RETRY) follow, then the settings page again reading CUSTOM 1. Frame 27067 (t = 464.378 s) is that settings page (full-frame `Y'` 47.3). Frame 27068 (t = 464.396 s, `d` = 61.1) is graded gameplay (wall crop `Y'` 116.2, sat 0.193, R−G +6.9, B−G +8.5).
+- **Location**: Part 2 frames 26930–27068
+- **Interpretation**: E-0389 attributes the switch to the reconnect/RETRY path. The dense pass shows the candidate was imported into CUSTOM 1 while CUSTOM 2 was the active style, and the owner then selected CUSTOM 1. Selecting the slot is the simpler explanation for the switch; the timeout dialogs are between the selection and the first gameplay frame, so the two can't be told apart here. This also changes E-0390/E-0391's "before" baseline: the pre-switch wall was CUSTOM 2's grade, and later Part 2 imports had written other codes into CUSTOM 2 (E-0399).
+- **Relates to**: Q-6; E-0389, E-0390, E-0391, E-0399
+
+### E-0402: On one Part 2 wall view the grade differs between visits separated by imports (sat 0.545 / 0.278 / 0.160), and Customize Color panel interaction causes short in-match changes; a black viewport with the panel open is also seen
+- **Date**: 2026-11-27
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: owner video ga0q-ObB-NQ, joined `.mp4` SHA-256 `6cd2617ddf912a971f2da5c9e4bc9068984328c7d6a0af3ae49883cab2e1500c`
+- **Method**: `video_timeline.py` wall crop `300,150,1800,700` (left of the panel), averaged over static views of the same blue/white brick wall, and the per-frame change list within each window.
+- **Observation**: t = 353.5–362 (after the 349.1 import, `f9=5000`): `Y'` 84.6, sat 0.545, R−G −21.2, B−G +29.3. t = 382–394 (after 376.8, `f9=2001`): `Y'` 86.7, sat 0.278, R−G −5.3, B−G +8.4. t = 424–435 (after 406.6 invalid and 418.0 B): `Y'` 87.4, sat 0.160, R−G −1.3, B−G −1.1. Within t = 382–394 the crop drops to `Y'` 79.6 / sat 0.21 for 0.45 s (t ≈ 390.37–390.81) while the panel is open, then returns. At t ≈ 157–175 the 3D view is black (crop `Y'` 3.3, sat 0.002) with the panel open, apart from one 0.6 s normal frame run at t ≈ 166.0. That follows the 150.2 s import (`f6=1200`).
+- **Location**: Part 2 windows as listed
+- **Interpretation**: Observation only: the same view looks different after successive imports, so in Part 2 the in-match grade did change without a slot switch at some point. Which slot was active in each window was not read for every window, and the panel may preview its own state, so these changes are not tied to particular codes here. The black viewport is a lead for E-0157 (a Hue/Tint state that collapses to black) or a panel preview state, not a finding.
+- **Relates to**: Q-6; E-0157, E-0389, E-0399, E-0401
