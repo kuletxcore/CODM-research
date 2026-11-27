@@ -6155,3 +6155,46 @@ The section-wide `STRB [xN, #0x930]` scan finds 77 sites; exactly one lies in th
 - **Location**: A-1 `0xaa46688..0xaa466f8`; A-2 `0x52dc3b4..0x52dc424` (immediately before the 3-argument `HSVToRGB` wrapper at `0x52dc424`)
 - **Interpretation**: The Garena build has no second, divergent inverse helper that could make `OnColorProfileChange` or `SaveColorKeyToPrefs` export a different raw Hue/Tint pair from the same RGB key. Together with E-0433 and E-0431/E-0432, the entire colour-key `HSVToRGB` / `RGBToHSV` round trip is build-independent at L3. It does not re-test E-0160's UI `S >= 0.01` clamp, E-0268's `0_9` drift, or any live-game behaviour; those remain owner integration/L4 questions.
 - **Relates to**: H-2, H-1, Q-5, Q-1; E-0160, E-0161, E-0253, E-0268, E-0424, E-0431, E-0432, E-0433; issue #216
+
+
+### E-0435: A-2's `SaveColorKeyToPrefs` body uses the same one-`RGBToHSV`, four-`1000f`, four-`fmul`, four-`fcvtzs`, four-store quantizer as A-1's
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model)
+- **Level**: L3
+- **Status**: supported
+- **Confidence**: high for the two shipped method bodies and their normalized instruction fingerprints; no live-game save or UI prefab rounding is claimed.
+- **Question**: Q-1 / H-1, Q-5 / H-2; T-86
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`) / A-1.9 `global-metadata.dat` (`4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4`); A-2.7 `libunity.so` (`4e2e723da70deefb2cb986375645ae2fcab47343472cb7fdfcb49077b4919111`) / A-2.6 `global-metadata.dat` (`0f4546625b24f33493ae83f7b2c37ed639eb72f4e3b8535619814db0e9f32ff5`).
+- **Method**: `scripts/crossbuild_save_key.py` resolves `SaveColorKeyToPrefs`, `RGBToHSV` and `SetCurrentPlayerInt` from each build's own 42-byte metadata rows, reads the body through `scripts/crossbuild_sharecode.py`'s per-build ELF/page reader (A-2 XOR/relocation rules E-0061/E-0207/E-0425), and disassembles with Capstone 5.0.7. It normalizes away absolute VAs and compares: one `RGBToHSV` branch target, three `add x1/x2/x3, sp, #0x1c/#0x18/#0xc` out pointers, four `ldr` source slots (`[sp,#0x1c]`, `[sp,#0x18]`, `[x19,#0x20]`, `[x19,#0x24]`), four `mov w?,#0x447a0000` register builds of `1000.0f`, four `fmov` transfers, four `fmul`, four `fcvtzs w2,s?`, and four `SetCurrentPlayerInt` branch targets. `--selftest` checks the `1000.0f` bit pattern, `fcvtzs_1000` truncation and schema without game files. No shader, LUT, asset pack, screenshot or game process is used.
+- **Observation**: A-1's method resolves to `0xbbb01e8` (864 bytes) and A-2's to `0x9810a30` (940 bytes). A-2 has a longer prologue, uses `s8` where A-1 uses `s0/s1`, resolves its literals through the `0xeb32000` static page, and ends with a `ret` instead of A-1's tail `b`, but the normalized fingerprint is identical: `fcvtzs=4`, `fmul=4`, `mov1000=4`, `fmov1000=4`, `fcvtzs_dest=('w2','w2','w2','w2')`, `sources=(sp+0x1c, sp+0x18, x19+0x20, x19+0x24)`, `rgb_out=(x1+0x1c, x2+0x18, x3+0xc)`, one `RGBToHSV` and four `SetCurrentPlayerInt` targets. Each build's `RGBToHSV` branch resolves to its own inverse: A-1 `0xaa46548`, A-2 `0x52dc274`.
+- **Location**: A-1 `0xbbb01e8..0xbbb0548`; A-2 `0x9810a30..0x9810ddc`
+- **Excerpt**:
+  ```
+  A-1 SaveColorKeyToPrefs 0xbbb01e8 (864 bytes): fcvtzs=4 fmul=4 1000f=4/4 ints=4
+  A-2 SaveColorKeyToPrefs 0x9810a30 (940 bytes): fcvtzs=4 fmul=4 1000f=4/4 ints=4
+  SaveColorKeyToPrefs normalized fingerprint: A-1 == A-2
+  RGBToHSV BL resolves to each build's own inverse: A-1 0xaa46548, A-2 0x52dc274
+  ```
+- **Interpretation**: E-0161 / E-0253's A-1 truncation-toward-zero quantizer is not global-build-specific. Combined with E-0433/E-0434 (`RGBToHSV` parity), A-2 derives the same H/S floats from the same RGB key and stores the same four raw integers for hue, tint, brightness and saturation. The longer A-2 body is IL2CPP/prologue codegen, not a different wire format. This is L3 instruction parity; E-0161's in-game `numberOfSteps` / `DigitValueStep` readout remains L1 and is not re-tested.
+- **Relates to**: H-1, H-2, Q-1, Q-5; E-0043, E-0061, E-0155, E-0161, E-0163, E-0204, E-0207, E-0253, E-0268, E-0422 to E-0428, E-0433, E-0434; issue #218
+
+### E-0436: A-2's `SaveToLocal_New` also preserves the four Range `fcvtzs` stores and four `SaveColorKeyToPrefs` calls, so the save-side 22-field quantizer is build-independent
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model)
+- **Level**: L3
+- **Status**: supported
+- **Confidence**: high for the two shipped method bodies, their normalized fingerprints and the pure `fcvtzs_1000` model; owner-side live-game drift and UI prefab values remain outside this entry.
+- **Question**: Q-1 / H-1, Q-5 / H-2; T-86
+- **Artifact**: A-1.10 / A-2.7 `libunity.so` and A-1.9 / A-2.6 `global-metadata.dat` (hashes in E-0435).
+- **Method**: The same `scripts/crossbuild_save_key.py` resolves `SaveToLocal_New` from each build's metadata rows and compares its normalized fingerprint: four `1000.0f` register builds, four `fmul`, four `fcvtzs w2,s?`, six `SetCurrentPlayerInt` targets (plan index, plan flag, four Range edges) and four `SaveColorKeyToPrefs` targets. It asserts each `SaveColorKeyToPrefs` branch equals the build's own method VA and that no `RGBToHSV` call appears in this outer method. A pure `brcolorlab_state_audit.py::fcvtzs_1000` model then checks canonical truncate-toward-zero results (`0.0099999905 -> 9`, `0.125 -> 125`, `1.0 -> 1000`, `-0.188 -> -188`). `--selftest` runs the same model without game files.
+- **Observation**: A-1's method resolves to `0xbbafcd0` (1304 bytes) and A-2's to `0x9810480` (1456 bytes). Both have `fcvtzs=4`, `fmul=4`, `mov1000=4`, `fmov1000=4`, all four conversions to `w2`, six `SetCurrentPlayerInt` targets and exactly four `SaveColorKeyToPrefs` targets. A-2 has one unrelated `add x1,sp,#0x1c` in its longer body, which is excluded from the outer-method fingerprint because the H/S out pointers belong to the inner method (E-0435). The pure model gives `9`, `125`, `1000`, `-188` in both builds' instruction chain.
+- **Location**: A-1 `0xbbafcd0..0xbbb01e8`; A-2 `0x9810480..0x9810a30`
+- **Excerpt**:
+  ```
+  A-1 SaveToLocal_New 0xbbafcd0 (1304 bytes): fcvtzs=4 fmul=4 1000f=4/4 ints=6
+  A-2 SaveToLocal_New 0x9810480 (1456 bytes): fcvtzs=4 fmul=4 1000f=4/4 ints=6
+  SaveToLocal_New normalized fingerprint: A-1 == A-2
+  pure fcvtzs_1000 model: 0.009999990463256836 -> 9, 0.125 -> 125, 1.0 -> 1000, -0.188 -> -188
+  ```
+- **Interpretation**: T-63/T-82 / E-0422–E-0428 already established load-side `÷1000` parity and the same 22-field templates; this entry closes the save-side integer-producing half. Together with E-0435 and T-85's inverse parity, an unchanged stored colour key exports the same raw 22 integers on A-2 as on A-1 at L3. It does not claim an L4 same-device picture match, does not re-open E-0161's prefab `numberOfSteps` question, and does not test PR #44's stricter generator decoder (E-0428).
+- **Relates to**: H-1, H-2, Q-1, Q-5; E-0155, E-0161, E-0163, E-0253, E-0268, E-0422 to E-0428, E-0433, E-0434, E-0435; issue #218
