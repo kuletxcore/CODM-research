@@ -1,6 +1,6 @@
 # kith-best-settings-to-see-enemies-FpxFdjQg5bg-1920x1080p60
 
-Third-party Call of Duty: Mobile video. The YouTube title is “The BEST Settings To See Enemies Better in CODM” (`https://youtu.be/FpxFdjQg5bg`, Kith / `@Kith`, uploaded 2025-02-07). Split into 90 MiB (94,371,840-byte) chunks so it can be cloned without Git LFS (same approach as `apk/A-1/`). This folder also holds the YouTube captions: the raw `.vtt` and a deduplicated `transcript.txt`.
+Third-party Call of Duty: Mobile video. The YouTube title is “The BEST Settings To See Enemies Better in CODM” (`https://youtu.be/FpxFdjQg5bg`, Kith / `@Kith`, uploaded 2025-02-07). Split into 90 MiB (94,371,840-byte) chunks so it can be cloned without Git LFS (same approach as `apk/A-1/`). This folder also holds the YouTube captions: the raw `.vtt`, a deduplicated `transcript.txt`, and a timestamped `transcript-summary.md`.
 
 ## Join and verify
 
@@ -18,7 +18,7 @@ Downloaded 2026-11-27 with `yt-dlp` 2026.11.23, best available quality at the hi
 
 ## Transcript
 
-No manual subtitles were available. The captions are YouTube auto-generated English. `yt-dlp` offered both `en-orig` (English, Original) and `en`; the two `.vtt` files were byte-identical, and `FpxFdjQg5bg.en-orig.vtt` is the raw file kept here. `transcript.txt` is a cleaned, deduplicated plain-text rendering of that file, with one timestamped line per caption phrase (auto-caption typos and `[Music]` markers left as-is). Observation: the auto captions describe a walkthrough of Graphic Style → Customize Color and other in-game graphics and HUD options. This README does not interpret whether those settings work as claimed.
+No manual subtitles were available. The captions are YouTube auto-generated English. `yt-dlp` offered both `en-orig` (English, Original) and `en`; the two `.vtt` files were byte-identical, and `FpxFdjQg5bg.en-orig.vtt` is the raw file kept here. `transcript.txt` is a cleaned, deduplicated plain-text rendering of that file, with one timestamped line per caption phrase (auto-caption typos and `[Music]` markers left as-is). `transcript-summary.md` is a tight timestamped summary of key points from that transcript, with observation kept separate from interpretation. Observation: the auto captions describe a walkthrough of Graphic Style → Customize Color and other in-game graphics and HUD options. This README does not interpret whether those settings work as claimed.
 
 | File | Size (bytes) |
 | --- | ---: |
@@ -28,3 +28,4 @@ No manual subtitles were available. The captions are YouTube auto-generated Engl
 | joined `.mp4` (local only) | 224,675,777 |
 | `FpxFdjQg5bg.en-orig.vtt` | 69,721 |
 | `transcript.txt` | 10,747 |
+| `transcript-summary.md` | 4,976 |
