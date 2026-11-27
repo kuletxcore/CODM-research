@@ -105,9 +105,13 @@ class Metadata:
         return self.size("methods") // METHOD_STRIDE
 
     def method_row(self, row):
-        o = self.off("methods") + row * METHOD_STRIDE
-        nameIndex, methodIndex, parameterStart, token, declaringType = struct.unpack_from(
-            "<iiiii", self.d, o
+        # Field offsets per E-0043 (parameterStart@+12, token@+16 always 0x06xxxxxx,
+        # declaringType@+20, range 1..53129); E-0347 found this unpack previously shifted
+        # those three labels one int32 short (reading parameterStart from +8, token from +12,
+        # declaringType from +16 -- i.e. what used to be returned as `declaringType` was really
+        # the method's own token). `_unknown8` is read but not yet identified.
+        nameIndex, methodIndex, _unknown8, parameterStart, token, declaringType = struct.unpack_from(
+            "<iiiiii", self.d, self.off("methods") + row * METHOD_STRIDE
         )
         return dict(
             row=row, nameIndex=nameIndex, methodIndex=methodIndex,
@@ -292,7 +296,7 @@ def cmd_methods(args):
     rows.sort()
     print(f"# {len(rows)} method VAs in [{hex(va0)}, {hex(va0 + args.window)})")
     for va, row, name, dt in rows:
-        print(f"VA {hex(va)}  row {row:6d}  dtype {dt}  {name}")
+        print(f"VA {hex(va)}  row {row:6d}  declaringType {dt}  {name}")
 
 
 def cmd_floats(args):

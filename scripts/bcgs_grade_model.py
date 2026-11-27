@@ -29,8 +29,14 @@ Usage, from the repo root:
   5. ACES + gamma 2.2 of 1.0 is the published 0.466 output level;
   6. the exposure stage is a plain multiplier and `max(., 0)`.
 """
+from math import fsum
 import struct
 import sys
+
+if __package__:
+    from .grade_reference import band_tint_rgb, luma601 as f32_luma601
+else:
+    from grade_reference import band_tint_rgb, luma601 as f32_luma601
 
 # ---------------------------------------------------------------- float32 helpers
 _S = struct.Struct('<f')
@@ -57,7 +63,9 @@ def clamp(x, lo=0.0, hi=1.0):
 
 def luma601(c):
     # E-0046 / E-0179: .rodata 0x3bd828 = 0.299, 0x3be64c = 0.587, 0x3be360 = 0.114
-    return R(R(R(0.299) * c[0]) + R(R(0.587) * c[1]) + R(R(0.114) * c[2]))
+    if Ctx.double:  # real-arithmetic sensitivity control, not an emulated binary32 dot
+        return fsum((0.299 * c[0], 0.587 * c[1], 0.114 * c[2]))
+    return f32_luma601(c)
 
 
 def luma709(c):
@@ -76,15 +84,13 @@ def hsv_to_rgb(h, s, v):
         return (v, v, v)
     h6 = R(h * 6.0)
     sector = int(h6 // 1)
-    if sector < -1 or sector > 6:
+    if v == 0 or sector < -1 or sector > 6:
         return (0.0, 0.0, 0.0)
-    sector = (sector + 1) % 6 - 1 + 1  # == sector mod 6, mapped into 0..5
-    sector %= 6
-    i = sector
-    f = R(h6 - (h6 // 1))
+    i = sector % 6  # ordinary HSV sector; -1 aliases 5 and 6 aliases 0 (E-0324)
+    f = R(h6 - sector)
     p = R(v * R(1.0 - s))
-    q = R(v * R(1.0 - R(s * f)))
-    t = R(v * R(1.0 - R(s * R(1.0 - f))))
+    q = R(v * R(1.0 - s * f))
+    t = R(v * R(1.0 - s * R(1.0 - f)))
     return [(v, t, p), (q, v, p), (p, v, t), (p, q, v), (t, p, v), (v, p, q)][i]
 
 
@@ -116,11 +122,13 @@ def color_key(group, is_zone):
     bri = R(R(bri_raw) / R(1000.0))          # E-0157: brightnessOffset = zone2 / 1000f
     sat = R(R(sat_raw) / R(1000.0))          # E-0157: saturation = zone3 / 1000f
     if is_zone:
-        L = luma601(col)                      # E-0046: zone key is scaled by its own Rec.601 luma
-        col = (R(col[0] * L), R(col[1] * L), R(col[2] * L))
-    # E-0046: runtime = ((1+bri)*R, (1+bri)*G, (1+bri)*B, sat). The luma divide is folded into the
-    # (1+bri) factor here because GetRuntimeKeyValue computes 1/L then multiplies through; the
-    # product is identical and keeps this file readable. See E-0046's excerpt for the raw form.
+        bri, sat = clamp(bri, -1.0, 1.0), clamp(sat, 0.0, 2.0)  # band only; A-2 lower bounds
+        if Ctx.double:                       # sensitivity mode, not the stored float32 path
+            L = luma601(col)
+            col = tuple(c * L for c in col)
+        else:
+            col = band_tint_rgb(col)
+    # E-0046/E-0333: apply the band brightness after the reciprocal and channel divides.
     g = R(R(1.0) + bri)
     return (R(g * col[0]), R(g * col[1]), R(g * col[2]), sat)
 
@@ -204,7 +212,7 @@ def uniforms(code, temp=6500.0):
 
     def W(k):
         rgb = tuple(R(k[i] * R(master[i] * wb[i])) for i in range(3))
-        w = R(R(k[3] + master[3]) - R(1.0))
+        w = R(k[3] + R(master[3] - 1.0))
         return rgb + (w,)
 
     d, m, b = (W(k) for k in bands)

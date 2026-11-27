@@ -7,6 +7,8 @@ its tests are [`scripts/test_grade_reference.py`](../scripts/test_grade_referenc
 assertions, no game files needed) and its literals are re-checked against A-1.10 by
 [`scripts/grade_reference_dump.py`](../scripts/grade_reference_dump.py).
 
+**ACES correction (T-71, E-0323):** prior versions used stored coefficients as uploaded coefficients; the model outputs and temperature-dependent display estimates here are recomputed with the upload scale. Earlier derived results based on that implementation need re-evaluation.
+
 **What this is not.** It is **L3**: code and shader read from A-1.10, cross-checked against A-2.7
 where the two builds differ. It is not **L4** — nothing here has been matched to a screenshot of
 the running game (`T-9`, `T-34`). Two inputs to the picture are deliberately *outside* the model
@@ -25,18 +27,20 @@ rgb  = rgb*key.w - (L*key.w - L)                                = lerp(L, rgb, k
 rgb  = key.rgb * rgb                                            tint + brightness
 rgb  = max(exposure, 0) * rgb                                   not from the code (E-0216)
 rgb  = min(rgb, 50.0 + 0.001)                                   white point + epsilon (E-0189, E-0166)
-rgb  = max(rgb*(a*rgb + b) / (rgb*(c*rgb + d) + 0.14), 1e-4)    ACES filmic fit (E-0051)
+pack = 0.14 * (a, b, c, d)                                    stored profile → upload (E-0056)
+rgb  = max(rgb*(pack.x*rgb + pack.y) / (rgb*(pack.z*rgb + pack.w) + 0.14), 1e-4)
 out  = rgb^(1/2.2)                                              float32 0.45454547 (E-0166, E-0224)
 ```
 
 The uniforms come from the share code before that, on the CPU:
 
 1. **Panel → key per group** (E-0044, E-0046). `colour = HSVToRGB(hue/1000, tint/1000, 1)`; for
-   Shadows/Midtones/Highlights multiply the colour by its own Rec.601 luma (the "tint also
-   darkens" effect); brightness stays a separate scalar and becomes a `(1 + b)` gain; saturation
-   stays the alpha lane. The **Simple** group skips the luma factor (E-0046, E-0181).
-2. **Clamp each key** (E-0158, E-0212): `(brightness, saturation)` to `(1, 2)` from above and
-   `(-1, 0)` from below.
+   Shadows/Midtones/Highlights the colour is scaled by its own Rec.601 luma (the "tint also
+   darkens" effect). At word precision (E-0333): multiply green, fused-add red, fused-add blue,
+   then divide each channel by `f32(1/L)`, not `c*L`. Brightness stays a separate scalar and
+   becomes a `(1 + b)` gain; saturation stays the alpha lane. **Simple** skips this luma factor.
+2. **Clamp the three band keys** (E-0158, E-0212, E-0326): cap `(brightness, saturation)` at
+   `(1, 2)`; use A-2's `(-1, 0)` as the assumed A-1 lower bounds. This call does not visit Simple.
 3. **Range fields → `keyLerpData`** (E-0212): fields 2–5 are `R/1000`, clamped to `[lo, 5]`
    (`lo` is A-2's `0`; see §5), then repaired in order — `if !(d < m0) m0 = d+0.01`, then `m1`,
    then `b0` — and finally
@@ -44,7 +48,8 @@ The uniforms come from the share code before that, on the CPU:
    Nothing is re-clamped after the repair, so a repaired bound can exceed 5.
 4. **Simple + white balance fold** (`ApplyMasterOnRuntimeData`, E-0178): every band is multiplied
    by Simple's colour and by `(1 + b_band)(1 + b_simple)` and by the white-balance vector, and
-   its alpha becomes `sat_band + sat_simple − 1`.
+   its alpha becomes `f32(sat_band + f32(sat_simple − 1))`. Do **not** clip that result to
+   `0..2`: with both controls at their extremes the effective gain is `−1` or `3` (E-0327/0328).
 5. **Pack** (E-0176): `key0 = W(dark)`, `key1Delta = W(mid) − W(dark)`,
    `key2Delta = W(bright) − W(mid)`.
 
@@ -55,8 +60,8 @@ The uniforms come from the share code before that, on the CPU:
 
 | Constant | Value | Where it is | Level |
 | --- | --- | --- | --- |
-| `aces_pack` | `17.928499, 0.214285, 17.357099, 4.214280` | `.rodata 0x0031be30`, loaded by `RuntimeData.Default()` (E-0189) | L3 |
-| ACES scale | `0.14` | `.rodata 0x003bdd84`, `fadd`ed in `SetACESParam` (E-0166) | L3 |
+| `aces_pack` (stored) | `17.928499, 0.214285, 17.357099, 4.214280` | `.rodata 0x0031be30`, loaded by `RuntimeData.Default()` (E-0189) | L3 |
+| ACES scale | `0.14` | `.rodata 0x003bdd84`, multiplied into each stored coefficient in `SetACESParam` (E-0056, E-0166) | L3 |
 | white point | `50.0`, plus `0.001` | `mov w9,#0x42480000`; `.rodata 0x003beb78` (E-0189, E-0166) | L3 |
 | display encode | `0.45454547` (`0x3ee8ba2f`) | `.rodata 0x003bdd38` — the exact float32 `1/2.2` (E-0166) | L3 value, L2 consumer |
 | luma | `(0.2125, 0.7154, 0.0721)` linear; `(0.299, 0.587, 0.114)` for the swatch | E-0050; E-0046 | L3 |
@@ -78,11 +83,34 @@ Two details in the shader constants are worth copying exactly rather than "clean
 
 ## 3. Porting it: three traps that decide whether the preview looks right
 
+**Source-grade qualification (E-0337).** The discussion below describes applying the game
+pipeline to its pre-grade scene input. Inverting ACES and gamma on a screenshot recovers the
+*already graded and exposed* value, not necessarily that input. In the special synthetic case
+where the source grade is known to be neutral at 6500 K, exposure and curve are known, and
+there is no clipping or floor loss, remove the source white balance before applying the target
+full grade. Applying neutral a second time otherwise doubles it. A neutral-to-neutral preview
+should be identity under these assumptions; it does not refute the game's non-identity neutral
+grade. Unknown source grades, exposure, bloom, and irreversible image processing remain open;
+see `scripts/neutral_baseline_experiment.py`. Do not infer L4 fidelity from this model test.
+
+**Source-grade qualification (E-0349).** Everything below describes applying the game pipeline to
+its *pre-grade* scene input. Inverting ACES and gamma on a screenshot recovers the already graded,
+already exposed value — and, because the neutral 6500 K grade is not identity (Trap 2), that value
+still carries the source's white balance. When the source grade is known to be neutral at a known
+temperature, with known exposure and no clipping or floor loss, divide that vector out before
+applying the target grade; otherwise the neutral term is applied twice and `keyLerp` sees the wrong
+luma. Under those conditions a neutral-to-neutral preview is exactly identity, which is a property
+of the preview, not a refutation of the game's non-identity neutral grade. The correction is only as
+good as the baseline: a 6500 K divisor on an 11 000 K source is off by up to 70 display levels.
+Unknown source grades, exposure drift, bloom and irreversible image processing stay open; see
+`scripts/neutral_baseline_experiment.py --selftest`. Do not read L4 fidelity into this model test.
+
 **Trap 1 — the input is not linear.** The grade runs on scene-linear HDR light (E-0213). If the
 preview's input is a screenshot or a video frame, it must undo the *whole* ACES + gamma chain
 first, not just the gamma. Feeding display values in as if they were linear light lifts a
-mid-grey of 64 to **104** and a 158 grey to **205**. That is not a subtle error; it is the
-difference between "the filter does nothing noticeable" and "the filter blows out the frame".
+mid-grey of 64 to about **61** and a 158 grey to about **187** (red channel): it darkens shadows
+and lifts upper mids (E-0323, E-0383). That is not a subtle error; it changes the whole tone
+response even though the neutral filter itself barely moves a pixel.
 Use `grade_code(..., undo_existing_curve=True)` (the default) for pictures, and
 `grade_display_from_linear()` when a real renderer already holds linear light.
 
@@ -92,8 +120,8 @@ The inverse is many-to-one above the shoulder, so it raises rather than guessing
 **Trap 2 — the shipped white balance is not an identity.** A "neutral" share code (`0_1_30_300_
 1000_1500` then four `0_0_0_1000` groups) composes to `key0 = (1.0365, 0.9778, 1.0187, 1.0)` and
 two zero deltas, because `masterTemperature = 6500 K` is not neutral after the luma
-normalisation (E-0209). On an already-graded picture that is a lift of about **+1.3 / −0.8 /
-+0.6** 8-bit levels at mid-grey and up to **+1.9 / −1.2 / +1.0** on a skin tone — small, but
+normalisation (E-0209). On an already-graded picture that is a lift of about **+1.6 / −1.0 /
++0.8** 8-bit levels at mid-grey and about **+2.5 / −1.5 / +1.1** on a skin tone — small, but
 systematic, and visible on a side-by-side. A preview that treats 6500 K as identity is wrong by
 that much on *every* code, including the neutral one, which is also the code its own test suite
 uses as "no change".
@@ -115,30 +143,30 @@ own form `rgb*key.w - (L*key.w - L)` if you want bit-parity — it is the same a
 ## 4. The check a port must pass
 
 With the neutral code, on an already-graded picture, the reference model moves each channel by
-less than 2 8-bit levels — only the white balance shows. These are the module's own outputs and
+less than 3 8-bit levels — only the white balance shows. These are the module's own outputs and
 make a usable first test for a new implementation:
 
 | Input (display) | Neutral code → | Δ 8-bit |
 | --- | --- | --- |
-| `(64, 64, 64)` | `(65, 63, 64)` | `+1.3, −0.8, +0.6` |
-| `(158, 158, 158)` | `(160, 157, 159)` | `+1.9, −1.2, +1.0` |
-| `(242, 242, 242)` | `(243, 242, 243)` | `+0.5, −0.3, +0.3` |
-| `(158, 112, 89)` skin | `(160, 111, 90)` | `+1.9, −1.2, +0.8` |
-| `(89, 140, 217)` sky | `(91, 139, 217)` | `+1.6, −1.2, +0.6` |
-| `(56, 89, 38)` foliage | `(57, 88, 39)` | `+1.1, −1.0, +0.4` |
+| `(64, 64, 64)` | `(65, 63, 65)` | `+1.6, −1.0, +0.8` |
+| `(158, 158, 158)` | `(161, 157, 159)` | `+2.5, −1.6, +1.3` |
+| `(242, 242, 242)` | `(243, 242, 243)` | `+0.6, −0.4, +0.3` |
+| `(158, 112, 89)` skin | `(161, 111, 90)` | `+2.5, −1.5, +1.1` |
+| `(89, 140, 217)` sky | `(91, 139, 217)` | `+2.2, −1.6, +0.7` |
+| `(56, 89, 38)` foliage | `(58, 88, 39)` | `+1.5, −1.3, +0.5` |
 | `(0, 0, 0)` | `(4, 4, 4)` | the `1e-4` floor |
 
 The neutral-code grey ramp, useful because it shows the curve rather than one point:
 
 ```
-  0→4   15→15  30→31  45→46  60→61  75→76  90→92  105→107  120→122
-135→137 150→152 165→167 180→182 195→197 210→211 225→226 240→241 255→255
+  0→4   15→15  30→31  45→46  60→62  75→77  90→92  105→107  120→123
+135→138 150→153 165→167 180→182 195→197 210→212 225→226 240→241 255→255
 ```
 
 The Apex (Cranked) code — `0_1_30_300_1000_1500_176_130_240_1000_190_130_-40_980_131_310_
 220_1020_0_0_0_1000` (E-0040) — reproduces the documented uniforms and yields, on the same
-pipeline, `(64,64,64) → (70,68,60)`, skin `(158,112,89) → (168,120,85)`, sky
-`(89,140,217) → (101,149,212)`: a warm, lifted look.
+pipeline, `(64,64,64) → (73,70,59)`, skin `(158,112,89) → (175,125,82)`, sky
+`(89,140,217) → (107,155,211)`: a warm, lifted look.
 
 ## 5. What a port must still be told, and what stays open
 
@@ -179,14 +207,23 @@ implementations are the same maths, not two readings of the same prose. Float32 
 through `Math.fround` at every step because the save path truncates `value * 1000` with `fcvtzs`
 (E-0161): a float64 port disagrees with the game on 15 scalars in `[-1000..2000]`.
 
+For the [pinned PR #44 controls](COLOR_KEY_CHECKS.md), run `python3 scripts/test_color_key_checks.py`.
+For a **preference save of an unchanged RGB key** rather than Share, the port also exposes
+`saveLoadedHueTint(hueRaw, tintRaw)` (E-0330). Keep the original raw pair unless the
+editor intends to simulate that particular save. Reloading the output before **each** save is
+different from saving the same in-memory RGB again (E-0331).
+
 For speed, `buildGrade()` builds the four uniforms once per code and `applyRow()` is a straight
 loop over the buffer, so the per-pixel cost is the ACES inverse (60 bisection steps). Two options
 are legitimate there and both stay inside what the code says:
 
-- **LUT.** Precompute a 256-entry table per channel through the whole chain and index it. Exact
-  only where a channel's output depends on that channel alone, which is false for any code whose
-  bands differ (the Rec.709 luma couples them). Usable for a live slider preview, not for the
-  authoritative render.
+- **Input LUT, not a whole-grade LUT.** For 8-bit inputs a 256-entry byte→linear table can cache
+  the scalar decode/inverse without changing the subsequent RGB grade. Replacing the **whole**
+  chain with three independent tables is different. Even with identical effective band keys,
+  `W != 1` mixes the other channels into each output through luma. Constant key RGB, `W = 1`,
+  fixed exposure and per-channel transfers are a sufficient separable case. Monotonicity is
+  not sufficient. See the [same-red counterexample](COLOR_FILTER_FOLLOWUPS.md) (E-0335).
+  `applyRow()` does not currently implement a table option.
 - **Closed-form inverse.** The common profile has an exact inverse minus the quadratic root
   (E-0083, `scripts/aces_inverse.py`), which removes the bisection. `inverseAces` bisects on the
   forward function instead so it cannot drift from `acesChannel`; pick whichever the preview
@@ -215,9 +252,9 @@ than the mechanism allows:
 
 | mid-grey 64 | white-balance tear |
 | --- | --- |
-| 6400…6700 K | ≤ 1/255 |
-| 6050…7150 K | ≤ 3/255 |
-| 15000 K | `(64,64,64) → (114,21,6)` |
+| 6400 K / 6700 K | 0.85 / 1.05 levels |
+| 7150 K | 3.59 levels |
+| 15000 K | `(64,64,64) → (132,16,4)` |
 
 Two rules for a port. **Key any temperature cache on the integer**: the 13 K red ripple means the
 map is only piecewise smooth inside a 0.5 % band, so a rounded bucket can straddle it. And **do not

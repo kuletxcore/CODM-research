@@ -77,16 +77,17 @@ These are the claims the research sets out to confirm or refute. H-1 to H-8 come
 
 | ID | Claim | Current level | Entries |
 | --- | --- | --- | --- |
-| H-1 | The share code is 22 integers: preset slot, enabled, 4 Range values (shadows handle, shadows falloff, highlights handle, highlights falloff), then 4 groups (Simple, Shadows, Midtones, Highlights) of `hue_tint_brightness_saturation`. | L3 in shape, count, order and runtime clamps: 22 decimal ints joined by `_` (E-0063, E-0064, E-0180), copied verbatim on Share (E-0155); no literal neutral 22-int code ships in A-1.1 (E-0164, E-0165). Field 0 (`ProfileIdx`) must be in `0..4` or `CheckSinglePlanProfile` / `ApplyCustomColor` fall back to unmodified scene defaults and selects `CurProfiles[ProfileIdx]` into `m_OverrideBCGS` without mutating profile assets (E-0156, E-0191, E-0192); field 1's integer value is ignored on read (`HasCurrentPlayerKey` only; E-0156). Import rejects the whole code on first bad field and stores `0` from that field onward (E-0149), has no range checks (E-0150), and accepts `[ws][+|-]digits[ws]` per field (E-0151). Groups are Master/Dark/Middle/Bright; Range/falloff clamp to `<= 5000` with `+10` monotonic separation in the shader (E-0158) and `[0, 1000]` in the UI (E-0159), while `Hue` outside `[-166, 1166]` with `Tint != 0` collapses to black (E-0157). | E-0002, E-0042, E-0044, E-0045, E-0049, E-0061 to E-0064, E-0149 to E-0165, E-0180, E-0191, E-0192 |
-| H-2 | Hue is stored as `swatch × 125 + slider × 1.25` over 8 swatches 45° apart. | L3 supported with wrap/truncation caveats: 8 swatches × 45°, `H = (swatch + slider) × 45 / 360` (E-0044, E-0163) quantized via `fcvtzs(H × 1000)` toward zero rather than `RoundToInt` (E-0161). Red@100 and Orange@0 both store `125` and reopen as Orange@0; `Hue = 1000` and `Tint = 0` reopen as Red@0, and `TintBar` floors at `1%` (`10` raw) when reopened (E-0160). | E-0002, E-0044, E-0160, E-0161, E-0163 |
-| H-3 | Grading runs in linear HDR light **before** a Reinhard-style tone map (`v = l / (1 − l)` undoes it). | L3 refuted as written (Reinhard): grade runs in linear light before an ACES-family tone map + `pow(1/2.2)` (E-0050, E-0051). The `+0.14` denominator is a `.rodata` load multiplied into the four settings fields on upload (`_aces_pack = (a,b,c,d)×0.14`, E-0056, E-0166). The Narkowicz literals `2.51/0.03/2.43/0.59` are absent from the binary (E-0057, E-0077), yet `CODPostEffectProfile.ACES` (`SimpleACESSetting` + `RuntimeData.Default()`) loads the 6-digit Narkowicz/0.14 defaults `(17.9285f, 0.214285f, 17.3571f, 4.21428f)` from `.rodata` `0x0031be30` with `whitePoint = 50.0f` (E-0188, E-0189), which 12/14 inline profiles retain (E-0072, E-0089); WinnerCircle and GameFrontEnd differ. Post-`Uber` `SGSR`/`SMAA`/`QNSS` run in display space, while `mUICamera` HUD skips `Uber` and `mFPCamera` optics remain BCGS-graded (E-0168 to E-0170). Linear-before-tonemap half stands. | E-0003, E-0022, E-0034, E-0050, E-0051, E-0056, E-0057, E-0072, E-0077, E-0089, E-0148, E-0166, E-0168 to E-0170, E-0188, E-0189 |
-| H-4 | Tint multiplies by a per-swatch colour with weight `1 − (1 − tint/100)^1.5`; the swatch colours are not a plain hue wheel. | L3 refuted as written: colour is `HSVToRGB(hue, tint, 1)`, linear in tint (E-0046) | E-0003, E-0046 |
-| H-5 | A Shadows/Midtones/Highlights tint also darkens, by an amount that depends on the swatch's luminance. | L3 supported: zone key × Rec.601 luma of its colour; Simple/master folds identically into all three bands as a frame-wide factor, and `key0` is the Shadows band (E-0046, E-0176 to E-0178, E-0184). | E-0003, E-0046, E-0176 to E-0178, E-0184 |
-| H-6 | Saturation is applied before tint; Saturation 100 ≈ 1.75× chroma. | L3 order supported (sat before colour multiply, E-0050); 1.75× top refuted (key 0–2, ×2 at panel 100, E-0046). All four CPU key components, including saturation, follow the adjacent-band difference chain on the built-in path (E-0176, E-0184). | E-0003, E-0046, E-0050, E-0176, E-0184, E-0193 |
+| H-1 | The share code is 22 integers: preset slot, enabled, 4 Range values (shadows handle, shadows falloff, highlights handle, highlights falloff), then 4 groups (Simple, Shadows, Midtones, Highlights) of `hue_tint_brightness_saturation`. | L3 in shape, count, order and runtime clamps: 22 decimal ints joined by `_` (E-0063, E-0064, E-0180), copied verbatim on Share (E-0155); no literal neutral 22-int code ships in A-1.1 (E-0164, E-0165). Field 0 (`ProfileIdx`) must be in `0..4` or `CheckSinglePlanProfile` / `ApplyCustomColor` fall back to unmodified scene defaults and selects `CurProfiles[ProfileIdx]` into `m_OverrideBCGS` without mutating profile assets (E-0156, E-0191, E-0192); field 1's integer value is ignored on read (`HasCurrentPlayerKey` only; E-0156). Import rejects the whole code on first bad field and stores `0` from that field onward (E-0149), has no range checks (E-0150), and accepts `[ws][+|-]digits[ws]` per field (E-0151). Groups are Master/Dark/Middle/Bright; Range/falloff clamp to `<= 5000` with `+10` monotonic separation in the shader (E-0158) and `[0, 1000]` in the UI (E-0159), while `Hue` outside `[-166, 1166]` with `Tint != 0` collapses to black (E-0157). Direct Share differs from saving a reconstructed RGB key (E-0330). | E-0002, E-0042, E-0044, E-0045, E-0049, E-0061 to E-0064, E-0149 to E-0165, E-0180, E-0191, E-0192, E-0330 |
+| H-2 | Hue is stored as `swatch × 125 + slider × 1.25` over 8 swatches 45° apart. | L3 supported with wrap/truncation caveats: 8 swatches × 45°, `H = (swatch + slider) × 45 / 360` (E-0044, E-0163) quantized via `fcvtzs(H × 1000)` toward zero rather than `RoundToInt` (E-0161). Red@100 and Orange@0 both store `125` and reopen as Orange@0; `Hue = 1000` and `Tint = 0` reopen as Red@0, and `TintBar` floors at `1%` (`10` raw) when reopened (E-0160). An unchanged RGB key can drift on save; reloading the saved integers can take 83 changing cycles to settle. | E-0002, E-0044, E-0160, E-0161, E-0163, E-0324, E-0330, E-0331 (L2 censuses) |
+| H-3 | Grading runs in linear HDR light **before** a Reinhard-style tone map (`v = l / (1 − l)` undoes it). | L3 refuted as written (Reinhard): grade runs in linear light before an ACES-family tone map + `pow(1/2.2)` (E-0050, E-0051). The `+0.14` denominator is a `.rodata` load multiplied into the four settings fields on upload (`_aces_pack = (a,b,c,d)×0.14`, E-0056, E-0166). The Narkowicz literals are absent from the binary (E-0057, E-0077; byte-exact re-audit E-0377: `2.51` and `2.43` occur 0 times in 274,610,392 bytes and nothing assembles any of the four as an immediate, while `0.59` occurs 3 times and `0.03` 27 times as generic words, so no quadruple can exist), yet `CODPostEffectProfile.ACES` (`SimpleACESSetting` + `RuntimeData.Default()`) loads the 6-digit Narkowicz/0.14 defaults `(17.9285f, 0.214285f, 17.3571f, 4.21428f)` from `.rodata` `0x0031be30` with `whitePoint = 50.0f` (E-0188, E-0189), which 12/14 inline profiles retain (E-0072, E-0089); WinnerCircle and GameFrontEnd differ. Post-`Uber` `SGSR`/`SMAA`/`QNSS` run in display space, while `mUICamera` HUD skips `Uber` and `mFPCamera` optics remain BCGS-graded (E-0168 to E-0170). Linear-before-tonemap half stands. | E-0003, E-0022, E-0034, E-0050, E-0051, E-0056, E-0057, E-0072, E-0077, E-0089, E-0148, E-0166, E-0168 to E-0170, E-0188, E-0189, E-0377 |
+| H-4 | Tint multiplies by a per-swatch colour with weight `1 − (1 − tint/100)^1.5`; the swatch colours are not a plain hue wheel. | L3 refuted as written: colour is `HSVToRGB(hue, tint, 1)`, linear in tint (E-0046). Both native conversions follow the unshifted wheel; E-0298’s rotated table and E-0299’s Apex rejection came from the model, not the game. | E-0003, E-0046, E-0324, E-0325 |
+| H-5 | A Shadows/Midtones/Highlights tint also darkens, by an amount that depends on the swatch's luminance. | L3 supported: zone key × Rec.601 luma of its colour; Simple/master folds identically into all three bands as a frame-wide factor, and `key0` is the Shadows band. At float32 precision, the zone divides by a rounded reciprocal rather than multiplying by luma. | E-0003, E-0046, E-0176 to E-0178, E-0184, E-0333 |
+| H-6 | Saturation is applied before tint; Saturation 100 ≈ 1.75× chroma. | L3 order supported (sat before colour multiply, E-0050); 1.75× top refuted (key 0–2, ×2 at panel 100, E-0046). All four CPU key components, including saturation, follow the adjacent-band difference chain on the built-in path (E-0176, E-0184). With both legal controls active the folded W spans −1 to 3, not 0 to 2; Simple’s offset is computed first. Even constant W can mix channels; grey alone cannot constrain W in a fit. | E-0003, E-0046, E-0050, E-0176, E-0184, E-0193, E-0326 to E-0328, E-0334, E-0335 |
 | H-7 | Brightness is an exposure gain: 0 is black, linear rise above 50 to ≈2.4× at 100 (≈3.3× for Shadows). | L3 partly refuted: key gain `1 + bri`, 0–2×, same for every zone; 2.4/3.3 are ACES+gamma artefacts (E-0051). Camera exposure is a separate stage (`2^EV` on fixed EV via `Exp2`, `1/(100·1.2·s0·s2²/s1)` on auto, or per-frame, all clamped by `max(·, 0.1)` and `ClampMatchOBAndFreeViewExposure`, E-0059, E-0187). | E-0003, E-0046, E-0051, E-0059, E-0187 |
-| H-8 | Range handles are positions in linear light; with the default highlights range (1000, 1500) the Highlights group has no effect. | L3 supported for the ramps, qualified for default Highlights: linear `saturate` ramps on Rec.709 luma (`1/(midMin−darkMax)` and `1/(brightMin−midMax)` in E-0186); default Highlights weight 0 for every *un-bloomed* LDR pixel (E-0050, E-0054), but bloom is added before the grade and the sum is not clamped, so luma can exceed 1 (E-0071) | E-0003, E-0021, E-0045, E-0047, E-0050, E-0054, E-0071, E-0185, E-0186 |
+| H-8 | Range handles are positions in linear light; with the default highlights range (1000, 1500) the Highlights group has no effect. | L3 supported for the ramps, qualified for default Highlights: linear `saturate` ramps on Rec.709 luma (`1/(midMin−darkMax)` and `1/(brightMin−midMax)` in E-0186); default Highlights weight 0 for every *un-bloomed* LDR pixel (E-0050, E-0054), but bloom is added before the grade and the sum is not clamped, so luma can exceed 1 (E-0071). The shipped four-edge repair separates the ramps. PR #44 can give a negative middle coefficient; its estimator also misses default Highlights that its painter reaches (companion controls only). | E-0003, E-0021, E-0045, E-0047, E-0050, E-0054, E-0071, E-0185, E-0186, E-0329, E-0332, E-0336 |
 | H-9 | The game is built on Unity with IL2CPP, so filter logic splits between C# (compiled native code + `global-metadata.dat`) and shaders/LUTs in asset bundles. Refined by E-0008: there is no `libil2cpp.so`; the compiled code is most likely inside a 275 MB `libunity.so`. | L2 | E-0004, E-0008, E-0010, E-0011, E-0025, E-0026, E-0061 |
 | H-10 | The filter is built on Unity's own "Shadows, Midtones, Highlights" colour adjustment (which also has 4 range values: shadows start/end, highlights start/end), probably baked into a LUT. | L3 refuted for the displayed path: no LUT sampler in `Uber` or in any of `CODPostEffectProfile`'s 15 sub-settings (E-0050, E-0188), custom BCGS uniforms (`key0`, `key1Delta`, `key2Delta`, `keyLerpData`, E-0177) into `Uber`; tone map after grade (E-0050, E-0051, E-0055). Stock Unity SMH exists unused (E-0048). | E-0004, E-0021, E-0022, E-0023, E-0027, E-0030, E-0047, E-0048, E-0050, E-0051, E-0055, E-0060, E-0177, E-0188 |
+| H-14 | The corpus's colour-filter **negative** results ("no reader", "no caller", "that literal occurs nowhere") are real absences, not artefacts of how the section was swept. | Refuted in part, L3: the two silent failure modes are real and quantified — a default Capstone linear sweep of the `il2cpp` section decodes 0.095 % of an 8 MiB window before stopping, and a page class taken from the word index rather than the word's VA is 55 words out because the section starts at `0x450d0dc` (E-0374). Re-tested with byte-exact scans that cannot stop: the grade's constants have closed reader sets (`0.14` → 4, all `SetACESParam`; `1/2.2` → 1; ACES default group → 1) and `CalculateShaderUniformData`/`ApplyPlanProfileCode` have exactly the published 2 callers each (E-0375, E-0378), so those positives stand; `HasCustomColorProfile` and `ConstrainValue` have no `bl` or tail-`b` caller at VA == file offset (E-0378; under the relocated pages of E-0249/E-0282 `ConstrainValue` has three callers, E-0383); but E-0057's wording is refuted byte-exactly for `0.03` (27 occurrences) and `0.59` (3) even though its conclusion stands (E-0377), and `0.001` at `0x3beb78` is a 454-reader shared epsilon slot (E-0376); and both output-transfer families ship once each with only the stock Unity converters as readers, while four of E-0228's five PQ words are absent (E-0379); a caller census shows 9 of 44 colour-filter methods have no direct or tail caller, both `SetDefaultBCGSParam` copies among them (E-0380); and neither artifact nor any of the 66,721 literals holds a 22-integer share-code string (E-0381). | E-0374 to E-0381, E-0383 |
 
 ## Entries
 
@@ -5322,7 +5323,7 @@ swatch  hue raw   colour              L601 (zone dimming)
 - **Date**: 2026-11-26
 - **Contributor**: Arena Agent Mode (Arena.ai Agent Mode); ported to PR #109 from Arena PR #160, where it was E-0233, by Claude Code on 2026-11-26 (renumbered; review corrections are in E-0322, not in this text)
 - **Level**: L3
-- **Status**: open
+- **Status**: refuted by E-0325
 - **Question**: Q-2, Q-3
 - **Artifact**: A-1.10 `lib/arm64-v8a/libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); `scripts/bcgs_grade_model.py`
 - **Method**: Ran the closed chain (E-0046 → E-0176 → E-0047) on docs/HOW_IT_WORKS.md §1's owner-confirmed Apex code `0_1_30_300_1000_1500_176_130_240_1000_190_130_-40_980_131_310_220_1020_0_0_0_1000`, with the white balance both at the shipped 6500 K and forced to the identity, and compared with E-0047's table. Then varied the dark group's hue over `0…1000` in steps of `5` and its brightness over four candidates to find which dark key would produce E-0047's `key0.rgb`.
@@ -5920,3 +5921,1045 @@ The section-wide `STRB [xN, #0x930]` scan finds 77 sites; exactly one lies in th
 - **Location**: VAs above
 - **Interpretation**: Read the ported entries with these corrections.
 - **Relates to**: Q-2; T-43; T-44; T-46; T-47; T-56; E-0209, E-0231, E-0232, E-0233, E-0253, E-0273 to E-0276, E-0281, E-0282 to E-0321
+
+### E-0323: The Python and JavaScript reference tone curves mixed stored and uploaded ACES coefficients
+
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent); ported to PR #109 from branch arena/cfa36e1e-codm-research (last PR #189, closed), where it was E-0324, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2, Q-4
+- **Artifact**: A-1.10 `libunity.so`, as documented in E-0056 and E-0189; `scripts/grade_reference.py` and `tools/webapp/grade.mjs` before this correction (no new game bytes read)
+- **Method**: Compare the two implementations with E-0051's shader, E-0056's upload and E-0189's stored profile quadruple. Evaluate synthetic scene-linear inputs in Python, checking the corrected forward function independently against E-0080's stored-coefficient formula and the JavaScript port. No footage or game execution.
+- **Observation**: E-0056 uploads `0.14 * (a,b,c,d)` and the shader denominator adds `0.14`. The two reference implementations instead passed E-0189's unscaled stored quadruple with denominator `+0.14`. For `x = 0.18`, the prior rational output is approximately `0.424011`; the corrected output is `0.266898`, a difference of about 32.8 8-bit levels after gamma encoding, before any output quantization. Their old inverse round-trip tests passed because forward and inverse shared the same error. The generator PR #44 describes the Narkowicz-scaled form, not this specific mismatch.
+- **Location**: `aces_curve`, `acesChannel`, and their inverse callers; evidence E-0051, E-0056, E-0080 and E-0189.
+- **Interpretation**: E-0080's algebraic stored-coefficient form has denominator `+1`, apart from float rounding and shader floor/white-point clamps. The prior reference results derived from the mixed curve, including display-value and temperature-effect estimates, must be recomputed; this is not a new observation of the running game or an L4 calibration. The correction does not resolve the independently open source-grade inversion question (#177).
+- **Relates to**: H-3; E-0051, E-0056, E-0080, E-0083, E-0189; T-71
+
+### E-0324: The filter's HDR HSV conversion uses ordinary sector permutations and rounds each interpolated channel with a fused subtract
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent); ported to PR #109 from branch arena/5e0bf6b4-codm-research (last PR #210, closed), where it was E-0328, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L3
+- **Status**: supported
+- **Question**: Q-2, Q-5 (T-66, #176)
+- **Artifact**: A-1.9/A-1.10 (primary); A-2.6/A-2.7 (comparison). Member hashes in the artifact register.
+- **Method**: From the two hash-checked code splits (no packs), run `python scripts/inspect_color_key_windows.py A-1 wheel` and `python scripts/inspect_color_key_windows.py A-2 wheel` with Capstone 5.0.9. Resolve v23 method rows 19774/19775 via `methodIndex` in the two method-pointer maps (E-0043, E-0204); follow each branch to the floating-point return registers, not just the first comparison. Run `python3 scripts/test_color_key_checks.py` for partial-tint and boundary inputs.
+- **Observation**: A-1's loader divides the two ints by `1000f`, passes `V=1`, `hdr=true`, and stores the returned colour. For nonzero S,V, let `i=floor(float32(6H))`, `f=6H−i`, `p=V(1−S)`, `q=V(1−Sf)`, `t=V(1−S(1−f))`, with float32 intermediates. The RGB returns for `i=0..5` are `Vtp, qVp, pVt, pqV, tpV, Vpq`; `−1` shares the last, `6` the first, all others return black. S=0 returns grey. Both builds use `fmsub` for the `1−S·x` in q and t, followed by multiplication by V. At raw H/T `1/140`, green is `0x3f5c6003`; rounding the product before the subtract gives `0x3f5c6002`. At full tint the eight swatches (`H=0,125,…,875`) are `(1,0,0) (1,.75,0) (.5,1,0) (0,1,.25) (0,1,1) (0,.25,1) (.5,0,1) (1,0,.75)`.
+- **Location**: A-1 `LoadColorKeyFromPrefs` call `0xbbb0680`, stores `0xbbb0690/698`; `Color.HSVToRGB` `0xaa46700..0xaa4692c`, `fmsub` at `0xaa4676c/0xaa46808`. A-2 `0x52dc42c`, fused pair `0x52dc4f0/4f4`, default `0x52dc584`, HDR bypass `0x52dc5bc`.
+- **Interpretation**: E-0298's rotated swatch/dimming table is refuted, not its observation about out-of-range HDR channels. E-0157's endpoint behaviour holds but its quoted jump-table account and call VA are not the basis for this result. The actual companion PR #44 `gameHue` already returns all eight in-domain swatches; do **not** rotate its wheel. This tests key values, not the displayed colours of the panel buttons.
+- **Relates to**: H-2, H-4, H-5; E-0044, E-0046, E-0157, E-0298. Independent A-1 sector result in concurrent PR #183; the fused witness and A-2 return paths distinguish this check.
+
+### E-0325: A one-sector index error in the research script accounts for its rejection of the Apex RGB deltas
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent); ported to PR #109 from branch arena/5e0bf6b4-codm-research (last PR #210, closed), where it was E-0329, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L2
+- **Status**: supported
+- **Question**: Q-2 (T-66, #176)
+- **Artifact**: A-1.10 (key construction and order, E-0046/E-0176/E-0324); `scripts/bcgs_grade_model.py` at `770df5a7013a65b8c54a266b9b2c5827be67312d`; Apex code in E-0040.
+- **Method**: `git show 770df5a:scripts/bcgs_grade_model.py > workspace/old_model.py`. Run `python3 workspace/old_model.py uniforms "$APEX"` with the full code in [the controls](docs/COLOR_KEY_CHECKS.md). Repeat in that scratch copy changing only `(sector + 1) % 6 - 1 + 1` to `sector % 6`; leave white balance, Range and the keys untouched. Cross-check `uniforms_from_code(values, temperature=None)` and `temperature=6500` in `scripts/grade_reference.py`; both are covered by `python3 scripts/test_color_key_checks.py`.
+- **Observation**: Before that edit red `key2Delta` at 6500 K is `+0.198027`; after it, `−0.165071`. The corrected RGB triples `(key0; key1Delta; key2Delta)` at identity WB are `(1.136718,1.166280,.882758); (.253514,.141242,−.042081); (−.159259,−.067523,.238124)`. At 6500 K they are approximately `(1.178200,1.140376,.899226); (.262765,.138105,−.042866); (−.165071,−.066023,.242566)`. W stays `(.98,.04,−.02)` and Range `(3.703704,−.111111,2,−2)` to the precision shown.
+- **Location**: `bcgs_grade_model.py:hsv_to_rgb → color_key → uniforms`; compare E-0299 and the rounded E-0047 table. The historical index simplified to `(sector+1)%6`, not `sector%6`.
+- **Interpretation**: E-0299's numerical rejection is refuted: E-0047's example reproduces at its published precision **with identity WB**. No substitute dark hue is needed. The signs of RGB differences come from the band colours, not the order of the Range handles. This is a controlled model correction, not a readback of uploaded uniforms or a new temperature finding (see E-0209/E-0282 and PR #181).
+- **Relates to**: H-4, H-5; E-0047, E-0184, E-0298, E-0299, E-0324; PR #183 independently reproduces the identity-WB case.
+
+### E-0326: The built-in ConstrainKeys step constrains the three band keys, not Simple
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent); ported to PR #109 from branch arena/5e0bf6b4-codm-research (last PR #210, closed), where it was E-0330, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L3
+- **Status**: supported
+- **Question**: Q-2 (T-67, #175)
+- **Artifact**: A-1.9/A-1.10; A-2.6/A-2.7 comparison.
+- **Method**: `python scripts/inspect_color_key_windows.py A-1 fold` and `python scripts/inspect_color_key_windows.py A-2 fold` (Capstone 5.0.9). On the non-null built-in path follow the receiver of **each** call to `ConstrainValue`, then the Simple field consumed by `ApplyMasterOnRuntimeData`. Check against the key identities in E-0176/E-0253.
+- **Observation**: A-1 calls `ConstrainValue` with the references at `+0x28`, `+0x30`, `+0x38`, then starts its Range comparisons. A-2 does the same; the helper there supplies lower `0` and upper `2` to the saturation clamp. Neither list includes `+0x18`, the Simple object from which the fold subsequently loads brightness and saturation. For a stage-level control, raw `(Simple,Dark)` saturation `(1000,2100)` gives Dark W `2.0`, while `(2100,1000)` gives about `2.1`.
+- **Location**: A-1 `0x9982fa4..0x9982fc8` (ConstrainKeys head at E-0282's placement), fold `0x99833fc/0x998343c`; A-2 `0x9bcb130..160`, `0x9bcb3c0..3e4`, fold `0x9bcb700/728`.
+- **Interpretation**: Restrict the reference's input clamp to the three bands. E-0158/E-0212's A-1 upper vector and their uncertainty about its lower vector stand. This qualifies the “each key” shorthand (including PR #181); it does **not** establish that an arbitrary out-of-panel Simple value survives every importer, UI callback, override or runtime path.
+- **Relates to**: H-1, H-6; E-0158, E-0178, E-0205, E-0212, E-0298.
+
+### E-0327: A neutral Simple saturation preserves a one-unit band input bit for bit because the master offset is rounded first
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent); ported to PR #109 from branch arena/5e0bf6b4-codm-research (last PR #210, closed), where it was E-0331, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L3
+- **Status**: supported
+- **Question**: Q-2 (T-67, #175)
+- **Artifact**: A-1.10; A-2.7 comparison. Built-in non-null BCGS colour path only.
+- **Method**: Run both `fold` commands in E-0326. Trace the incoming W register through the return, then `python scripts/bcgs_native_trace.py` (Capstone 5.0.9, pyelftools 0.33) for the all-lane packing. In `python3 scripts/test_color_key_checks.py` compare the raw float32 word for Simple=1000, Dark=1 against `float32(float32(band+simple)−1)`.
+- **Observation**: The band runtime helper carries its `+0x24` saturation into W. A-1 preserves it in `s8`, loads Simple saturation, adds `−1.0f` to **Simple first**, adds that result to `s8`, and returns W with no clamp. A-2 uses the same order. Dark W is `0x3a83126f` (`float32(.001)`) in the test; sum-first gives `0x3a831400`. Packing differences the **folded** W values: `(D, M−D, B−M)`.
+- **Location**: A-1 `0x9983774..378c`, `0x998338c`, `0x9983450/454`, `0x9983470..3488`, pack `0x9983504`, subtract `0xaac088c`; A-2 `0x9bcb600`, `0x9bcb728/738/754/774`, pack E-0205.
+- **Interpretation**: Use `f32(band + f32(simple − 1))`, not a reassociation, even on legal inputs. The endpoint `2+2−1=3` independently reported by PR #181 does not distinguish those orderings. Do not infer exact cancellation of the Simple offset in the differences after rounding.
+- **Relates to**: H-6; E-0046, E-0176, E-0178, E-0184, E-0205, E-0326.
+
+### E-0328: PR #44 clips folded saturation before differencing, changing even the relative weight of two bands
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent); ported to PR #109 from branch arena/5e0bf6b4-codm-research (last PR #210, closed), where it was E-0332, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L2
+- **Status**: supported
+- **Question**: Q-2 (T-67, #175)
+- **Artifact**: A-1.10 (W fold, E-0327); generator PR #44 `src/lib/codm.ts` at `ff756eade785ccc22b3fbdfda553edda72ad1afb` (SHA-256 `36c3d27b506b9ce4665c08096922941d21151e7f88e7a052e77e254625e5bca9`).
+- **Method**: `node tools/webapp/compare-filterlab.mjs` (Node 26.13.1; [pinned input setup](docs/COLOR_KEY_CHECKS.md)). Use the companion's actual `decode → gradePlan → paintGrade` on two copies of the same synthetic RGBA pixel. In the second plan change **only** the three alpha lanes to the E-0327 values. Each fixture starts from the default code, replacing fields 9,13,17,21, in Simple/Dark/Mid/Bright order. `neutral Simple` still has live bands; no case takes the neutral bypass.
+- **Observation**: At raw `(2000,2000,1000,0)` the three packed W lanes in stock vs control are `(2,0,−1)` vs `(3,−1,−1)`; at `(0,0,1000,2000)` they are `(0,0,1)` vs `(−1,1,1)`. All zero gives `(0,0,0)` vs `(−1,0,0)`; all 2000 gives `(2,0,0)` vs `(3,0,0)`. At `(1000,0,1000,2000)` both give `(0,1,1)`. On input `(160,145,130)` the first mixed case gives stock RGB `(170,142,107)` vs control `(174,141,97)`; the neutral-Simple control agrees `(156,146,137)`.
+- **Location**: `codm.ts:foldSimple` (clamps `s`), `packedKeys` (differences after the fold), `paintGameGrade` (uses interpolated W); test inputs in `tools/webapp/color-key-cases.json`.
+- **Interpretation**: Keep the UI input limits, remove the *result* clamp before packing. Otherwise even two distinct bands can get a zero W difference. The display bytes measure the companion **against itself**, not the game. No generator source or exposure/white-balance/ACES setting was changed.
+- **Relates to**: H-6; E-0050, E-0184, E-0326, E-0327; PR #181's independent uncapped endpoint.
+
+### E-0329: A decoder-accepted crossed Range pair gives negative Midtones weight in PR #44 but not after the four-edge repair
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent); ported to PR #109 from branch arena/5e0bf6b4-codm-research (last PR #210, closed), where it was E-0333, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L2
+- **Status**: supported
+- **Question**: Q-3 (T-69, #180)
+- **Artifact**: A-1.10; A-2.7 comparison; generator PR #44 `src/lib/codm.ts` at the commit and SHA-256 in E-0328.
+- **Method**: `python scripts/inspect_color_key_windows.py A-1 range` and `python scripts/inspect_color_key_windows.py A-2 range` (Capstone 5.0.9). Compare the three adjacent comparisons/stores with `packedKeys` on `0_1_600_700_200_300_0_0_0_1000_0_0_-500_1000_0_0_500_1000_0_0_-500_1000`. Run `node tools/webapp/compare-filterlab.mjs`: evaluate both ramps at linear luma `0.4`, then paint grey byte `193` in the pinned companion twice, changing **only** its four ramp coefficients. Repeat with default (`30,300,1000,1500`) and already-ordered (`600,700,710,720`) edges.
+- **Observation**: `decode` accepts the code. The web ramp is approximately `(10,−6,10,−2)`: it protects the two denominators separately, not the gap between the pairs. At `L=.4`, `(w1,w2)=(0,1)` and the coefficient of Midtones in `D + (M−D)w1 + (B−M)w2` is **−1**. For scalar band gains `(.5,1.5,.5)` that gives `−.5`. In both native bodies, non-increasing neighbours are repaired left to right by `+0.01f`. The four edges here become `(.60,.70,.71,.72)` (rounded): `(w1,w2)=(0,0)` and gain `+.5` before WB. At grey 193 (PR #44 inverse gives `L≈.40115`), stock → control is `4 → 148` on every channel. At default edges it is `213 → 213`; already ordered, `148 → 148`.
+- **Location**: A-1 `ConstrainKeys` branches `0x9982fe4/2ff0/3008`, adds from `0x3be190`, slopes `0x998323c..3268`; A-2 `0x9bcb17c..214`, `0x6aa80c`; `codm.ts:decode, packedKeys, paintGameGrade`.
+- **Interpretation**: Repair the middle gap as well as the two spans before computing slopes; clipping each ramp to `[0,1]` alone cannot enforce `w2≤w1`. The adjacent-difference sum equals a sequential lerp on **separated ramps** (when `w2>0`, `w1=1`), not in general on arbitrary overlapping ramps. These are synthetic linear weights and an isolated companion CPU control, not GPU captures or predictions of game display bytes.
+- **Relates to**: H-8; E-0047, E-0050, E-0186, E-0212, E-0256, E-0281.
+
+### E-0330: Saving one unchanged reconstructed RGB key changes 303,534 of a million canonical raw Hue/Tint pairs
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent); ported to PR #109 from branch arena/5e0bf6b4-codm-research (last PR #210, closed), where it was E-0334, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L2
+- **Status**: supported
+- **Question**: Q-1, Q-5 (T-70, #179)
+- **Artifact**: A-1.9/A-1.10 `LoadColorKeyFromPrefs`, `Color.HSVToRGB`, `Color.RGBToHSV`, `SaveColorKeyToPrefs`. Counts below are model evaluations of these bodies.
+- **Method**: Run the A-1 `wheel` and `save` windows with `python scripts/inspect_color_key_windows.py A-1 <topic>` (Capstone 5.0.9). Feed the RGB produced at `V=1` directly to the save helper, **no** UI change. Follow its choice of maximum channel, float32 division **before** adding 0/2/4, division by 6 and negative-hue wrap. Quantize the recovered H and S as `trunc(float32(x·1000f))`. Run `python3 scripts/color_key_roundtrip.py` (Python 3.11.2); `node tools/webapp/grade.test.mjs` independently enumerates the canonical lattice using JS `Math.fround`. A local C11 float/`fmaf` control (GCC 12.2.0, implicit contraction off) also reproduced the four canonical counts.
+- **Observation**: For H `0..999` and T `1..1000`, **696,466** pairs stay identical, **138,534** change hue alone, **120,671** tint alone and **44,329** both. Each changed component falls by exactly one raw unit, never up. Examples `(190,130)→(189,130)`, `(720,247)→(720,246)`, `(499,251)→(498,250)`, `(1,1)→(0,0)`. Aliases excluded from that denominator: T=0 at all 1,001 legal hues saves `(0,0)` (one unchanged); H=1000 at the 1,000 positive tints saves H=0 (835 hue-only, 165 also lose one tint unit).
+- **Location**: E-0324's A-1 loader; save reads `key+0x10` and `+0x18`, call `0xbbb0260 → 0xaa46548`; max-channel divisions `0xaa46658..684`; recovered H and S from `sp+0x1c/+0x18`, multiply/truncate/write `0xbbb0308..310` and `0xbbb0384..38c`.
+- **Interpretation**: “Rare” (E-0161) and “lossless” at V=1 (E-0253) are not true of integer-pair preservation on **this** path. `30.3534%` is a fraction of an equally enumerated lattice, not a frequency among player codes. A web editor should keep the raw H/T fields it did not edit rather than re-encode a displayed swatch. Direct Share reads stored integers (E-0155); slider edits, callbacks, tint-bar floor and repeated saves are not this experiment.
+- **Relates to**: H-1, H-2; E-0155, E-0160, E-0161, E-0253, E-0324.
+
+### E-0331: Reloading the saved Hue/Tint integers can change a key 83 times before it stabilizes
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent); ported to PR #109 from branch arena/5e0bf6b4-codm-research (last PR #210, closed), where it was E-0335, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L2
+- **Status**: supported
+- **Question**: Q-1, Q-5 (T-76, #202)
+- **Artifact**: A-1.9/A-1.10 colour-key preference path identified in E-0324/E-0330. Synthetic traversal of the mapped arithmetic; no client execution.
+- **Method**: `python3 scripts/color_key_convergence.py` (Python 3.11.2). Start each iteration from the **integers output by the preceding save**, reconstruct HSV→RGB at V=1, then RGB→HSV and truncate `float32(component × 1000)`. Traverse all 1,002,001 legal starts; check the successor never increases either component before reusing its already-known terminal pair and depth. Independent control: `node tools/webapp/grade.test.mjs --depths` (Node 26.13.1) follows each orbit to a fixed point without memoization. Depth counts **changes**, not the last save that confirms equality.
+- **Observation**: For H=0..999, T=1..1000, depth 0: **696,466**; depth 1: **205,766**; depth ≥2: **97,768** (≥10: 2,094). Both traversals agree in all 84 histogram bins. One pair needs 83 changes: `(999,3) → (998,3) → … → (916,3)`, then stays there. It also has the largest total hue loss among starts and ends with positive tint. The largest total tint loss is **3**, e.g. `(0,16) → (0,13)`. The 2,000 canonical starts at T=1 or 2 all finish at white; a subsequent hue reset such as `(999,1) → (999,0) → (0,0)` is not a 999-unit chromatic shift. Separately, T=0 has depths `{0:1, 1:1000}`; H=1000,T>0 has `{1:955, 2:40, 3:5}`. Repeatedly saving the *original in-memory RGB* of `(999,3)`, without a reload, writes `(998,3)` every time.
+- **Location**: A-1 `LoadColorKeyFromPrefs` call at `0xbbb0680`, `SaveColorKeyToPrefs` calls/conversions at `0xbbb0260`, `0xbbb0308`, `0xbbb0384`; `scripts/color_key_roundtrip.py:save_rgb,save_pair`.
+- **Interpretation**: The codec converges on the legal lattice but one canonicalization pass is not idempotent. A web editor that wants to preserve an unedited code should retain the raw fields, not run this loop. This does not establish which UI actions reload RGB, how often players repeat them, or a visible error of 83 hue units on a nearly white swatch.
+- **Relates to**: H-1, H-2; E-0155, E-0160, E-0161, E-0324, E-0330.
+
+### E-0332: At default Range, PR #44’s byte-image estimator gives Highlights zero samples even when its own painter changes them
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent); ported to PR #109 from branch arena/5e0bf6b4-codm-research (last PR #210, closed), where it was E-0336, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L2
+- **Status**: supported
+- **Question**: Q-2, Q-3 (T-77, #203)
+- **Artifact**: n/a (tooling): generator PR #44, `src/lib/codm.ts` at `ff756eade785ccc22b3fbdfda553edda72ad1afb`, SHA-256 `36c3d27b506b9ce4665c08096922941d21151e7f88e7a052e77e254625e5bca9`. E-0050's A-1.4 linear weights are context, not the source of the byte measurements.
+- **Method**: Fetch the pinned public file as in [the worksheet](docs/COLOR_KEY_CHECKS.md#check-the-actual-companion-not-a-copy-of-its-formulas), then `node tools/webapp/check-estimator.mjs` (26.13.1). With ordered default edges, enumerate the 256 neutral greys' *forward weights*. Use four identical opaque pixels per patch to control the estimator's stride. Call the actual `applyGrade` to generate a target, `analyse(target,base)` to fit settings, and `applyGrade` again on a **fresh** copy of the base. Only Highlights brightness differs from default in the generating code.
+- **Observation**: `zoneStats` uses Rec.601 of encoded bytes/255, whose maximum on the byte cube is at white and is ≤1. `zoneWeights` starts Highlights at 1, so its Highlights weight is exactly zero; for a nonempty image `analyse` skips that zone by its 0.5% minimum-weight guard. The painter instead looks up `toLight` per channel, then takes Rec.709: grey 230 gives `L≈0.96843`, 231 `1.00361` (first nonzero weight), 240 `1.48378`, 241 `1.56650` (first full weight). With Highlights brightness UI **25** (gain 0.5), greys 231 and 232 both paint to 231 after byte rounding. The strip `[160,193,230,231,241,250]` paints to `[160,193,230,231,223,241]`. The fit leaves Highlights at 50, sets Midtones brightness to 45, and replays `[154,187,227,228,241,250]`. A Midtones-only brightness-70 control *does* move the inferred Midtones to 63. The failure is not confined to greys: `(246,242,238)` paints to `(233,225,218)`, but its fit assigns brightness 25 to Midtones and replays the unchanged input.
+- **Location**: Pinned `codm.ts:thresholds,zoneWeights,zoneStats,analyse` versus `LIGHT_LUT,paintGameGrade`; `tools/webapp/check-estimator.mjs`.
+- **Interpretation**: The estimator has a blind band even on a target produced by its own renderer. Report unsupported zones as unmeasured; evaluate membership in the forward input domain before interpreting a fit. This is a property of one companion revision and its transfer, not a diagnosis of game bloom or a threshold for real screenshots.
+- **Relates to**: H-3, H-8; E-0050, E-0054, E-0071, E-0212; E-0336 tests membership after fixing the domain.
+
+### E-0333: Multiplying band RGB by luma is algebraically right but changes stored float32 words on legal swatches
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent); ported to PR #109 from branch arena/5e0bf6b4-codm-research (last PR #210, closed), where it was E-0337, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L3
+- **Status**: supported
+- **Question**: Q-2 (T-78, #204)
+- **Artifact**: A-1.10 `lib/arm64-v8a/libunity.so` SHA-256 `7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`; A-2.7 comparison `4e2e723da70deefb2cb986375645ae2fcab47343472cb7fdfcb49077b4919111`. E-0205 maps the built-in `ColorKey.GetRuntimeKeyValue` path.
+- **Method**: Assemble both code splits (no packs); `python scripts/inspect_color_key_windows.py A-1 band-rgb` and `A-2 band-rgb` (Capstone 5.0.9). Read the ordered FP operations and their three literal words. `python3 scripts/band_rgb_precision.py --libm` compares three substitutions at unit band brightness, on H=0..999/T=1..1000, before Simple/WB. Compare a **triple** by any changed binary32 lane. `--libm` independently checks each calculated luma against C `fmaf` (glibc 2.36). A separate local C11 sweep (GCC 12.2.0, `-ffp-contract=off`, explicit `fmaf`) matched all three counts and the maximum word distance.
+- **Observation**: Both bodies multiply **green** by its coefficient, then fused-add red, then fused-add blue. Coefficients in R,G,B order: `3e991687,3f1645a2,3de978d5`. They divide `1.0f` by the rounded luma, **divide each channel by that rounded reciprocal**, then multiply by `1+b_band`. With the other operation held native, splitting the dot as in the old reference changes **90,562** triples; changing just the division to `c*L` changes **522,809**. Changing both alters **569,513 / 1,000,000**, at most 4 float words in a component (H/T `306/790`, red `3e77bb67` vs `3e77bb63`). At `0/3` the dot agrees (`3f7f762d`), yet red by division is `3f7f762c` vs `3f7f762d` by multiplication. At `0/138`, division vs multiplication at correct L agrees; the **dot** gives `3f673c2d` vs split `3f673c2e`, and red follows it.
+- **Location**: A-1 `0x998374c..0x998378c`; A-2 `0x52dbdac..0x52dbdc4` (luma) and `0x9bcba20..0x9bcba58` (scale/store helper). A-1's separate WB normalization uses the same ordered dot at `0x9983420/424/42c` but divides by L **directly**, not its reciprocal.
+- **Interpretation**: Keep the E-0046 real-number explanation for colour, the native rounding points for word comparisons. The research Python and JS paths now distinguish them. 569,513 unequal triples does **not** mean 569,513 visibly different colours. This is not a bit-parity claim for later master composition, tonemapping, GPUs or out-of-panel imports.
+- **Relates to**: H-5; E-0046, E-0178, E-0205, E-0324, E-0325.
+
+### E-0334: An identical grey base/target can fit a non-neutral Midtones saturation that changes a held-out colour
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent); ported to PR #109 from branch arena/5e0bf6b4-codm-research (last PR #210, closed), where it was E-0338, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L2
+- **Status**: supported
+- **Question**: Q-2 (T-79, #205, follow-up to #203's grey control)
+- **Artifact**: n/a (tooling): `src/lib/codm.ts` of generator PR #44 at the revision and SHA-256 in E-0332. No screenshot or game pixel used.
+- **Method**: `node tools/webapp/check-estimator.mjs` (Node 26.13.1; pinned source setup in E-0332). Pass the same opaque grey patch as both arguments to `analyse`. Compare **all** encoded fields to the default code; paint both the training patch and a different colour with the fitted settings. Repeat with just one extra red byte in the matched patch.
+- **Observation**: For `(193,193,193)`, Midtones has samples but both saturation means are zero. The estimator divides target saturation by `(refSat || 0.01)` and clamps UI saturation to `[15,85]`: it returns **15** (raw `300`, W=0.3), not neutral 50 (raw `1000`). All other fields stay default. For identical `(194,193,193)` inputs the ratio is one and the whole code is neutral. Each fit exactly reproduces its training patch, but on the same held-out `(170,200,160)` the first paints **`(187,195,186)`** and the second leaves it **`(170,200,160)`**.
+- **Location**: Pinned `codm.ts:zoneStats` (chroma statistic), `analyse` (fallback and clamp), `encode,applyGrade`; E-0050 for the separate A-1 saturation term.
+- **Interpretation**: Zero training error on grey cannot determine a chroma gain: all gains give the same grey in this stage. Distinguish “samples but no chroma information” from both “empty zone” and measured desaturation. For an unidentifiable lane, preserve neutral/current saturation rather than the minimum. This is not a recommendation to force every midtone fit neutral.
+- **Relates to**: H-6; E-0050, E-0332; distinct from the zero-saturation tint control in #198.
+
+### E-0335: Even identical effective band keys cannot in general be encoded in three independent whole-grade byte tables
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent); ported to PR #109 from branch arena/5e0bf6b4-codm-research (last PR #210, closed), where it was E-0339, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L2
+- **Status**: supported
+- **Question**: Q-2, Q-4 (T-80, #206)
+- **Artifact**: A-1.4 Uber grade arithmetic recorded in E-0050; A-1.10 CPU packing in E-0176/E-0256. Synthetic consequence of that formula, not a new observation of a game LUT.
+- **Method**: `python3 scripts/test_color_key_checks.py` and `node tools/webapp/grade.test.mjs`. Start from the neutral code, set Simple brightness `+250`, saturation `500`, all bands neutral, exposure one and **identity WB** to isolate W. Assert both packed delta vec4s are zero before comparing two equal-red scene-linear inputs and two equal-red byte inputs. Change only Simple saturation to `1000` as the positive separability control. Compare the linear result before any tone curve; the byte check only tests equality, not a particular ACES calibration.
+- **Observation**: The common key is `(1.25,1.25,1.25,.5)`. Inputs `(.25,.125,.125)` and `(.25,.75,.75)` have the same red but different luma. The outputs' **linear red** is exactly `0.2509765625` versus `0.55859375`. At W=1 the two red outputs are both `0.3125`, still with nonidentity gain. At W=.5 the equal-red byte inputs `(128,64,64)` and `(128,192,192)` also give **different** output red bytes in both reference ports; at W=1 they give the same red byte. No Range handle moved.
+- **Location**: `grade_linear` / `gradeLinear`: `out_i = gain_i · (W·in_i + (1−W)·L)` in real arithmetic for a common key. `buildGrade.applyRow` evaluates RGB; the old JS comment described a `lut` option that was not implemented.
+- **Interpretation**: A table indexed only by red cannot return two red outputs for one index. **Independence, not monotonicity**, is the condition. Constant effective RGB gains, W=1, and fixed per-channel transfers/exposure suffice. This is not a necessary-condition theorem for zeroed gains, clipping, restricted inputs, etc. A **byte→linear input-transfer** table is a different optimization: it can precede the full cross-channel grade regardless of W. E-0289’s parity observation stands; its equal-bands LUT guidance is incomplete.
+- **Relates to**: H-6, H-10; E-0050, E-0256, E-0289.
+
+### E-0336: Using the right light conversion on the target still loses the band that darkened a paired pixel
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent); ported to PR #109 from branch arena/5e0bf6b4-codm-research (last PR #210, closed), where it was E-0340, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L2
+- **Status**: supported
+- **Question**: Q-2, Q-3 (T-81, #207; follow-up to E-0332)
+- **Artifact**: n/a (tooling): same pinned PR #44 CPU renderer as E-0332. A-1.4 pre-grade weight in E-0050 for context.
+- **Method**: `node tools/webapp/check-estimator.mjs` (26.13.1). Use its actual default-Range paint with only Highlights brightness 25 (gain 0.5). For matched opaque greys 193, 241 and 250, compare the **same** forward `toLight → Rec.709 → ramp` function on the source byte and its painted target byte. This is a counterfactual *membership* check, not a modified estimator. For a source on a pure plateau, infer an interval for gain by inverting both endpoints of the target's ±0.5 byte bin and dividing by source light.
+- **Observation**: Grey **241 → 223** has Highlights weights **1 → 0** in the *correct* light domain. Assigning that target change by its source keeps a pure Highlights sample; assigning it by its target puts it in Midtones. The paired centre ratio is `0.495212` with gain interval approximately `[0.488183, 0.502433]`, consistent with the known 0.5. No-crossing control **250 → 241** stays **1 → 1**; ratio `0.498037`, bin `[0.484532, 0.512311]`. Midtones control **193 → 193** stays **0 → 0** with gain one. All three pairs come from a single grade; there was no exposure, registration or mask change between them.
+- **Location**: `paintGameGrade` selects weights **before** applying a key; `analyse` independently calls `zoneStats(target, bands)` and `zoneStats(base, bands)`. `tools/webapp/check-estimator.mjs` holds transfer and ramp fixed while changing only the side used to choose membership.
+- **Interpretation**: For aligned, known-source pairs, assign both sides with the source's pre-grade weights if trying to recover which band acted. Merely converting both sides to linear light does not preserve membership. The bin bounds assume this transfer, gain only, no clipping and pure plateau membership. They do not guarantee unique parameter recovery for a mixed pixel or an unpaired photograph.
+- **Relates to**: H-8; E-0050, E-0332. Not an in-game Highlights observation.
+
+### E-0337: ACES inversion alone retains a neutral source grade in a synthetic screenshot
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent); ported to PR #109 from branch arena/6c33d2d3-codm-research (last PR #196, closed), where it was E-0350, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2 / Q-4; does a neutral-source screenshot recover pre-grade scene light when only ACES and gamma are inverted?
+- **Artifact**: A-1.10 `libunity.so`, via the existing reference and the E-0209 / E-0282 white-balance findings; A-1 Uber shader via E-0050 and E-0051. No game data is read by this experiment.
+- **Method**: `python3 scripts/neutral_baseline_experiment.py` creates three synthetic scene-linear RGB values, applies the reference's neutral grade and forward tone curve, then compares applying the target grade after (a) inverse gamma and ACES alone and (b) inverse gamma and ACES followed by division by the known neutral white balance. Ground truth applies the target directly to the original scene. It tests neutral and Apex targets. Run `python3 -m unittest discover -s scripts -p test_neutral_baseline_experiment.py -v` for controls. Outputs are unquantized; exposure is 1, the same known tone curve is used in both directions, and samples avoid the floor, white-point limit and display clipping.
+- **Observation**: The neutral source's uniform is approximately `(1.0365, 0.9778, 1.0187, 1)` (E-0287), so inversion of its tone curve yields white-balance-multiplied input, not the original scene. For scene `(0.18, 0.18, 0.18)` and neutral target, the ACES-only method differs from ground truth by `(1.8013, -1.1519, 0.9348)` 8-bit display levels; for the Apex target the difference is `(1.6381, -1.1156, 0.9791)`. Dividing out the known neutral vector before grading matches the ground truth to better than `0.001` level in all six model cases, subject to float32 rounding.
+- **Location**: `scripts/neutral_baseline_experiment.py`; `scripts/test_neutral_baseline_experiment.py`; `docs/GRADE_REFERENCE.md` §3.
+- **Interpretation**: E-0287 correctly describes the grade applied to pre-grade input, but its interpretation that applying that nonidentity neutral grade again to an already-neutral-graded picture is necessarily correct for a replacement preview omits the source grade. In this idealized case that would double-apply white balance and calculate band luma on the wrong input. A neutral identity shortcut is appropriate when source and target have the same known neutral grade and output conditions. This is a model calculation, not L4, not an audit of PR #44's implementation, and not a general way to undo an unknown or non-neutral source grade: clipping, the ACES floor, bloom, exposure, quantization, other effects, and other profiles can destroy or obscure information.
+- **Relates to**: Q-2, Q-4; H-12, H-13; E-0050, E-0051, E-0209, E-0282, E-0287; T-9; issue #177.
+
+### E-0338: Source exposure is not identifiable from a neutral synthetic pixel, and band grading breaks the scale cancellation
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent); ported to PR #109 from branch arena/6c33d2d3-codm-research (last PR #196, closed), where it was E-0351, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2/Q-4; can an unknown source exposure be distinguished from source scene brightness?
+- **Artifact**: A-1 Uber grading and exposure path via E-0050, E-0051, E-0059; the source-neutral white balance via E-0209 and E-0282. No new game bytes are read.
+- **Method**: `scripts/screenshot_inverse_studies.py` constructs the same neutral-source pixel from `(0.12,0.22,0.35)` at exposure 2 and twice that RGB at exposure 1. It then applies the reference's Apex uniforms to each input with the paired exposures, and separately with both exposures set to 1. Tone uses the stored-coefficient form of E-0080, independently checked against upload scaling in the test; it does not call `grade_reference.aces_curve`, whose scale is the subject of #184/#189.
+- **Observation**: The source outputs match to under 0.000001 normalized display units. Paired-exposure target output is `(180.002,208.497,213.826)` versus `(183.363,210.243,213.341)` in unrounded 8-bit levels. At target exposure 1 for both, outputs are `(132.101,168.589,176.506)` versus `(183.363,210.243,213.341)`.
+- **Location**: `scripts/screenshot_inverse_studies.py` `exposure_example`; `scripts/test_screenshot_inverse_studies.py`.
+- **Interpretation**: Under the assumed neutral source, `WB * scene * exposure` cannot separate exposure from scene scale. A non-neutral target can select different luma weights before exposure, so even retaining each source exposure does not generally cancel the ambiguity. This synthetic calculation is not L4 and assumes the reference's Apex uniform construction, fixed tone curve, no clipping and no bloom.
+- **Relates to**: Q-2, Q-4, E-0050, E-0059, E-0287, E-0337; issue #186.
+
+### E-0339: Quantization makes the neutral-source inverse ambiguous even in the synthetic reference
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent); ported to PR #109 from branch arena/6c33d2d3-codm-research (last PR #196, closed), where it was E-0352, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2/Q-4; how much error can 8-bit source quantization add to the synthetic baseline replacement?
+- **Artifact**: A-1 tone-map and BCGS model via E-0050, E-0051, E-0080, E-0209 and E-0282; no new game bytes read.
+- **Method**: `scripts/screenshot_inverse_studies.py` renders 256 scene-linear greys `i/255`, three colour patches and three extra black/HDR controls through a neutral grade and the corrected stored-coefficient ACES curve; source bytes are clamped to [0,255] and rounded to nearest with ties upward. Each non-endpoint byte is treated as an exact normalized value, inverted, divided by the known neutral white balance and regraded to the Apex target. Compare to direct target rendering, without final target quantization. Endpoint bytes are rejected; quantization remains an interval even at interior codes. Tests independently check stored versus uploaded coefficient algebra.
+- **Observation**: For these 262 inputs, two HDR samples yield endpoint bytes and are rejected. Among the remaining 260, the largest tested channel error is 0.583 of an 8-bit display level at grey `197/255`. A black source and a small positive scene input quantize to the same source byte; the floor and high-end clipping discard additional information. This maximum is for this sample set only, not a global bound.
+- **Location**: `scripts/screenshot_inverse_studies.py` `quantify`, `tone`, `q8`, `invert_display`; `scripts/test_screenshot_inverse_studies.py`.
+- **Interpretation**: A chosen inverse of a byte is a point estimate, not proof of recoverability, even when the unquantized tone curve is strictly monotone. Results depend on source curve, rounding, target grade, clipping and colour processing. E-0337's qualitative double-grade observation survives, but its numerical results used the unscaled reference ACES path identified in #184/#189; do not reuse those numbers as corrected-curve predictions. No L4 claim.
+- **Relates to**: Q-2/Q-4; E-0051, E-0080, E-0287, E-0337; issues #184, #187.
+
+### E-0340: A legal zero-saturation source grade has distinct inputs with the same BCGS output
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent); ported to PR #109 from branch arena/6c33d2d3-codm-research (last PR #196, closed), where it was E-0353, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2/Q-4; is a known non-neutral BCGS source grade always invertible?
+- **Artifact**: A-1 Uber BCGS formula via E-0050 and key composition via E-0176 to E-0178; no new game bytes read.
+- **Method**: Construct a neutral code except all three zone saturations are 0, with Simple saturation 1. In the reference this gives effective alpha 0 in every band. Evaluate two linear RGBs `(0.7154,0,0)` and `(0,0.2125,0)` through `grade_linear`; cross-check algebraically that both have the same Rec.709 luma and `lerp(L,rgb,0)` discards chroma. Inputs and outputs are before exposure, ACES, quantization and clipping.
+- **Observation**: The two inputs are distinct and have the same theoretical luma `0.2125*0.7154`. Their computed output channels agree within 0.000001; output channels remain positive. Thus the collision is not due to black, clipping or tone mapping.
+- **Location**: `scripts/test_screenshot_inverse_studies.py` `test_zero_saturation_collision`.
+- **Interpretation**: A known, valid saturation setting can make the source grade many-to-one; no generic exact inverse exists for every source code. The example is a constructive counterexample, not a classification of which other codes are locally invertible, and the finite tolerance reflects float32 rounding rather than a proof of bit-identical execution. Not L4.
+- **Relates to**: Q-2/Q-4; E-0050, E-0176, E-0178, E-0337; issue #188.
+
+### E-0341: A static-image prototype can apply the luma-coupled grade after an explicitly assumed inverse
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent); ported to PR #109 from branch arena/6c33d2d3-codm-research (last PR #196, closed), where it was E-0354, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2/Q-4; how can the model be applied to conventional still-image pixels without treating an unknown photo as recovered scene light?
+- **Artifact**: A-1 colour path via E-0050, E-0051, E-0080, E-0176 and E-0209. No game image or game binary was read by this prototype.
+- **Method**: `scripts/filter_still.py` uses Pillow to decode stills to 8-bit straight RGBA, an explicitly chosen transfer and source baseline, a corrected stored-coefficient ACES inverse, then `grade_reference.uniforms_from_code` and `grade_linear` before the corrected forward curve and output transfer. `scripts/test_filter_still.py` makes synthetic images only. The common ACES scale is independently checked against E-0080 and issue #184 / PR #189. The quantized inverse and zero-saturation collision limitations are demonstrated in E-0338 to E-0340.
+- **Observation**: The synthetic neutral-to-neutral byte identity test passes, including black, white and alpha; a non-neutral code changes the sample while retaining alpha. In this environment Pillow 13.0.0 plus `pillow-jxl-plugin` can write and read synthetic PNG, JPEG, WebP and JPEG XL files. The prototype rejects an existing output, embedded ICC profiles unless explicitly overridden, multiframe images and transparent JPEG output. These are properties of the prototype and environment, not of the game.
+- **Location**: `scripts/filter_still.py`, `scripts/test_filter_still.py`, `docs/STATIC_IMAGE_FILTER.md`.
+- **Interpretation**: This is a concrete approximate translation to common 2D image formats, not a calibrated recreation. The source transfer, ACES curve, grade, exposure and colour primaries are assumptions; clipping, quantization, unknown source tone mapping, bloom and local processing are irrecoverable in general. E-0337's earlier sample numbers came from the unscaled reference curve and are superseded for quantitative use by the corrected-convention prototype, not retroactively validated by it. No L4 claim.
+- **Relates to**: Q-2, Q-4; E-0050, E-0051, E-0080, E-0209, E-0337 to E-0340; issues #184, #194.
+
+### E-0342: A-1 installs the identity BCGS uniforms from one startup call: `SystemSetting.Init` → `SceneSetting.InitShaderGlobalValue` → `SetDefaultBCGSParam`, exposure, ACES, one-pass and keyword tables
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model); ported to PR #109 from branch arena/fcb5b875-codm-research (last PR #201, closed), where it was E-0410, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-4
+- **Artifact**: A-1.9 `global-metadata.dat` (`4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4`); A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`)
+- **Method**: `workspace/tools/venv/bin/python scripts/t55b_shader_global_init.py --selftest` and the same script with `--metadata workspace/a1/base/assets/bin/Data/Managed/Metadata/global-metadata.dat --libunity workspace/a1/arm64/lib/arm64-v8a/libunity.so` (capstone 5.0.7, LIEF 1.0.0-d05b3499b). Method VAs come from the 42-byte rows + `R_AARCH64_RELATIVE` pointer table (E-0043/E-0086); each 4 KiB `il2cpp` page gets the `VA + k*0x10000` shift whose first method has a stack prologue, with E-0061's XOR 0x9E applied on page classes 0/1/2/15; only then are `bl`/tail-`b` words read. Reproduction uses `scripts/assemble_apk.sh` (no `--packs`).
+- **Observation**: The metadata pointer table resolves `GameEngine.SystemSetting.Init` to `0x66b32c4` and `GameEngine.SceneSetting.InitShaderGlobalValue` to `0x9962a00`. Over the whole `il2cpp` section, the prologue-validated scan finds one direct caller of the latter:
+```
+066b3550  mov     x0, xzr
+066b3554  mov     x1, xzr
+066b3558  bl      #0x9962a00   <== SystemSetting.Init + 0x294
+066b355c  mov     x0, x19
+066b3560  bl      #0x66b4ef8
+```
+Inside `InitShaderGlobalValue` the tail block calls seven methods in this order (page `0x9962000` shifted `+0x10000`):
+```
+09962c0c  ldr x1, [x8, #0xb98]
+09962c14  bl  #0xaaaa3cc        ; UnityEngine.Shader.SetGlobalTexture
+09962c1c  bl  #0x9962de0        ; SceneSetting.SetDefaultBCGSParam
+09962c20  bl  #0x996310c        ; SceneSetting.SetDefaultExposureParam
+09962c2c  bl  #0x998bc3c        ; CODPostEffectProfile.get_Default
+09962c3c  bl  #0x99631ec        ; SceneSetting.SetACESParam
+09962c40  bl  #0x9963354        ; SceneSetting.OnePassUniformToggle
+09962c44  bl  #0x996353c        ; SceneSetting.InitShaderKeywordMismatchTable
+```
+- **Location**: `il2cpp` VAs `0x66b3558`, `0x9962a00`–`0x9962c54`; metadata method rows 197219 / 197520
+- **Interpretation**: The `(1,1,1,1)` / zero-vector default uploaded by `SetDefaultBCGSParam` (E-0251) is installed once during graphics-setting initialisation, together with the default exposure, ACES, one-pass toggle and keyword table, not on each frame or from the Customize Color UI. A later share-code grade reaches Uber through the separate per-frame `SetBCGSParam` path (E-0177), so a web preview's "neutral shortcut" corresponds to this startup default only when no custom plan/code has been applied.
+- **Relates to**: Q-2; Q-4; H-1; H-10; E-0177, E-0217, E-0251; T-55/T-55b
+
+### E-0343: The second `InitShaderGlobalValue` call and the look-dev `SetDefaultBCGSParam` copy have no prologue-validated caller in A-1; the apparent tail call at `0x99628e4` is a page-copy artifact
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model); ported to PR #109 from branch arena/fcb5b875-codm-research (last PR #201, closed), where it was E-0411, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-4
+- **Artifact**: A-1.9 `global-metadata.dat`; A-1.10 `libunity.so`
+- **Method**: same script and versions as E-0342, including its diagnostic all-shift scan; `LookDevEnvConfig` method names from typeDefinition row + method row `+0x14`; disassembly of `0xb8136a4`–`0xb813804` and `0xb815560`–`0xb815860` at page shift 0.
+- **Observation**: An all-shift word scan over `il2cpp` returns three branch words targeting the four tracked VAs: the real `bl` at `0x66b3558` (shift 0), the real `bl` at `0x9962c1c` (shift `+0x10000`), and `b #0x9962a00` at `0x99628e4` only when page `0x9962000` is read at shift `+0x20000`. At that page's prologue-selected shift (`+0x10000`) the same word is `lsl x0, x10, x9`; the method containing it, `SceneSetting.TraceCameraExposureWrite` (`0x9962500`), has a `sub sp, sp, #0x60` prologue only at `+0x10000`. Prologue-validated scans find zero direct `bl`/tail-`b` callers of `Lookdev.LookDevEnvConfig.SetDefaultBCGSParam` (`0xb815560`) or of `LookDevEnvConfig.InitShaderGlobalValue` (`0xb8136a4`). The latter body uploads vectors through generic `Shader.SetGlobal*` helpers (e.g. `bl #0xaaaa2fc`, `bl #0xaaaa398`) and never branches to `0xb815560`.
+- **Location**: `il2cpp` `0x99628e4`, `0x9962500`, `0x9962a00`, `0xb8136a4`–`0xb813804`, `0xb815560`
+- **Interpretation**: The apparent second entry into `InitShaderGlobalValue` is not evidence of a second runtime trigger: `±n*0x10000` page copies must be pinned by a method prologue before a branch word is counted (E-0322 item 6). The look-dev setter copy is not part of any static caller path in this build, so the displayed grade's default path is the `SceneSetting` copy in E-0342. This is a negative for direct branches only: an indirect delegate/reflection invocation cannot be excluded from static bytes.
+- **Relates to**: Q-2; Q-4; H-1; E-0251, E-0253, E-0322; E-0342; T-55b
+
+### E-0344: Correcting the ACES upload scale leaves the neutral-baseline result intact but inflates its published deltas by up to 26.4 display levels
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model); ported to PR #109 from branch arena/fcb5b875-codm-research (last PR #201, closed), where it was E-0420, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2, Q-4
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`), the source of E-0056's upload scale and E-0080's stored coefficients
+- **Method**: `python3 scripts/t73_aces_baseline_recheck.py --selftest` and full output (Python 3.11.2, stdlib only). The script re-runs closed PR #183's 15 `E-0349` synthetic cases verbatim (same codes, scenes and baseline division), swapping only `grade_reference.aces_curve`: first the unscaled curve used at that time, then E-0323 / PR #189's corrected curve with `pack = stored × 0.14` in float32. Anchor: `aces(0.18)` = `0.424011` old, `0.266898` corrected. No game file, pack, image, footage or client execution.
+- **Observation**: Corrected minus ground truth stays at 0.000000 display levels in all 15 baseline-corrected cases, while the uncorrected naive-inversion deltas grow. Five representative rows (naive minus truth, 8-bit levels, unquantized):
+```
+case                     scene             old naive             new naive
+neutral/grey             (.18,.18,.18)   (+1.8013,-1.1519,+.9348)  (+2.5638,-1.6081,+1.3232)
+apex/grey                (.18,.18,.18)   (+1.6381,-1.1156,+.9791)  (+2.4254,-1.6263,+1.3362)
+warm/grey                (.18,.18,.18)   (+.9178,-.8377,+.4999)   (+1.3589,-1.2202,+.6814)
+neutral/4500K source     (.18,.18,.18)   (-6.6117,-.1602,+14.0419) (-9.2386,-.2241,+20.3651)
+neutral/11000K source    (.08,.24,.45)   (+28.3499,-11.4369,-60.8468) (+34.1032,-16.5563,-87.2127)
+```
+The largest absolute change in any naive component is 26.3659 levels.
+- **Location**: synthetic arithmetic; `scripts/t73_aces_baseline_recheck.py`, curves from E-0056/E-0080/E-0323
+- **Interpretation**: E-0349's structural conclusion survives the ACES correction: dividing the known source white-balance vector out before applying the target grade recovers ground truth to float precision in this invertible domain, and a wrong baseline still leaves large errors. Its *absolute* deltas should not be quoted as current numbers: the corrected curve makes naive inversion errors about 40–50 % larger on the headline neutral/Apex/warm cases and pushes the wrong-baseline worst case to 87.2 levels. This is model-to-model arithmetic (L2), not game validation or a general screenshot inverse.
+- **Relates to**: Q-2; Q-4; H-3; H-12; E-0056, E-0080, E-0349, E-0323; closed PRs #183, #189; T-73
+
+### E-0345: Saturation 0 does not suppress a zone's tint: `key.w` becomes 0 and the shader still multiplies the pixel's luma by `key.rgb`
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model); ported to PR #109 from branch arena/fcb5b875-codm-research (last PR #201, closed), where it was E-0421, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-4
+- **Artifact**: A-1.9 `global-metadata.dat` (`4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4`); A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`)
+- **Method**: code relations from E-0046 (`ColorKey.GetRuntimeKeyValue`, `ApplyMasterOnRuntimeData`: `out.w = zone.sat + master.sat − 1`), E-0176/E-0178 and E-0050's GLES3 fragment; arithmetic reproduced by `python3 scripts/t74_saturation_zero.py --selftest` with `scripts/grade_reference.py` (shipped 6500 K white balance, corrected ACES scale from E-0323). Codes and patches are synthetic; no packs, footage or client execution.
+- **Observation**: With the neutral Simple group, the shader's four-line grade is:
+```
+L   = dot(rgb, vec3(0.2125, 0.7154, 0.0721));   // E-0050
+k   = key0 + key1Delta*t.x + key2Delta*t.y;
+rgb = rgb*k.w - (L*k.w - L);                    // lerp(L, rgb, key.w)
+rgb = k.xyz * rgb;                              // tint still applied at k.w = 0
+```
+For a code with Midtones hue 500, tint 1000, brightness 0, saturation 0 (all other fields neutral) and scene-linear grey `(0.4, 0.4, 0.4)`, the composed middle-band key is `(0.00000, 0.68543, 0.71408, 0.00000)` and the predicted display is `(3.88, 169.36, 172.09)` in 8-bit levels. With tint 0 and saturation 1000 on the same band the key is `(1.03649, 0.97779, 1.01866, 1.00000)` and the display `(194.84, 191.56, 193.88)`; a fully neutral code gives the same control (the small channel spread is the shipped white-balance vector, E-0302). On a mixed patch `(0.4, 0.2, 0.1)` the tinted code's key is `(0.24841, 0.75550, 0.78707, 0.23967)` because adjacent bands dilute the saturation-zero band.
+- **Location**: A-1.9 methods above; A-1.10 `CODM/PostEffect/Uber` fragment grade (E-0050); `scripts/t74_saturation_zero.py`
+- **Interpretation**: Saturation 0 collapses the pixel to its Rec.709 luma but does not turn off the tint multiplier: any non-neutral zone colour still grades that grey. For generator PR #44 this means a web port must keep the `key.rgb` multiply when `key.w == 0` (its composed `zone + simple − 1` rule already gives zero). The concrete cyan-sector numbers are model predictions under the reference's sector table; T-66's sector-table question could change which channels, but not the `k.w = 0` / tint-survives relation.
+- **Relates to**: Q-2; Q-4; H-6; E-0046, E-0050, E-0176, E-0178, E-0302, E-0323; T-74
+
+### E-0346: `scripts/grade_reference.py`'s Python `parse_code` over-accepted non-ASCII Unicode digits, and `tools/webapp/grade.mjs`'s JavaScript `parseCode` both under- and over-accepted whitespace, relative to E-0151's documented grammar
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model); ported to PR #109 from branch arena/14acadc0-codm-research (last PR #195, closed), where it was E-0323, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: A-1.2 `lib/arm64-v8a/libunity.so` (grammar cited from E-0151, not re-disassembled this session); this repo's `scripts/grade_reference.py` and `tools/webapp/grade.mjs` (n/a, tooling)
+- **Method**: Built a 40-row test matrix (`scripts/share_code_grammar_audit.py --selftest` / no args) covering ASCII whitespace/sign/digits, the full publicly documented `System.Char.IsWhiteSpace` set (NEL U+0085, NBSP U+00A0, Ogham space mark U+1680, U+2000–U+200A, line/paragraph separators U+2028/U+2029, U+202F, U+205F, U+3000), characters that look blank but are not whitespace in any system (ZWSP U+200B, word joiner U+2060, ZWNBSP/BOM U+FEFF), non-ASCII decimal digits (Arabic-Indic, fullwidth, Devanagari), non-ASCII sign characters (minus sign U+2212, fullwidth plus, hyphen U+2010), and the Int32 boundary. Ran each field string through an oracle built from E-0151's disassembly (ASCII-only digit/sign ranges at L3; the wider whitespace set is an L2 assumption about the named `IsWhiteSpace` callee, not independently re-read this session), through `grade_reference.parse_code` (Python), and through `grade.mjs`'s `parseCode` (Node.js 22.22.3, `node --input-type=module`), before and after the fix below.
+- **Observation**: Before the fix, `parse_code` used `int(p.strip(), 10)`: it accepted `"\u0660\u0661\u0662"` → `12`, `"\uff11\uff12\uff13"` → `123`, and `"\u0966\u0967\u0968"` → `12` (all non-ASCII digit scripts), none of which the game's `sub w10,w9,#0x3a; cmn w10,#0xa` byte-range check (E-0151) can match. `grade.mjs`'s `parseCode` used `p.trim()` then `/^[+-]?\d+$/`: `"\u0085123\u0085".trim()` left the `\u0085` (NEL) attached, so the field was rejected even though the oracle's whitespace table accepts it, while `"\ufeff123\ufeff".trim()` stripped the `\ufeff` (ECMAScript's `<ZWNBSP>` production) and the field parsed as `123`, even though `\ufeff` is category Cf, not Zs, and is not in the oracle's whitespace table. Both parsers already agreed with the oracle on ASCII digits/signs, the Int32 overflow boundary, decimal points, exponents, hex prefixes, and lone-sign/empty fields. After patching both parsers to an explicit `[dotnet-ws]*[+-]?[0-9]+[dotnet-ws]*` regex (ASCII `[0-9]`/`[+-]`, whitespace class built from the oracle's table), `scripts/share_code_grammar_audit.py`'s 40-row matrix reports 0 divergences for both references.
+- **Location**: `scripts/grade_reference.py` `parse_code` (pre-fix: `int(p.strip(), 10)`); `tools/webapp/grade.mjs` `parseCode` (pre-fix: `p.trim()` + `/^[+-]?\d+$/`); oracle and matrix in `scripts/share_code_grammar_audit.py`
+- **Excerpt**:
+  ```
+  >>> int("\u0660\u0661\u0662")           # Arabic-Indic '012', Python int() accepts it
+  12
+  >>> "\ufeff123\ufeff".trim() in JS      # '123' -- ECMAScript treats \ufeff as whitespace
+  "123"
+  >>> "\u0085123\u0085".trim() in JS      # NEL stays attached -- not in JS's trim() set
+  "\u0085123\u0085"
+  ```
+- **Interpretation**: A web port built on either pre-fix reference would disagree with the game for two different reasons: the Python reference would successfully preview a code containing non-ASCII digit characters that the game's `Int32` parser cannot read at all (so the real game leaves that field and every later one at `0`, per E-0149), and the JavaScript reference would both reject a NEL-padded field the game accepts and silently accept a BOM-padded field as if it were plain whitespace. None of this changes any previously recorded colour maths (E-0149 to E-0152, E-0180); it is a correctness gap in this repo's own reference implementations, now fixed in both files and covered by regression tests (`scripts/test_grade_reference.py`, `tools/webapp/grade.test.mjs`). The ASCII-only half of the oracle is L3 (E-0151's disassembled byte ranges); the exact extended whitespace table is L2 because the `IsWhiteSpace` callee's own bytes were not independently re-read this session — a future session could raise that half to L3 by disassembling `0xa93c344`'s callee or the `IsWhiteSpace` target itself.
+- **Relates to**: Q-1; E-0149, E-0150, E-0151, E-0155; T-72 (issue #185); the whitespace half's L2 is raised to L3 for control-flow shape by E-0348 (T-75, issue #200)
+
+### E-0347: Correction — `elf_meta.py`'s `Metadata.method_row()` labels are shifted one field short of E-0043's own documented method-record layout; its `token` is really `parameterStart`, and its `declaringType` is really `token`
+
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model); ported to PR #109 from branch arena/14acadc0-codm-research (last PR #195, closed), where it was E-0324, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: A-1.9 `global-metadata.dat` (`4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4`, re-verified this session)
+- **Method**: While identifying the callee at VA `0xa8ed5a0` for T-75 (issue #200), fed the metadata-method row found via `Relocations.method_va(methodIndex) == 0xa8ed5a0` through `tools/coi/elf_meta.py`'s own `Metadata.type_def()` using the field it labels `declaringType`; the result (`System.Reflection.PInfo`, chosen after subtracting a guessed `0x6000000` bias to keep the lookup from throwing) was implausible for a method named `IsWhiteSpace`. Dumped the row's raw 42 bytes and read every `int32` at offsets `0, 4, 8, ..., 36` directly with `struct.unpack_from`, then compared against E-0043's own documented offsets (`parameterStart`@`+12`, `token` always `0x06xxxxxx`@`+16`, `declaringType` in `1…53,129`@`+20`).
+- **Observation**: Row 370's raw bytes are `ee0800008f030000bb000000e9010000730100061a000000ffff4d00ffffffff000096000000ffff0100`. Read as sequential `int32`s: `+0`=2286 (`nameIndex`), `+4`=911 (`methodIndex`), `+8`=187, `+12`=489, `+16`=100663667 (`0x06000173` — the `0x06xxxxxx` shape E-0043 documents for `token`), `+20`=26 (inside E-0043's documented `declaringType` range of 1…53,129). `elf_meta.py`'s `method_row()` does `struct.unpack_from("<iiiii", self.d, o)` and assigns the five words in order to `(nameIndex, methodIndex, parameterStart, token, declaringType)` — i.e. it reads `parameterStart` from `+8`, `token` from `+12`, and `declaringType` from `+16`, each one field short of where E-0043 already placed them. Calling `Metadata.type_def()` on the true `+20` value (`26`) returns `{'name': 'Char', 'namespace': 'System', ...}` — `System.Char`, exactly where `IsWhiteSpace` is declared — confirming both the row and the offset correction; calling it on the helper's own `declaringType` label (`100663667`) either crashes `type_def()` outright on other rows (the `unpack_from` overflow already on record in E-0302) or, if a bias is guessed to avoid the crash, returns a syntactically valid but wrong type, as it did here.
+- **Location**: `tools/coi/elf_meta.py:107-117` (`Metadata.method_row`); metadata method row 370 (`methodIndex=911`), `global-metadata.dat` offset `meta.off("methods") + 370*42`
+- **Excerpt**:
+  ```
+  raw row 370: ee0800008f030000bb000000e9010000730100061a000000ffff4d00ffffffff000096000000ffff0100
+  +12 = 489            (real parameterStart; helper mislabels this slot as nothing, reads +8 instead)
+  +16 = 0x06000173      (real token; helper mislabels this +16 slot as "declaringType")
+  +20 = 26 -> System.Char (real declaringType; helper never reads this slot)
+  ```
+- **Interpretation**: This is the same class of trap E-0302 already flagged for `type_def()` (`unpack_from` needing billions of bytes for an out-of-range index) but in a different function: `method_row()`'s own field labels do not match the method-record layout E-0043 measured from the same file, one `int32` out of alignment starting at `parameterStart`. Any earlier or future use of this helper's `.declaringType` or `.token` keys for a method row should be treated as reading the *wrong* adjacent field until `method_row()` is fixed to match E-0043's offsets (`parameterStart`@`+12`, `token`@`+16`, `declaringType`@`+20`) — this session's own T-75 work routed around it by reading the row's raw bytes directly at the corrected offsets rather than trusting the helper's labels. `nameIndex`/`methodIndex` (the first two fields) are unaffected and were already relied on correctly elsewhere (E-0043, E-0085, and this session's own VA→row match).
+- **Corrects**: no prior Evidence.md entry is known to have called `type_def()` on `method_row()`'s `declaringType` field, so no recorded type-name conclusion is affected; but several already-recorded "dtype NNNNNN" tags (e.g. "`Lerp`, dtype 100684947" and the three others in the entry at line 5349, "`SetBCGSParam 0x9965324` (dtype 100814079)" at line 5378) are, per this offset correction, each `0x06xxxxxx`-shaped — i.e. they are the method's own token (`method_row()`'s mislabeled `declaringType` reads the `token` slot), not a declaring-type index. Those entries only ever used the number as an identifying tag, never decoded it into a type name, so none of their conclusions change; the label "dtype" in their text should be read as "token" instead.
+- **Relates to**: Q-1; E-0043, E-0302; T-75 (issue #200)
+
+### E-0348: `0xa8ed5a0` is confirmed (by `System.Char` as its true declaring type, not by disassembly naming alone) to be `IsWhiteSpace`; its branch structure implements the documented .NET whitespace set via a category-table test plus exactly two literal code-point exceptions
+
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model); ported to PR #109 from branch arena/14acadc0-codm-research (last PR #195, closed), where it was E-0325, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: A-1.2 `lib/arm64-v8a/libunity.so` (VA `0xa8ed5a0`-`0xa8ed630`, page class `(VA>>12)&0xF = 0x8`, not one of E-0061's XOR'd classes); A-1.9 `global-metadata.dat`'s method table + the APS2-packed relocation table (E-0043) resolve `methodPointerTable[911]` to this VA, and the corrected `declaringType` offset (E-0347) resolves to `System.Char`.
+- **Method**: E-0346 cited `IsWhiteSpace` as a name read off the disassembly at the call site `0xa93d040: bl #0xa8ed5a0` inside E-0151's digit-loop, without independently checking that name against metadata or reading the callee's own bytes. This session (1) rebuilt A-1 code-only via `scripts/assemble_apk.sh` (no `--packs`) and re-verified `global-metadata.dat` (A-1.9) and `libunity.so` (A-1.10) against their registered SHA-256 hashes; (2) used `tools/coi/elf_meta.py`'s `Metadata`/`Relocations` classes to walk all 493,116 method rows, match `reloc.method_va(methodIndex) == 0xa8ed5a0`, and read that row's `name` field (`'IsWhiteSpace'`) and, after the offset correction in E-0347, its true `declaringType` (`System.Char`) directly from the metadata — independent of any name Capstone or a prior session attached to the address; (3) disassembled `0xa8ed5a0` through `0xa8ed630` with Capstone (ARM64, via a new venv: `lief` 1.0.0-d05b3499b, `capstone` 5.0.7) and hand-decoded every comparison and branch condition, including working out the `sub w10,w8,#0xe; cmn w10,#6; b.hi` idiom's exact true/false partition by simulating its 32-bit NZCV arithmetic in Python rather than reading the mnemonics at face value; (4) encoded the resulting decision tree as `iswhitespace_model()` in `scripts/t75_iswhitespace_disasm.py` and checked it against 13 independent cases (`--selftest`).
+- **Observation**: The disassembly, after the `adrp`/`ldrb`/`tbz` one-time-init guard that lazily resolves the category-table pointer:
+  ```
+  ldrb  w9, [x8, x9]        ; w9 = category(char), char = w1 & 0xffff
+  cmp   w9, #0xb
+  b.hs  0xa8ed5f4           ; category < 11  -> return false
+  ...
+  sub   w10, w8, #0xe       ; w8 = char (re-masked)
+  cmn   w10, #6
+  b.hi  0xa8ed5e8           ; char in [9,13] (TAB..CR) -> return true (w0 already 1)
+  cmp   w9, #0xe
+  b.lo  0xa8ed5e8           ; category in {11,12,13} (Zs/Zl/Zp) -> return true
+  cmp   w8, #0x85
+  mov   w9, #0x205f
+  ccmp  w8, w9, #4, ne
+  cset  w0, eq              ; char == 0x85 (NEL) or char == 0x205f (MMSP) -> that; else false
+  ```
+  The `cmn w10,#6`/`b.hi` idiom partitions exactly `char in {9,10,11,12,13}` as true (worked out by simulating 32-bit addition/carry/zero, not by inspection: carry is set iff `char >= 8`, zero is set iff `char == 8`, so `HI` = carry&!zero is true only for `char` 9-13; `char == 8` falls through). No literal compare exists anywhere in the function for `0x20`, `0xa0`, `0x1680`, `0x2000`-`0x200a`, `0x2028`, `0x2029`, `0x202f`, or `0x3000` — those are covered only by the category-table branch, which this session did not and could not read statically: the table pointer is a lazily-initialized static field (`tbz w9,#0` guards first-touch), so its contents only exist in memory after the IL2CPP static constructor runs, which this read-only disassembly does not execute.
+- **Location**: `workspace/libunity.so` VA `0xa8ed5a0`-`0xa8ed630`; metadata method row 370 (`methodIndex=911`, `declaringType`=`System.Char` per E-0347's corrected offset); reproducer `scripts/t75_iswhitespace_disasm.py`
+- **Excerpt**: (see the eight-instruction block quoted in Observation, 8 lines)
+- **Interpretation**: This answers T-75's question about *structure*, not about every code point: `IsWhiteSpace` is not a narrower, hand-picked subset of the documented table — it is built from a Unicode-category test (which, if the embedded category table classifies `U+00A0`, `U+1680`, `U+2000`-`U+200A`, `U+2028`, `U+2029`, `U+202F`, `U+3000` as `SpaceSeparator`/`LineSeparator`/`ParagraphSeparator`, the standard Unicode General_Category for every one of them, covers the whole non-ASCII portion of the table in one branch) plus two explicit literal exceptions for exactly the two documented whitespace code points whose Unicode category is *not* a separator category — `U+0085` (NEL) is genuinely `Cc` (Control) — or that this specific embedded table does not classify as one — `U+205F` (MMSP) is `Zs` in the public Unicode Character Database, so its presence as a hand-added literal check here is itself evidence that A-1's embedded category table diverges from the public UCD for at least that one code point, consistent with Mono/IL2CPP shipping a trimmed or older category table and patching known gaps with explicit code. E-0346's L2 assumption is therefore upgraded to L3 for the function's *control-flow shape*: it is structurally the full documented whitespace test, not a narrower one. The exact byte value the runtime table holds for each of the other extended-BMP code points remains unread (would require either executing the static constructor or locating the table's source data blob in `.rodata`/an embedded resource, both out of this session's scope) — a residual L2 gap is recorded rather than claimed closed.
+- **Relates to**: Q-1; E-0151, E-0346, E-0347; T-75 (issue #200)
+
+### E-0349: ACES inversion alone keeps the source grade, so a replacement preview must divide out the source white balance first
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent; integrated and extended from the closed, unmerged PR #178); ported to PR #109 from Arena PR #183, where it was E-0323, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2 / Q-4; on a picture the game has already graded, does undoing only ACES and gamma return the pre-grade scene light that a replacement grade needs as input?
+- **Artifact**: A-1.10 `libunity.so` via the reference model's constants (E-0209, E-0282) and A-1's Uber tone curve (E-0050, E-0051); `scripts/grade_reference.py` is the executable form. No game file is read by this experiment.
+- **Method**: `python3 scripts/neutral_baseline_experiment.py --selftest` (controls: `python3 -m unittest discover -s scripts -p 'test_neutral_baseline_experiment.py' -v`). Three scene-linear inputs are graded with a *known* source grade and pushed through the full forward chain (grade, exposure 1, ACES, `pow(1/2.2)`); then a replacement grade is applied to (a) the picture recovered by inverse gamma and inverse ACES only, and (b) the same picture divided by the source's known white-balance vector. Ground truth applies the replacement grade directly to the original scene. Targets: neutral (6500 K), Apex, and a warm user code; source grades: neutral 6500 K, and (added here) neutral at 4500 K and 11 000 K, to test what "known baseline" is worth. Outputs are unquantized float32 with no clipping, no bloom, and exposure 1 in both directions.
+- **Observation**: The neutral 6500 K source's multiplier is not identity — `(1.0365, 0.9778, 1.0187)` (E-0209) — so inverse ACES returns `WB·scene`, and grading that again applies the neutral term twice and evaluates `keyLerp` on the wrong luma. With a neutral replacement grade at scene `(0.18, 0.18, 0.18)` the naive error is `(1.8013, -1.1519, 0.9348)` 8-bit levels; Apex `(1.6381, -1.1156, 0.9791)`; warm `(0.9178, -0.8377, 0.4999)`. Dividing out the known source vector first matches ground truth to under `0.001` level in all 15 cases, and a neutral-to-neutral preview then becomes identity exactly. The sensitivity cases show the correction is only as good as the baseline: when the source is instead graded at 4500 K and the same 6500 K vector is divided out, the naive error grows to 9.3–15.6 levels, and at an 11 000 K source to 60.8–69.8 levels.
+```text
+neutral   (0.18,0.18,0.18) naive=(1.8013,-1.1519,0.9348) corrected=(0.0,0.0,-0.0)
+apex      (0.18,0.18,0.18) naive=(1.6381,-1.1156,0.9791) corrected=(-0.0,0.0,0.0)
+warm      (0.18,0.18,0.18) naive=(0.9178,-0.8377,0.4999) corrected=(0.0,0.0,0.0)
+neutral@11000K-source (0.18,0.18,0.18) naive=(1.527,-1.195,0.919) corrected=(0.0,0.0,-0.0)
+```
+- **Location**: `scripts/neutral_baseline_experiment.py`; `scripts/test_neutral_baseline_experiment.py`; `docs/GRADE_REFERENCE.md` §3; `docs/FILTERLAB_MODEL.md` §3.
+- **Interpretation**: E-0287 describes the grade that the *game* applies to pre-grade input; reading it as "apply the target grade to an already-graded screenshot" is what the naive column does, and it is wrong by about one display level per channel at mid-grey even for a neutral target, because the 6500 K neutral is not identity (E-0209). For a source whose grade is known to be neutral, at known exposure, with no clipping or floor loss, the fix is one division per channel before the replacement grade. That precondition is the whole result: with an unknown or non-neutral source grade the residual is as large as the effect being previewed, so nothing here is a general screenshot inverse. This is a model calculation against the reference implementation, not an independent disassembly, not L4, and not an audit of the webapp's code. Bloom, exposure drift, the ACES floor, display clipping and quantization can all destroy the information the division relies on.
+- **Relates to**: Q-2, Q-4; H-12; E-0050, E-0051, E-0209, E-0282, E-0287; T-9; issue #177; PR #178 (closed, unmerged, where this was E-0350)
+
+### E-0350: the shipped HSV sector table is the plain hue wheel — the swatch list in FILTERLAB §2.3 belongs to the webapp, and E-0047's key table is the no-white-balance composition
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent); ported to PR #109 from Arena PR #183, where it was E-0324, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2 / Q-5; which sector permutations does A-1's `Color.HSVToRGB` actually select for the eight 45° swatches, and which model of the Apex keys is the right one to port?
+- **Artifact**: A-1.10 `lib/arm64-v8a/libunity.so` SHA-256 `7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9` (`UnityEngine.Color.HSVToRGB` `0x0AA46700`–`0x0AA4692C`); the managed name table A-1.9 `global-metadata.dat`; `scripts/hsv_sector_table.py`.
+- **Method**: `python3 scripts/hsv_sector_table.py` decodes the section under E-0061's page rule, disassembles `HSVToRGB`, and emulates the float subset of the six case blocks and the shared tails in float32 — the table below is produced by the binary's own instructions, not by copying E-0157. `--selftest` then checks it against `grade_reference.hsv_to_rgb` sector by sector, at the four boundary hues, and at `Tint = 0`. The swatch rows are `HSVToRGB(k·125/1000, 1, 1)` with `L601` of the result, i.e. what E-0046's `GetRuntimeKeyValue` would multiply in. The Apex comparison is `grade_reference.uniforms_from_code` on the owner-confirmed code with the shipped 6500 K white balance and with `temperature=None`.
+- **Observation**: Every sector is the stock hue-wheel permutation, and the two wrap arms are just neighbours: `sector −1 ≡ 5` and `sector 6 ≡ 0`.
+```text
+sector:      -1     0     1     2     3     4     5     6
+(r,g,b):  (1,0,p) (1,t,p) (q,1,p) (p,1,t) (p,q,1) (t,p,1) (1,p,q) (same as 0)
+```
+  At Tint 100 the eight swatches are therefore `Red (1,0,0) L601 0.299`, `Orange (1,.75,0) 0.7393`, `Yellow (.5,1,0) 0.7365`, `Lime (0,1,.25) 0.6155`, `Cyan (0,1,1) 0.7010`, `Blue (0,.25,1) 0.2607`, `Purple (.5,0,1) 0.2635`, `Magenta (1,0,.75) 0.3845`. The boundary hues are `999 → (1,0,0.006)`, `1000 → (1,0,0)` exactly, `1166 → (1,0.996,0)`, `1167 → black`, `−1 → (1,0,0.006)`, `−166 → (1,0,0.996)`, `−167 → black`, and `Tint = 0` returns `(1,1,1)` for any hue. On the Apex code the shipped composition gives `key0 (1.1782, 1.1404, 0.8992, 0.980)`, `key1Delta (0.2628, 0.1381, −0.0429, 0.040)`, `key2Delta (−0.1651, −0.0660, 0.2426, −0.020)`, while `temperature=None` gives `key0 (1.1367, 1.1663, 0.8828, 0.980)`, `key1Delta (0.2535, 0.1412, −0.0421, 0.040)`, `key2Delta (−0.1593, −0.0675, 0.2381, −0.020)` — E-0047's published table (1.137, 1.166, 0.883), (0.254, 0.141, −0.042), (−0.159, −0.068, 0.238).
+```text
+0x0aa46748  frintm  s2, s0            ; h6 = H*6 (0x0aa46734, fmul s0,s0,s2 #6.0)
+0x0aa46750  fcvtms  w9, s0            ; sector = (int)floor(H*6)
+0x0aa46754  fsub    s6, s3, s1        ; 1 - S
+0x0aa46760  fsub    s2, s0, s2        ; f = h6 - floor(h6)
+0x0aa4676c  fmsub   s5, s1, s5, s3    ; t = 1 - S*(1-f)
+0x0aa46808  fmsub   s1, s1, s2, s3    ; q = 1 - S*f
+0x0aa46810  cmp     w9, #2            ; dispatch on w9, -1..6
+0x0aa4692c  b       #0x0aa46780       ; tail; hdr (w1 bit 0) returns at 0x0aa46794
+```
+- **Location**: `libunity.so` `0x0AA46700`–`0x0AA4692C` (stored `+0x10000` per E-0061's page classes); `scripts/hsv_sector_table.py`; compared against `scripts/grade_reference.py` `hsv_to_rgb`, `uniforms_from_code`.
+- **Interpretation**: (1) The sector table is the ordinary `H*6` wheel with Unity's documented sector colours; there is no biased or rotated index, so H-2 and H-4's "plain HSV wheel" reading is confirmed from the shipped instructions and a web port needs no permutation table at all. (2) `docs/FILTERLAB_MODEL.md` §2.3's eight swatch colours are **not** the keys the panel stores, under any of the three obvious readings. Its Orange `1, 0.84, 0`, Lime `0.59, 1, 0`, Green `0, 1, 0.42`, Cyan `0, 0.91, 1`, Blue `, 0.35, 1`, Purple `0.54, 0, 1`, Magenta `1, 0, 0.92` match neither the raw keys (max channel error up to `0.17`, e.g. Magenta blue `0.92` vs `0.75`), nor `key^2.2`, nor `key^(1/2.2)`, and no single saturation reproduces them (best fits range from `s = 0.86` for Magenta to `s = 0.97` for Purple, each with a residual of `0.03`–`0.14` in the max channel). Inverting each listed colour at `Tint = 100` implies hue raws `140, 235, 403, 515, 608, 757, 847` for slots 1–7 against the panel's `125, 250, 375, 500, 625, 750, 875`, i.e. up to `28` raw units off, and the table's fourth name is Green where the panel's slot 3 is the lime `(0, 1, 0.25)` while slot 2 is Yellow. Whatever those numbers were measured from — UI button art, a compressed screenshot, or an older composition — they are not derivable from `HSVToRGB`, and the entry that all of E-0046, E-0157, E-0298, `grade_reference.py` and `bcgs_grade_model.py` agree on is the binary's own table above. A port should render §2.3 from `HSVToRGB(k/8, tint, 1)`. (3) E-0299's closing claim that E-0047's table "is not reproducible" is too strong: E-0047's numbers are exactly this model with `temperature=None`, i.e. without the white-balance multiply that E-0209 later showed is part of the shipped path, so the table is right for the no-white-balance composition and wrong only for the shipped one. Its title still says "default white balance", so the numbers should carry the qualifier `docs/GRADE_REFERENCE.md` §3 already uses; E-0299's own negative-delta reasoning against `key1Delta` does not hold, because `W(mid) − W(dark)` is a difference of two positive tinted keys and is not sign-constrained. (4) `grade_reference.py` models the off-table arms identically: `−1 ≡ 5`, `6 ≡ 0`, `≤ −2` and `≥ 7` black. Two differences between the two Python copies are unreachable for share codes: `grade_reference` returns black for `sector == −1` after its `% 6`, and `bcgs_grade_model` differs only in float-rounding order.
+- **Relates to**: Q-2, Q-5; H-2, H-4, H-5; E-0046, E-0047, E-0157, E-0209, E-0298, E-0299; issue #176; T-66
+
+### E-0351: the composed saturation lane is uncapped — `band + master − 1` with no clamp, and the panel can reach −1 to 3
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent); ported to PR #109 from Arena PR #183, where it was E-0325, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2 / H-6; can a band's final saturation lane leave `[0, 2]` when both saturation controls are inside their normal panel domains, or does the shipped CPU path cap the inputs, the sum, or both?
+- **Artifact**: A-1.10 `lib/arm64-v8a/libunity.so` SHA-256 `7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9` — `ApplyMasterOnRuntimeData` `0x998337C`, `GetRuntimeKeyValue` `0x9983720`, `CalculateShaderUniformData` `0x9983504`, `ConstrainValue` `0x9983110`; `.rodata` `0x314AF0` (upper bound vector). Reproducer `scripts/saturation_lane.py` (reads the shipped words; `--selftest`).
+- **Method**: `python3 scripts/saturation_lane.py` disassembles the three methods, applies E-0061's page rule, and checks six structural claims against the instruction stream rather than against a model: that the lane tail holds no saturating instruction, that it ends in one `fadd` against a `#-1.0` bias, that the RGB lanes multiply a white-balance vector and divide by its Rec.601 luma, that `GetRuntimeKeyValue` stores saturation unmodified, that `CalculateShaderUniformData` calls the master fold exactly three times, and that `ConstrainValue`'s upper-bound vector is `(1, 2, 5, 5)`. It then prints `w = band + master − 1` over the panel's reachable grid.
+- **Observation**: The composed lane is arithmetic with no clamp on either side of it.
+```text
+0x09983450  fmov  s4, #-1.00000000
+0x09983468  fmul  s1, s1, s6        ; mix = sat * master.colour.g
+0x09983470  fadd  s3, s8, s4        ; out.w = band.sat + master.sat - 1
+0x09983474  fmul  s1, s10, s1
+0x09983784  stp   s0, s1, [x0, #0x30]   ; rgb = (1+b) * colour * 1/L601(colour)
+0x0998378c  stp   s2, s3, [x0, #0x38]   ; +0x38 = the saturation, stored as it arrived
+```
+  Reachable combinations, with both controls inside their panel domains (`ConstrainValue` caps at `2.0`, so raw `2000`): `(band 0, master 0) → −1.0`, `(0, 2000) → +1.0`, `(2000, 0) → +1.0`, `(2000, 2000) → +3.0`, `(2000, 1000) → +2.0`, `(1500, 2000) → +2.5`. `grade_reference.uniforms_from_code` reproduces `key0.w` exactly for every one of these pairs, and the deltas' `.w` lanes stay `0.0` because the Simple fold cancels out of a difference.
+- **Location**: `libunity.so` `0x998337C`–`0x9983488`, `0x9983720`–`0x9983790`, `0x9983504`–`0x9983668`, `0x9983110`–`0x9983194`; `.rodata` `0x314AF0` = `(1, 2, 5, 5)`; `scripts/saturation_lane.py`; `scripts/grade_reference.py` `apply_master`.
+- **Interpretation**: The generator's cap is **not** in the shipped CPU path, so `scripts/grade_reference.py`, which also does not cap, is the faithful model; generator PR #44 should either drop the cap or label it as a deliberate deviation, because it changes a reachable picture. Two lanes, two different rules: `ConstrainValue` clamps the *stored* keys to `(bri, sat, min, max) ≤ (1, 2, 5, 5)`, and only then does the master add in, so the sum leaves `[0, 2]` without a second test. The panel's reaches make that concrete — `w = −1` is "saturation 0 everywhere with Simple saturation 0", and `w = 3` is 200 % on both, which in the shader is `rgb * 3 − (L * 3 − L)`, i.e. three times the chroma about the pixel's own luma, not a clamped 2×. The two extremes are reachable from an ordinary share code, so this is not an out-of-range-import curiosity. It does not change the grade's structure (H-6's order: saturate about luma, then multiply by the colour) and no L4 claim is made: whether the shader's later `saturate` steps hide a `w = 3` on screen is a separate, display-level question that belongs with T-34.
+- **Relates to**: Q-2; H-5, H-6; E-0046, E-0212, E-0298; issue #175; T-67; generator PR #44 (`src/lib/codm.ts`)
+
+### E-0352: A-2 (Garena 1.6.59) carries A-1's 22-field share-code codec field for field — and its `il2cpp` is mapped `0x4000` lower, so VA-based readers silently read the wrong bytes
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent); ported to PR #109 from Arena PR #183, where it was E-0326, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1 / T-63; does the Garena build accept the same 22-integer share code as the global build, field for field, and can its `il2cpp` section be read with A-1's offsets?
+- **Artifact**: A-1.1 / A-2.6 `global-metadata.dat` (both v23, magic `0xfab11baf`, 63 951 972 and 63 814 100 bytes); A-1.2 / A-2.7 `libunity.so` (`il2cpp` `sh_addr 0x450d0dc / 0x437b49c`); `scripts/t63_a2_parity.py`.
+- **Method**: `python3 scripts/t63_a2_parity.py` reads each build's own header table, decodes the two literal lists that E-0062 identified as the share-code codec's (A-1 list `30443` = `ApplyPlanProfileCode`, `30453` = `GetPlanProfileCode`; A-2 `30380` and `30390`, found by content, not by assuming the index), compares the resolved strings in order, looks the two methods up by name in each build's method-row table, and reads both `il2cpp` section headers from the ELF section table. Eleven assertions, all passing.
+- **Observation**: The literals and the method rows match exactly.
+```text
+A-1 list 30453: '{0}_ProfileIdx', '{0}{1}_Profile{2}', '_', '{0}_Range0' … '{0}_Bright3', 'GetPlanProfileCode {0} {1}'
+A-2 list 30390: '{0}_ProfileIdx', '{0}{1}_Profile{2}', '_', '{0}_Range0' … '{0}_Bright3', 'GetPlanProfileCode {0} {1}'
+A-1: GetPlanProfileCode row 97473 idx 271888; ApplyPlanProfileCode row 97474 idx 271889
+A-2: GetPlanProfileCode row 96353 idx 271804; ApplyPlanProfileCode row 96354 idx 271805
+A-1 il2cpp: sh_addr 0x450d0dc  sh_offset 0x450d0dc  delta 0x0      size 0xab32554
+A-2 il2cpp: sh_addr 0x437b49c  sh_offset 0x437749c  delta 0x4000   size 0x99b9810
+```
+  Both builds declare the codec list as 28 entries with the same 22 field templates in the same order, both define the two methods adjacent and in the same order, and the method indices differ by a constant (`A-1 idx − A-2 idx = 84` for both), i.e. rows were inserted earlier in the table, not in this region.
+- **Location**: `global-metadata.dat` header pairs 0/1/23/24 (literal rows, literal entries, list headers) and the method-row table at `0xc9f148` (A-1) / `0xc961a0` (A-2), stride `42`; `libunity.so` section header `.shstrtab`-named `il2cpp`; `scripts/t63_a2_parity.py`.
+- **Interpretation**: (1) The wire format is **identical**: A-2 splits on `_`, expects 22 parts and stores the same 22 keys, so a share code is portable between the builds as far as the codec's literals and method structure go. What this does *not* establish is the post-parse interpretation — clamp constants, HSV sectors and the white-balance path are read in A-1 and only spot-checked in A-2 (E-0205, E-0206, E-0223), so "same code accepted" is not yet "same picture". (2) The mapping difference is the substantive new fact: **every previous A-2 read that sought `il2cpp` by `sh_addr` was `0x4000` (16 KiB) early**, which is why a naive E-0061 sweep on A-2 agrees only 448/600 pages, and why the literal guard call moves (`0x446695c` -> `0x33f0658`) while a `mov w0, #list` + `bl` scan of the *correctly mapped* section finds A-2's own codec sites. Any A-2 claim in this corpus that rests on whole-section sweeps should be re-read with the mapping applied; that is a bookkeeping task, not a new question, and it is recorded here rather than re-opening earlier entries. (3) The share-code lists are reachable in A-2 by content alone, so the codec can be located in a future build without knowing a single hard-coded offset from A-1.
+- **Relates to**: Q-1; H-1; E-0008, E-0061, E-0062, E-0063, E-0064, E-0205, E-0206, E-0223; issue #172; T-63
+
+### E-0353: A-1's `Parse` helper is a UTF-16 code-unit loop with two sign bytes; `0xa93d174` is the exception-setup target of the loop-head length guards, not the overflow path
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena.ai Agent Mode coding agent), T-72 (issue #185); ported to PR #109 from Arena PR #209, where it was E-0328, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: A-1.10 `lib/arm64-v8a/libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); `Parse` at VA `0xa93cf68` (E-0061 XOR-0x9E page rule; context in E-0149, E-0151)
+- **Method**: `workspace/tools/armdis.py` (lief 1.0.0, capstone 5.0.9, Python 3.11.2) disasm of `0xa93cf68`–`0xa93d45c`; every `cmp`/`cmn`/`tbz`/`tbnz`/`b.*` in the body enumerated over 2026-11-26; `IsWhiteSpace` `0xa8ed5a0` re-read separately (E-0330 (Arena PR #209 numbering, not ported))
+- **Observation**: The loop head is `0xa93d018`. Each pass compares the index (`x23`) against the string length at `[x22, #0x10]` (`ldrsw` / `cmp` / `b.ge → 0xa93d174`; a second, word-sized compare in the sign-arm block does the same, `b.le → 0xa93d174`), so an index that runs past the end branches to `0xa93d174`. Code units are loaded as UTF-16 (`ldrh` from a `[x + 0x14]` slot). Leading whitespace is skipped by an unconditional `bl IsWhiteSpace` at `0xa93d040` (`tbnz w0, #0, #0xa93d414` advances the index by 1 and the error position by 2). Only two sign bytes exist: `-` at `0xa93d3c4` (sets `w28 = -1`, `w27 = 1`, index +1) and `+` at `0xa93d3d4` (sets `w27 = 0`, index +1); any other code unit reaches the digit path with `w27 = 0`, `w28 = 1`. Two feature bytes gate one-time init arms: `[0x105e0922]` at the function entry (`ldrb w8, [x20, #0x922]` at `0xa93cf90` / `tbz w8, #0, #0xa93d344` at `0xa93cf9c`; the init calls `0x446695c` with `w0 = 0x0001d4f0`, sets the byte to 1, and rejoins at `0xa93cfa0`) and `[0x105e0ef2]` inside the loop (`tbz w8, #0, #0xa93d3a8` at `0xa93d058`; the init calls `0x446695c` with `w0 = 0x00038194`, sets the byte to 1, rejoins at `0xa93d05c`). The block at `0xa93d174` loads a preallocated exception class reference (`[0x10559b48]`), stores token `0x80131500` to `self+0x4c`, and calls `0x44c7bac` then `0x314b0f0`. This entry corrects the working attribution of `0xa93d174` as the overflow path: the overflow dispatch is at `0xa93d230` (E-0329 (Arena PR #209 numbering, not ported)).
+- **Location**: `0xa93d018`–`0xa93d088`, `0xa93d174`–`0xa93d1e4`, `0xa93d3c0`–`0xa93d3d8`
+- **Excerpt**:
+  ```
+  00a93d018  ldrsw    x8, [x22, #0x10]
+  00a93d01c  cmp      x23, x8
+  00a93d020  b.ge     #0xa93d174
+  00a93d030  ldrh     w1, [x8, #0x14]
+  00a93d040  bl       #0xa8ed5a0
+  00a93d044  tbnz     w0, #0, #0xa93d414
+  00a93d07c  cmp      w8, #0x2d
+  00a93d084  cmp      w8, #0x2b
+  00a93d3c8  mov      w28, #-1
+  00a93d3cc  mov      w27, #1
+  00a93d3d4  mov      w27, wzr
+  ```
+- **Interpretation**: The loop structure is exactly the grammar documented in E-0151 — whitespace skip, one optional ASCII sign, then digits — and nothing more. Which mode (`style` bit 0 = TryParse) reaches `0xa93d174`, and which exception type it builds, were not traced; the token stored (`0x80131500`) is the same token the overflow arm uses (E-0329 (Arena PR #209 numbering, not ported)). `0xa93d230` is the failure arm that tests style bit 0 (`tbnz w8, #0, #0xa93d164` → return `w0 = 0`).
+- **Relates to**: Q-1; E-0149, E-0150, E-0151; H-1; T-72
+
+### E-0354: The digit test is ASCII `0-9` on single UTF-16 code units; no Unicode `Nd` (BMP or astral) can reach the accumulator
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena.ai Agent Mode coding agent), T-72 (issue #185); ported to PR #109 from Arena PR #209, where it was E-0331, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: A-1.10 `lib/arm64-v8a/libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); `Parse` at VA `0xa93cf68`
+- **Method**: `workspace/tools/armdis.py` (lief 1.0.0, capstone 5.0.9) disasm of `0xa93d0b4`–`0xa93d100`; `unicodedata` (Python 3.11.2) category dump of the Nd ranges used by the battery
+- **Observation**: The digit arm loads the code unit (`ldrh` at `0xa93d0d0`), and `sub w10, w9, #0x3a` / `cmn w10, #0xa` / `b.lo → 0xa93d148` routes any code unit outside `0x30–0x39` to `0xa93d148` (`ProcessTrailingWhitespace`), i.e. it ends digit accumulation; only `0x30–0x39` falls through to the accumulator. The accumulator digit is `and w20, w9, #0xf`, valid only for ASCII `0-9`. There is no table lookup, no `IsDigit` call, and no astral handling at this point — an astral digit (e.g. U+1D7D8) is two code units, each of which fails the ASCII test. A code unit failing the digit test branches to `0xa93d148` (`ProcessTrailingWhitespace`), which requires every remaining code unit to be whitespace; it fails on any `Nd` character, so `Arabic-Indic`, `Extended Arabic-Indic`, `Devanagari`, `Bengali`, `Kannada`, fullwidth, and astral double-struck digits all fail to parse
+- **Location**: `0xa93d0d4`–`0xa93d0e0`, `0xa93d0f4`
+- **Excerpt**:
+  ```
+  00a93d0d0  ldrh     w9, [x21, w9, sxtw]
+  00a93d0d4  cbz      w9, #0xa93d2d4
+  00a93d0d8  sub      w10, w9, #0x3a
+  00a93d0dc  cmn      w10, #0xa
+  00a93d0e0  b.lo     #0xa93d148
+  00a93d0f4  and      w20, w9, #0xf
+  ```
+- **Interpretation**: Binary-verified: only ASCII `0`–`9` are digits for `Parse`. Every Python-side parser in the battery that accepts Unicode `Nd` (E-0355) diverges here by construction; JavaScript and the generator already use ASCII-only classes. No non-digit ASCII letter (hex, sign-adjacent, etc.) can pass, and there is no hex/binary/octal prefix handling.
+- **Relates to**: E-0353, E-0329 (Arena PR #209 numbering, not ported), E-0355; Q-1; T-72
+
+### E-0355: Battery results — the Python references over-accept Unicode `Nd` and underscore-free but out-of-Int32 fields; JS diverges on U+0085/FEFF; the generator parses and validates, it is not a plain field parser
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena.ai Agent Mode coding agent), T-72 (issue #185); ported to PR #109 from Arena PR #209, where it was E-0332, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: A-1.10 `lib/arm64-v8a/libunity.so` for the arms cited (E-0353 to E-0354); the battery and its outputs are tooling (`scripts/sharecode_parser_audit.py`, 131-case matrix, grammar self-check of 14 cases) over `scripts/grade_reference.py` (`parse_code`, T-59), `scripts/bcgs_grade_model.py` (`parse`, T-42), `tools/webapp/grade.mjs` (`parseCode`, T-59) and the local generator checkout `workspace/tools/generator/src/lib/codm.ts` (`decode`)
+- **Method**: `python3 scripts/sharecode_parser_audit.py --selftest` (14 grammar-checker cases) then `python3 scripts/sharecode_parser_audit.py` (131 cases; matrix + divergence summary); `--json` for the per-column census. Python 3.11.2; Node v22.23.4 (`node-linux-x64` from npm; lookup via `shutil.which('node')`, fallback `workspace/tools/node/…/bin/node`); `parseCode` run with `node --input-type=module` against `tools/webapp/grade.mjs`; `decode` with `node --experimental-strip-types --no-warnings` against `workspace/tools/generator/src/lib/codm.ts` (the local checkout's `decode()` is what ran; no comparison against the generator repo's main branch was made). No game code, packs or footage executed; no game files read by the battery itself
+- **Observation**: Columns: `game` = the documented A-1 grammar (split `_`, exactly 22 parts, `[ws][+|-]digits[ws]` per field, ASCII-only digits, Int32 bounds `[-2**31, 2**31-1]`, ws = referencesource set of E-0330 (Arena PR #209 numbering, not ported)); `py-ref-a` = split, 22 parts, `int(p.strip(), 10)`, Int32 bound (`grade_reference.py`); `py-ref-b` = strip, split, no bound check, `int(p.strip())` (`bcgs_grade_model.py`); `js-ref` = split, 22 parts, `p.trim()`, `/^[+-]?\d+$/`, Int32 bound (`grade.mjs`); `generator` = `code.trim()`, split, 22 parts, `/^-?\d{1,5}$/`, then per-field semantic ranges (preset 0-4, enabled 0-1, …) (`codm.ts`). Divergences vs the documented grammar over 131 cases: py-ref-a **22** (all over-acceptance: Unicode `Nd` — Arabic-Indic, Extended Arabic-Indic, Devanagari, Bengali, Kannada, fullwidth, astral double-struck — and U+001C–U+001F, which `str.strip()` removes); py-ref-b **32** (the above **plus** no Int32 bound: `2147483648`, `2147483649`, 18-digit fields, int64-max fields, Arabic-Indic 2147483648/2147483649); js-ref **8** (false-rejects `U+0085 NEL` and `U+0085`-wrapped fields — ECMA-262 WhiteSpace excludes NEL; false-accepts `U+FEFF` in six positions — ECMA-262 WhiteSpace includes `<FEFF>`); generator **39** (38 over-rejections dominated by `/^-?\d{1,5}$/` and the absent `+` sign — e.g. `+5`, `0002147483647`, `2147483647`, ` 7 `, NBSP — plus out-of-range-but-Int32-legal fields such as field 8 = `9999` on the Master brightness slot, and its own `preset` bound; the one over-acceptance is a whole code padded with U+FEFF, which `String.prototype.trim()` strips). Field count: all four references require exactly 22 parts — no divergence. Underscores: all five reject (`1_0`, `1__0`, trailing/leading `_`, PEP 515 `1_000`); Python's `int()` would accept them, but `split('_')` creates extra parts first. `+2147483648` rejected everywhere; `2147483647`/`-2147483648` accepted by py-ref-a, py-ref-b, js-ref and (as part-count-bounded valid) the generator where its `\d{1,5}` permits — `2147483647` itself is rejected there by the 5-digit cap. Superset property on this battery only: py-ref-a accepted exactly the documented grammar's set plus the 22 over-acceptances listed (not proven in general).
+- **Location**: `scripts/sharecode_parser_audit.py` (case battery), 131 rows printed by the tool; mismatch census reproduced with `--json`
+- **Excerpt**:
+  ```
+  case                                         game  py-ref-a  py-ref-b  js-ref    generator
+  Arabic-Indic 123                             REJ   acc       acc       REJ       REJ
+  fullwidth 123                                REJ   acc       acc       REJ       REJ
+  U+0085 NEL                                   acc   acc       acc       REJ       REJ
+  U+FEFF both sides                            REJ   REJ       REJ       acc       REJ
+  max int32 + 1                                REJ   REJ       acc       REJ       REJ
+  preset 5 (game accepts, gated later)         acc   acc       acc       acc       REJ
+  whole code padded with FEFF                  REJ   REJ       REJ       acc       acc
+  ```
+- **Interpretation**: Answers issue #185, part 1 (non-ASCII digits): **yes** for both Python references (`int()` is `Nd`-aware); **no** for JS and the generator (ASCII-only classes). Part 2 (field-count/whitespace/overflow parity): field-count matches everywhere (22); whitespace does not — Python strips U+001C–U+001F, JS strips U+FEFF, neither strips U+0085, and the referencesource game set strips U+0085 but not U+FEFF (E-0330 (Arena PR #209 numbering, not ported)); overflow matches for py-ref-a and js-ref (exact Int32) but not py-ref-b (unbounded) or the generator (5-digit cap + semantic ranges, by design — it is `decode()` parse+validate, not a field parser). None of the four references is equivalent to the documented A-1 grammar over this battery. Consequences: a preview or validator built on any of them mischaracterises at least one paste corner (most importantly non-ASCII `Nd` in the Python references, and U+FEFF/U+0085 in all three). The references remain useful as *conservative* screens: py-ref-a rejected nothing the documented grammar accepts on this battery, js-ref's only false-accepts are U+FEFF positions. Nothing here licenses acceptance or rejection of anything at runtime in the game; the game-side arms are E-0353/E-0329 (Arena PR #209 numbering, not ported)/E-0330 (Arena PR #209 numbering, not ported)/E-0354, whose whitespace column is corroborated, not verified. Note for the branch: `docs/PROGRESS.md` on this branch has no T-52…T-72 rows; the colour-filter math module is unaffected by this finding.
+- **Relates to**: Q-1; H-1; E-0149, E-0150, E-0151, E-0353, E-0329 (Arena PR #209 numbering, not ported), E-0330 (Arena PR #209 numbering, not ported), E-0354; T-72; issue #185
+
+### E-0356: A-1 and A-2 both execute 22 unrolled codec blocks with the same get/apply call fingerprint, part-count check and per-field bounds checks; only the parser wrapper name differs
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model); ported to PR #109 from branch arena/61187183-codm-research (last PR #219, closed), where it was E-0422, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L3
+- **Status**: supported
+- **Question**: Q-1, T-63 / T-82
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); A-2.7 `libunity.so` (`4e2e723da70deefb2cb986375645ae2fcab47343472cb7fdfcb49077b4919111`)
+- **Method**: `workspace/tools/venv/bin/python scripts/crossbuild_sharecode.py` (lief 1.0.0-d05b3499b, capstone 5.0.7, Python 3.11.2), steps 2–3. Method VAs come from each build's own 42-byte method rows and `methodPointers` table (E-0043, E-0204); code pages are read with E-0061 / E-0207. BL targets are counted from raw AArch64 `imm26` words, and Capstone 5.0.7 supplies the independent disassembly view for helper calls, static loads and parser shape. `cmp wN,#i` immediates are counted from raw `subs wzr` words.
+- **Observation**: `GetPlanProfileCode` (`0xbbb088c` / `0x9811134`) has 22 `Format`, 22 `GetCurrentPlayerInt`, 43 `Concat`, one `PublishLog`. `ApplyPlanProfileCode` (`0xbbb17d8` / `0x98121bc`) has 22 `Format`, 22 `SetCurrentPlayerInt`, 21 `Concat`, one `Split`, one `PublishLog`, and one `mov w?,#0x5f` (`_`) immediate in both builds; the only immediate compares are one `cmp #i` for i=1..21 plus the static part-count compare. A-1's 22 parse calls target `Parse`; A-2's target `TryParse`. The part count is checked against a static 22 before any store in both builds.
+- **Location**: `il2cpp` VAs above; `scripts/crossbuild_sharecode.py` `expected_calls()` / `cmp_imms()`
+- **Excerpt**:
+  ```
+  A-1 Apply: Parse=22 SetCurrentPlayerInt=22 Concat=21 Split=1 '_'=1 cmp#1..#21=21
+  A-2 Apply: TryParse=22 SetCurrentPlayerInt=22 Concat=21 Split=1 '_'=1 cmp#1..#21=21
+  ```
+- **Interpretation**: E-0352 established that the wire format's literal templates and method rows match. This entry adds the instruction-level view: the two builds also *do* the same 22 writes, 21 joins, exact part-count check and 21 array-bounds checks. The `Parse`/`TryParse` name difference is a wrapper difference, not a field-count or storage-order difference; E-0360 checks the grammar itself. One generator decoder is therefore sufficient for both builds.
+- **Relates to**: H-1, Q-1; E-0063, E-0064, E-0149 to E-0151, E-0180, E-0352; issues #172, #208
+
+### E-0357: A-2's codec literal lists are 0x76b6/0x76ac; their destination slots resolve through `0xe9b3f60 + 8*slot` to static fields loaded by the codec, while 0x6284/0x6285 are hotfix delegate indices
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model); ported to PR #109 from branch arena/61187183-codm-research (last PR #219, closed), where it was E-0423, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L3
+- **Status**: supported
+- **Question**: Q-1, T-63 / T-82
+- **Artifact**: A-2.6 `global-metadata.dat` (`0f4546625b24f33493ae83f7b2c37ed639eb72f4e3b8535619814db0e9f32ff5`); A-2.7 `libunity.so` (`4e2e723d…b4919111`)
+- **Method**: `scripts/crossbuild_sharecode.py` step 1b decodes E-0062's 6-byte list headers and 8-byte pairs in A-2.6, then disassembles A-2's two codec methods with Capstone and records every `adrp`/`ldr` static-field load from page `0xeb32000`. It also decodes the two scratch-probe guard IDs `0x6284`/`0x6285` and asserts they hold only `''` and `ts_` rather than codec templates.
+- **Observation**: A-2 list `0x76b6` (get, 28 entries) and `0x76ac` (apply, 29 entries) hold the same 22 templates, `_` and log strings as A-1's `0x76f5`/`0x76eb`. Their type-5 destination slots span `0x2fd79..0x2fd9b`; with base `0xe9b3f60` these resolve to `0xeb32b28..0xeb32c38`, and every one of the 22 template addresses is loaded by `GetPlanProfileCode` or `ApplyPlanProfileCode`. The reproducer decodes usage lists `0x6284`/`0x6285` as exactly `['', 'ts_']`, with no codec templates, so the method-entry guard constants are **not** list IDs; a git-ignored scratch disassembly (`workspace/tools/a2_usage.py`) resolves them into the runtime hotfix delegate array (`0x343adfc` guard + `0x83368a0 Get` + `__Gen_Delegate_Imp…`).
+- **Location**: A-2.6 pairs 23/24; A-2.7 `il2cpp` `0x9811134`, `0x98121bc`; static page `0xeb32000`
+- **Excerpt**:
+  ```
+  slot 0x2fd79 -> 0xeb32b28  '{0}_ProfileIdx'
+  slot 0x2fd89 -> 0xeb32ba8  '{0}{1}_Profile{2}'
+  slot 0x2fd99 -> 0xeb32c28  '{0}_Bright3'
+  slot 0x2fd9b -> 0xeb32c38  'ApplyPlanProfileCode {0} {1}'
+  ```
+- **Interpretation**: A-2 reaches the codec literals through a different startup/guard mechanism than A-1, but the literal slots and the code that loads them line up with E-0062's list layout. Treating the `0x6284`/`0x6285` guard constants as metadata-usage list indices was a scratch-probe dead end; this entry resolves it and gives future A-2 readers a content-based way to locate the codec in a third build.
+- **Relates to**: H-1, Q-1; E-0062, E-0204, E-0352; issues #172, #208
+
+### E-0358: Both builds divide the four Range fields and the four colour-key fields by `1000.0f` and call `HSVToRGB` with `hdr = true`
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model); ported to PR #109 from branch arena/61187183-codm-research (last PR #219, closed), where it was E-0424, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L3
+- **Status**: supported
+- **Question**: Q-1, Q-5; T-63 / T-82
+- **Artifact**: A-1.10 `libunity.so`; A-2.7 `libunity.so` (hashes in E-0356)
+- **Method**: `scripts/crossbuild_sharecode.py` steps 4–5 counts raw MOVZ `0x447a0000` (`1000.0f`) sites inside `GetOnePlanProfileFromLocal_New` and `LoadColorKeyFromPrefs`, uses Capstone to assert exactly four `scvtf` and four `fdiv` instructions in each load body, and checks the 3-argument `HSVToRGB` wrapper in both builds. A-2's `LoadColorKeyFromPrefs` page is read with the E-0359 relocation.
+- **Observation**: `GetOnePlanProfileFromLocal_New` has four `1000.0f` immediates in both builds. `LoadColorKeyFromPrefs` has three in A-1 (the divisor is reused) and four in A-2, but all four bodies print `1000.0f x3|4 scvtf x4 fdiv x4`. Both builds' 3-argument `HSVToRGB` wrapper is exactly `mov w1,#1; b <4-arg body>`: A-1 `0xaa466f8` → `0xaa46700`, A-2 `0x52dc424` → `0x52dc42c`.
+- **Location**: A-1 `0xbbaba30`, `0xbbb0548`, `0xaa466f8`; A-2 `0x980c170`, `0x9810ddc`, `0x52dc424`
+- **Interpretation**: E-0352 deliberately stopped before post-parse interpretation. For the load path from the 22 stored integers to the four `ColorKey`s, the raw→float conversion and the HDR flag are now confirmed in both builds; the `÷1000` scale and `HSVToRGB(hdr=true)` are not A-1-only assumptions. This still does not claim an L4 picture match: white balance, exposure and ACES are separate stages (E-0209, E-0217).
+- **Relates to**: H-1, H-2; E-0044, E-0157, E-0205, E-0209, E-0352; issues #172, #208
+
+### E-0359: A-2's `LoadColorKeyFromPrefs` page `0x9810000` is stored `+0x10000` from its runtime VA under the E-0207 XOR; without that relocation only one of its four field reads decodes
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model); ported to PR #109 from branch arena/61187183-codm-research (last PR #219, closed), where it was E-0425, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L2
+- **Status**: supported
+- **Question**: Q-1, Q-0; T-63 / T-82
+- **Artifact**: A-2.7 `libunity.so` (`4e2e723d…b4919111`)
+- **Method**: `scripts/crossbuild_sharecode.py` step 6 disassembles runtime VA `0x9810ddc` twice: once reading stored VA `0x9810ddc` and once reading stored VA `0x9820ddc`, applying XOR `0x19` to page class 0 (E-0207). BL targets are counted by name from raw words, and `page_delta_candidates()` repeats that count for all 65 relocations `VA ± n*0x10000` (`n = -32..32`). The following page `0x9811000` is plain.
+- **Observation**: With the `+0x10000` relocation the method body has a normal `stp` prologue, four `Format` and four `GetCurrentPlayerInt` calls, one `HSVToRGB` and a `ret`; without it the first word is `0xb40008f6` (a `cbz`), only one `GetCurrentPlayerInt` is reachable, and the prologue is absent. The reproducer's named-BL search selects `+0x10000` as the only one of 65 candidates with four field reads.
+- **Location**: runtime `0x9810ddc..0x9811134`; stored `0x9820ddc..0x9821134` for page `0x9810000`
+- **Excerpt**:
+  ```
+  relocated + XOR 0x19: Format=4 GetCurrentPlayerInt=4 HSVToRGB=1 ret=1
+  no relocation:        Format=1 GetCurrentPlayerInt=1 HSVToRGB=0 ret=0
+  ```
+- **Interpretation**: E-0207's "XOR plus page relocation" is not uniform: this colour-filter page needs an explicit per-page delta. Any A-2 page-class-0 conclusion drawn from a plain `va2off` read (including an earlier scratch `LoadColorKeyFromPrefs` result) is unreliable until the delta is applied. E-0352's section-level `0x4000` mapping and this page-level `0x10000` relocation are separate corrections.
+- **Relates to**: Q-0, Q-1; E-0061, E-0207, E-0352; issues #172, #208
+
+### E-0360: Both builds' `Number.Parse` bodies accept the same style-1 Int32 grammar; A-2 wraps the shared body in `TryParse` (zeroing the out value) and its `Split` thunk hard-codes `int.MaxValue`
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model); ported to PR #109 from branch arena/61187183-codm-research (last PR #219, closed), where it was E-0426, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L3
+- **Status**: supported
+- **Question**: Q-1, H-1; T-63 / T-82
+- **Artifact**: A-1.10 `libunity.so`; A-2.7 `libunity.so` (hashes in E-0356)
+- **Method**: `scripts/crossbuild_sharecode.py` step 8 disassembles A-1 `0xa93cf68` and A-2 `0x51bb668` parse bodies, A-2's `TryParse` wrapper `0x51ab7b4`, A-2's `Split` thunk `0x51525cc`, and A-1's `ApplyPlanProfileCode` head. Helper BLs are counted by method name; `cmp w?,#imm` words are counted from raw `subs wzr` encodings; Capstone asserts the `sub w?,w?,#0x3a` digit-range check and `mov w?,#0x7ffffff8` Int32 overflow shape.
+- **Observation**: Both parse bodies call `IsWhiteSpace`, `ProcessTrailingWhitespace` and `GetFormatException`, compare sign bytes `0x2b`/`0x2d`, contain the `#0x3a` digit-range and `#0x7ffffff8` overflow immediates, and are called with style `w2 = 1`. A-1's Apply calls the body directly 22 times and has 22 failure stubs that store `wzr` into the value slot. A-2's `TryParse` wrapper is `mov w2,#1; bl 0x51bb668; tbnz/tbz …; str wzr,[x19]` and its Apply calls that wrapper 22 times. A-1 passes `w2 = 0x7fffffff` at the `Split` call site; A-2 passes `x2 = 0` to an 8-byte thunk whose first instruction is `mov w2,#0x7fffffff` before tail-branching to the real `Split`.
+- **Location**: A-1 `0xa93cf68`, `0xbbb18e8`; A-2 `0x51bb668`, `0x51ab7b4`, `0x51525cc`
+- **Excerpt**:
+  ```
+  A-1: mov w2,#0x7fffffff ; bl Split        ; 22 x bl Parse ; 22 zero stubs
+  A-2: mov x2,xzr ; bl 0x51525cc
+       0x51525cc: mov w2,#0x7fffffff ; b 0x5286b30
+       22 x bl TryParse -> mov w2,#1 ; bl Number.Parse ; out=0 on fail
+  ```
+- **Interpretation**: The accepted field grammar is the same `[whitespace][+|-]ASCII digits[whitespace]` within Int32 that E-0151 recorded for A-1; the Garena build does not introduce a second grammar. Failure handling differs in shape (exception out-param vs bool + zeroed out value) but both feed the same `ok`-chained import that rejects the whole code and stores zero from the bad field onward (E-0149). A host-language `Number`/`int()` coercion is still not a faithful web port; PR #195, ported as E-0346 records the Python/JS divergences and their fix.
+- **Relates to**: H-1, Q-1; E-0149, E-0151, E-0346 (from PR #195), E-0352; issues #172, #208
+
+### E-0361: A-2 also ships no literal 22-integer neutral code, no `Invalid Share code` toast, and the same nine `PlanProfiles` prefix strings as A-1
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model); ported to PR #109 from branch arena/61187183-codm-research (last PR #219, closed), where it was E-0427, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L2
+- **Status**: supported
+- **Question**: Q-1, H-1; T-63 / T-82
+- **Artifact**: A-1.9 `global-metadata.dat` (`4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4`); A-2.6 `global-metadata.dat` (`0f454662…2ff5`)
+- **Method**: `scripts/crossbuild_sharecode.py` step 7 runs `scripts/il2cpp_string_census.py` on each metadata file and compares the three published counters. The census decodes all v23 string-literal rows (66,721 in A-1; 66,501 in A-2) and also whole-file byte scans for the 22-integer pattern and the toast text.
+- **Observation**: The census prints the same three zero/nine counts for both metadata files; the nine `PlanProfiles` literal strings are identical.
+  ```
+  A-1: 22-integer share-code literals: 0 | Invalid Share literals=0 | PlanProfiles literals=9
+  A-2: 22-integer share-code literals: 0 | Invalid Share literals=0 | PlanProfiles literals=9
+  ```
+  Both builds' nine prefixes are the same `{0}PlanProfiles`, `{0}PlanProfiles{1}`, `{0}PlanProfiles{1}_ProfileIdx`, `MP_PlanProfiles`, `PlanProfiles`, `DMZ_PlanProfiles`, `PlanProfiles{0}_ProfileIdx`, `MP_PlanProfiles{0}_ProfileIdx`, `DMZ_PlanProfiles{0}_ProfileIdx`.
+- **Location**: A-1.9/A-2.6 literal tables and whole-file byte scans
+- **Interpretation**: E-0381's byte-exact "no shipped neutral code" result was A-1 only; A-2 matches it. The per-mode prefix set and the absence of a canned failure toast are also cross-build constants, so the webapp must construct its own neutral code and cannot copy a default or toast string from either build.
+- **Relates to**: H-1, Q-1; E-0164, E-0165, E-0381; issues #172, #208
+
+### E-0362: Generator PR #44's `decode()` is stricter than both shipped parsers, so a code either game build would import can be rejected by the webapp
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model); ported to PR #109 from branch arena/61187183-codm-research (last PR #219, closed), where it was E-0428, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L3
+- **Status**: supported
+- **Question**: Q-1, H-1; T-63 / T-82
+- **Artifact**: A-1.10 `libunity.so`; A-2.7 `libunity.so` (shipped parser facts E-0151, E-0356, E-0360); generator PR #44 `src/lib/codm.ts` at `ff756eade785ccc22b3fbdfda553edda72ad1afb` (external code read via `gh api`); `scripts/crossbuild_sharecode.py` (policy reproducer)
+- **Method**: Fetched `src/lib/codm.ts` from the companion repository at PR #44's head and read `decode()`; compared its acceptance rule with E-0150/E-0151 and the A-1/A-2 instruction reads in `scripts/crossbuild_sharecode.py`. Step 9 and `--selftest` reproduce the divergence with pure-policy arithmetic (`+0`, `  0  `, `123456`, `-123456`) and no game file or network access. No game code executed.
+- **Observation**: PR #44's `decode(code)` uses `code.trim().split("_")`, rejects `parts.length !== 22`, rejects any part failing `/^-?\d{1,5}$/`, maps with `Number`, then enforces panel-domain ranges on indices 0–5 and the 16 group fields. Both shipped parsers instead split on a single `_`, require exactly 22 parts, accept `[ws][+|-]ASCII digits[ws]` within Int32 with no five-digit cap, have **no** range checks in the import path, and store the parsed value unchanged. A-2's `int.MaxValue` `Split` thunk and `TryParse` wrapper do not narrow the grammar (E-0360).
+- **Location**: generator `src/lib/codm.ts` `decode()` lines 98–118; A-1 `ApplyPlanProfileCode 0xbbb17d8`; A-2 `ApplyPlanProfileCode 0x98121bc`
+- **Excerpt**:
+  ```
+  const parts = code.trim().split("_");
+  if (parts.length !== 22 || parts.some((p) => !/^-?\d{1,5}$/.test(p))) return null;
+  if (!inRange(n[0], [0, 4]) || !inRange(n[1], [0, 1])) return null;
+  ```
+- **Interpretation**: The webapp's validation is a deliberate UI/domain policy, not a mirror of the import path. To preview *every* code either build would import, a web port needs the explicit Int32 grammar and no import-time range clamps; to keep the generator's friendly rejection, it should document that codes with `+`, per-field whitespace, six-digit Int32 values or out-of-panel values are legal in game but rejected by the generator. This is a decoder-policy difference only: it changes which codes can be previewed, not the colour maths (E-0044 to E-0051, E-0176 to E-0184).
+- **Relates to**: H-1, Q-1; E-0150, E-0151, E-0158, E-0356, E-0360; generator PR #44; issues #172, #208
+
+### E-0363: A-2's `Number.Parse` body calls its own `System.Char.IsWhiteSpace` (method row 370, VA `0x51731ec`), not either of the other two `IsWhiteSpace` methods
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model); ported to PR #109 from branch arena/61187183-codm-research (last PR #219, closed), where it was E-0429, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L3
+- **Status**: supported
+- **Question**: Q-1; T-83
+- **Artifact**: A-1.9 `global-metadata.dat` (`4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4`); A-2.6 `global-metadata.dat` (`0f4546625b24f33493ae83f7b2c37ed639eb72f4e3b8535619814db0e9f32ff5`); A-1.10 `libunity.so` (`7b4a28e5…16ed6169ff1d9`); A-2.7 `libunity.so` (`4e2e723d…77b4919111`)
+- **Method**: `scripts/crossbuild_iswhitespace.py` reuses `scripts/crossbuild_sharecode.py`'s per-build 42-byte method rows and relocated `methodPointers` table (E-0043, E-0204), decodes every BL `imm26` word in A-1 `0xa93cf68` and A-2 `0x51bb668` parse bodies, and resolves each `IsWhiteSpace` VA back to its method row's `declaringType` at `+20` and the 80-byte `typeDefinitions` row (pair 19, E-0086; PR #195, ported as E-0347 corrected the offset). The declaring type is read from the metadata, not inferred from the method name.
+- **Observation**: A-1's parse body has exactly one `IsWhiteSpace` BL, to `0xa8ed5a0` (row 370, `System.Char`). A-2's has exactly one, to `0x51731ec` (also row 370, `System.Char`). Both builds have the same three `IsWhiteSpace` rows: 370 and 371 are `System.Char`, row 13685 is `System.HalfString`; neither parse body calls row 371 or the `HalfString` method.
+- **Location**: A-1 parse `0xa93d040` → `0xa8ed5a0`; A-2 parse `0x51bb714` → `0x51731ec`; `typeDefinitions` pair 19 at `0x2fb3214` (A-1) / `0x2f99944` (A-2)
+- **Interpretation**: E-0360 established that both parse bodies use the same style-1 Int32 grammar and helper set; this entry pins the helper's identity in A-2. The Garena build's leading/trailing-whitespace skip really is .NET's `System.Char.IsWhiteSpace`, so a web port cannot assume a Garena-specific narrower helper without reading the body. It also resolves PR #195's branch-local E-0347 naming caveat for A-2 with the same metadata view.
+- **Relates to**: H-1, Q-1; E-0043, E-0086, E-0151, E-0204, E-0360; PR #195 (E-0347/E-0348); issue #212
+
+### E-0364: A-2's `IsWhiteSpace` body makes the same whitespace decisions as A-1's; it fuses A-1's `cmn`+`b.hi`/`b.lo` into `ccmn #2,hs`+`b.ls` but keeps the same category gate and two literal exceptions
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model); ported to PR #109 from branch arena/61187183-codm-research (last PR #219, closed), where it was E-0430, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L3
+- **Status**: supported
+- **Question**: Q-1; T-83
+- **Artifact**: A-1.10 `libunity.so`; A-2.7 `libunity.so` (hashes in E-0363)
+- **Method**: `scripts/crossbuild_iswhitespace.py` disassembles both `System.Char.IsWhiteSpace` bodies with Capstone 5.0.7 and asserts the category-byte load, UTF-16 mask, `#0xb`/`#0xe` category gates, `char-14+6` TAB..CR range, `#0x85`/`#0x205f` exceptions and `ccmp #4,ne`/`cset eq` tail. `--selftest` checks PR #195's 13-case decision model, 20 `cmn`/`b.ls` range cases and the ARM NZCV constants `#2` (C=1,Z=0) and `#4` (Z=1). A-2's page class is plain; A-1's is plain too, so E-0207's XOR/relocation does not affect these two windows.
+- **Observation**: Both bodies return false for category `< 11`, true for TAB..CR (`9..13`) regardless of category, true for category 11–13 (Zs/Zl/Zp), and true for category `>= 14` only at `U+0085` or `U+205F`; every other category `>= 14` code unit is false. A-1 uses `cmp w9,#0xb; b.hs` then `cmn w10,#6; b.hi` and `cmp w9,#0xe; b.lo`. A-2 uses `cmp w9,#0xb; b.lo`, then `cmp w9,#0xe` as the `hs` predicate of `ccmn w10,#6,#2,hs`; `b.ls` jumps to the literal-exception tail. For category 11–13 the `ccmn` is skipped and flag immediate `#2` sets C=1/Z=0, so `b.ls` is false and the method falls through to `mov w0,#1`. Both tails use `cmp w8,#0x85; mov w9,#0x205f; ccmp w8,w9,#4,ne; cset w0,eq`.
+- **Location**: A-1 `0xa8ed5a0..0xa8ed65c`; A-2 `0x51731ec..0x5173298`
+- **Excerpt**:
+  ```
+  A-1  cmp w9,#0xb ; b.hs ... ; sub w10,w8,#0xe ; cmn w10,#6 ; b.hi -> true
+       cmp w9,#0xe ; b.lo -> true ; cmp w8,#0x85 ; mov w9,#0x205f
+  A-2  cmp w9,#0xb ; b.lo -> false ; cmp w9,#0xe
+       sub w10,w8,#0xe ; ccmn w10,#6,#2,hs ; b.ls -> exceptions
+       cmp w8,#0x85 ; mov w9,#0x205f ; ccmp w8,w9,#4,ne ; cset w0,eq
+  ```
+- **Interpretation**: A-2 does not introduce a Garena-specific narrower whitespace table. The two builds are semantically identical at the control-flow level; only the IL2CPP codegen differs (a fused conditional compare vs separate branches). PR #195's L2 residual remains: neither body's runtime Unicode-category table bytes were read this session, so the exact per-codepoint category assignment is still L2, while the decision shape is L3. For a web port, the same explicit .NET-table whitespace class is correct for both builds.
+- **Relates to**: H-1, Q-1; E-0151, E-0207, E-0359, E-0360; PR #195 (E-0347/E-0348); issue #212
+
+### E-0365: A-2's 4-argument `HSVToRGB` body produces the same eight-sector hue wheel as A-1's shipped body and the reference model, despite a different register/prologue layout
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model); ported to PR #109 from branch arena/61187183-codm-research (last PR #219, closed), where it was E-0431, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L3
+- **Status**: supported
+- **Question**: Q-5, H-2; T-84
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); A-2.7 `libunity.so` (`4e2e723da70deefb2cb986375645ae2fcab47343472cb7fdfcb49077b4919111`)
+- **Method**: `scripts/crossbuild_hsv_sectors.py` reuses PR #183 / E-0350's float32 A-1 sector emulator (adapted to `scripts/crossbuild_sharecode.py`'s per-build ELF/page reader) and adds an independent interpreter for A-2's 4-argument body. Both bodies are disassembled with Capstone 5.0.7, every arithmetic/branch instruction is followed in float32, and the eight canonical half-sector hues and the eight H-2 swatch hues are compared with each other and with `scripts/grade_reference.py`'s `hsv_to_rgb`. `--selftest` checks the float32/flag/target helpers without game files. No shader, LUT, asset pack or screenshot is read.
+- **Observation**: A-1's shipped body at `0xaa46700` and A-2's at `0x52dc42c` both emit the stock wheel for sectors -1..6: `(1,0,0.5)`, `(1,0.5,0)`, `(0.5,1,0)`, `(0,1,0.5)`, `(0,0.5,1)`, `(0.5,0,1)`, `(1,0,0.5)`, `(1,0.5,0)`. The eight H-2 swatch hues (raw 0, 125, 250, ... 875) also match: red `(1,0,0)`, orange `(1,0.75,0)`, yellow `(0.5,1,0)`, lime `(0,1,0.25)`, cyan `(0,1,1)`, blue `(0,0.25,1)`, purple `(0.5,0,1)`, magenta `(1,0,0.75)`. A-2 uses `s9/s12/s13` and `s10/s11/s8` where A-1 uses `s0..s5`, and a `ccmp`-free straight-line dispatch, but all eight rows agree to `<1e-6` with A-1 and with `grade_reference.hsv_to_rgb`.
+- **Location**: A-1 `0xaa46700..0xaa46930`; A-2 `0x52dc42c..0x52dc638`
+- **Excerpt**:
+  ```
+  sector  A-1 shipped          A-2 shipped          model                match
+      -1  (1.0, 0.0, 0.5)      (1.0, 0.0, 0.5)      (1.0, 0.0, 0.5)      ok
+       0  (1.0, 0.5, 0.0)      (1.0, 0.5, 0.0)      (1.0, 0.5, 0.0)      ok
+       1  (0.5, 1.0, 0.0)      (0.5, 1.0, 0.0)      (0.5, 1.0, 0.0)      ok
+       2  (0.0, 1.0, 0.5)      (0.0, 1.0, 0.5)      (0.0, 1.0, 0.5)      ok
+       3  (0.0, 0.5, 1.0)      (0.0, 0.5, 1.0)      (0.0, 0.5, 1.0)      ok
+       4  (0.5, 0.0, 1.0)      (0.5, 0.0, 1.0)      (0.5, 0.0, 1.0)      ok
+       5  (1.0, 0.0, 0.5)      (1.0, 0.0, 0.5)      (1.0, 0.0, 0.5)      ok
+       6  (1.0, 0.5, 0.0)      (1.0, 0.5, 0.0)      (1.0, 0.5, 0.0)      ok
+  ```
+- **Interpretation**: E-0350 established the A-1 wheel from the binary and E-0358 established `hdr=true` wrapper parity; this entry closes the A-2 half of Q-5/H-2. The Garena build has no rotated, biased or permuted hue table — a web port needs one plain `HSVToRGB`, not a build-specific swatch table. The different IL2CPP register allocation and prologue are codegen, not colour maths. This is an L3 instruction comparison, not an L4 same-device picture match.
+- **Relates to**: H-2, Q-5; E-0044, E-0157, E-0205, E-0206, E-0223, E-0350 (PR #183), E-0358; issue #214
+
+### E-0366: A-2's `HSVToRGB` also preserves Tint 0 white, out-of-range black arms and the `hdr=true` 3-argument wrapper
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model); ported to PR #109 from branch arena/61187183-codm-research (last PR #219, closed), where it was E-0432, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L3
+- **Status**: supported
+- **Question**: Q-5, H-2; T-84
+- **Artifact**: A-1.10 `libunity.so`; A-2.7 `libunity.so` (hashes in E-0365)
+- **Method**: The same `scripts/crossbuild_hsv_sectors.py` interpreter runs both bodies at `S=0`, raw hue `1167` and raw hue `-167`, and reads the first instruction word of each 3-argument wrapper. The raw MOVZ `mov w1,#1` encoding is checked against E-0358's wrapper VAs; no game code is executed.
+- **Observation**: Both builds return `(1,1,1)` at `S=0` for any hue, `(0,0,0)` at hue `1167/1000` and `-167/1000`, and their 3-argument wrappers are exactly `mov w1,#1; b <4-arg>` at A-1 `0xaa466f8 -> 0xaa46700` and A-2 `0x52dc424 -> 0x52dc42c`. A-2's `hdr=false` clamp path (`fcsel` to `[0,1]`) is present but is bypassed whenever the wrapper's `w1=1` is used, exactly as in A-1.
+- **Location**: A-2 clamp path `0x52dc5c0..0x52dc60c`; wrappers above
+- **Interpretation**: E-0157's three boundary rules and E-0358's `hdr=true` flag are not A-1-only assumptions. Together with E-0365's eight-sector parity, the two builds' entire colour-key `HSVToRGB` path is the same at L3. White balance, exposure, ACES and display transfer remain separate stages, so this still does not claim an L4 picture match (E-0209, E-0217).
+- **Relates to**: H-2, Q-5; E-0157, E-0209, E-0217, E-0358, E-0365; issue #214
+
+### E-0367: A-2's `RGBToHSV` main body implements the same float32 inverse as A-1's, despite a different branch layout and store ordering
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model); ported to PR #109 from branch arena/61187183-codm-research (last PR #219, closed), where it was E-0433, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L3
+- **Status**: supported
+- **Confidence**: high for the two shipped method bodies and the 4,139 deterministic RGB cases; the conclusion is instruction/output parity, not an L4 same-device picture match.
+- **Question**: Q-5 / H-2, Q-1 / H-1; T-85
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`), A-1.9 `global-metadata.dat` (`4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4`); A-2.7 `libunity.so` (`4e2e723da70deefb2cb986375645ae2fcab47343472cb7fdfcb49077b4919111`), A-2.6 `global-metadata.dat` (`0f4546625b24f33493ae83f7b2c37ed639eb72f4e3b8535619814db0e9f32ff5`).
+- **Method**: `scripts/crossbuild_rgbtohsv.py` resolves `RGBToHSV` from each build's own 42-byte metadata method rows, reads the 320-byte body through `scripts/crossbuild_sharecode.py`'s per-build ELF/page reader (A-2 XOR/relocation rules E-0061/E-0207/E-0359), and disassembles it with Capstone 5.0.7. A small float32 interpreter follows `fcmp`, `fcsel`, `fsub/fadd/fdiv`, `fmov`, `movi`, `str` and conditional branches; outputs H/S/V are read from the `x1/x2/x3` store pointers. It compares A-1, A-2 and `scripts/brcolorlab_state_audit.py::unity_rgb_to_hsv` (E-0160's exact A-1 mirror) on 125 grid points, the eight H-2 swatches, a 1,001-step hue sweep at four tints, and named boundary cases. `--selftest` checks float32/flag/target helpers and the model without game files. No shader, LUT, asset pack, screenshot or game process is used.
+- **Observation**: A-1's method row resolves to `0xaa46548` and A-2's to `0x52dc274`; both bodies are leaf methods of exactly 320 bytes. A-2 moves the zero-V and zero-delta exits later, inverts two `b.ne`/`b.eq` tests and uses different join blocks, but keeps the same dominant-channel chain (`b > g && b > r`, else `g > r`, else red), the same `min`/`delta` arithmetic, the same hue offsets 0/2/4, the same `/6` normalisation and the same `h < 0 -> h += 1` tail. All 4,139 cases produce identical H/S/V to `<1e-6` in A-1, A-2 and the model. The eight swatch RGB keys reopen as H = 0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875 with S = V = 1 in both builds.
+- **Location**: A-1 `0xaa46548..0xaa46688`; A-2 `0x52dc274..0x52dc3b4`
+- **Excerpt**:
+  ```
+  A-1 RGBToHSV 0xaa46548 / helper 0xaa46688; A-2 RGBToHSV 0x52dc274 / helper 0x52dc3b4
+  main body: 4139 cases, helper body: 4139 cases; A-1 == A-2 == A-1 float32 model
+  Hue 1000 wrap: RGB (1.0, 0.5, 0.5) -> (0.0, 0.5, 1.0) in A-1, A-2 and model
+  Tint 0:       RGB (1.0, 1.0, 1.0) -> (0.0, 0.0, 1.0) in A-1, A-2 and model
+  ```
+- **Interpretation**: E-0365/E-0366 established forward `HSVToRGB` parity; this entry establishes the inverse half. A Garena colour key is not reopened through a rotated or biased hue wheel, so a web port can use one shared `RGBToHSV` and does not need an A-2-specific hue/saturation readback. The codegen differences are branch scheduling only. This remains L3: it does not claim that a live device's whole colour pipeline or display transfer matches.
+- **Relates to**: H-2, H-1, Q-5, Q-1; E-0043, E-0061, E-0160, E-0161, E-0204, E-0207, E-0253, E-0268, E-0350 (PR #183), E-0358, E-0359, E-0365, E-0366; issue #216
+
+### E-0368: A-2's private `RGBToHSVHelper` also matches A-1, preserving hue-1.0 wrap, achromatic `S=0` and the Customize Colour raw Hue/Tint readback
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model); ported to PR #109 from branch arena/61187183-codm-research (last PR #219, closed), where it was E-0434, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L3
+- **Status**: supported
+- **Confidence**: high for the two shipped helper bodies and the same 4,139 derived helper inputs; caller-side UI policy remains E-0160/E-0268's L3/L2 scope.
+- **Question**: Q-5 / H-2, Q-1 / H-1; T-85
+- **Artifact**: A-1.10 / A-2.7 `libunity.so` and A-1.9 / A-2.6 `global-metadata.dat` (hashes in E-0367).
+- **Method**: The same `scripts/crossbuild_rgbtohsv.py` resolves `RGBToHSVHelper` from each build's metadata rows, asserts a 112-byte leaf body, and interprets its float32 instructions with `(hueOffset, maxChannel, c1, c2)` inputs derived from each RGB case's dominant channel. The A-1 helper body at `0xaa46688` defines that mapping: blue/green/red dominants pass offsets 4/2/0, `delta = max - min(c1,c2)`, `S = delta/max`, `H = ((c1-c2)/delta + offset)/6`, then `H += 1` if negative. Both helpers are compared with each other and with `unity_rgb_to_hsv` on the full case set; `--selftest` verifies the mapping and the wrap/achromatic model without game files.
+- **Observation**: A-1's helper resolves to `0xaa46688` and A-2's to `0x52dc3b4`; both are 112-byte leaf methods. A-2 branches to a shared `str s0,[x1]; ret` epilogue and zeros `d1` on a different path, but uses the same `fcmp s1,#0` zero-V exit, `fcsel`-based `min(c1,c2)`, `d/max` saturation, offset, `/6`, and `h < 0` correction. All 4,139 helper cases match A-1, A-2 and the main-body model to `<1e-6`. Hue 1000 (`H=1.0`, `S=0.5`) yields RGB `(1,0.5,0.5)` and reopens as `(0,0.5,1)`; Tint 0 yields `(1,1,1)` and reopens as `(0,0,1)` in both builds.
+- **Location**: A-1 `0xaa46688..0xaa466f8`; A-2 `0x52dc3b4..0x52dc424` (immediately before the 3-argument `HSVToRGB` wrapper at `0x52dc424`)
+- **Interpretation**: The Garena build has no second, divergent inverse helper that could make `OnColorProfileChange` or `SaveColorKeyToPrefs` export a different raw Hue/Tint pair from the same RGB key. Together with E-0367 and E-0365/E-0366, the entire colour-key `HSVToRGB` / `RGBToHSV` round trip is build-independent at L3. It does not re-test E-0160's UI `S >= 0.01` clamp, E-0268's `0_9` drift, or any live-game behaviour; those remain owner integration/L4 questions.
+- **Relates to**: H-2, H-1, Q-5, Q-1; E-0160, E-0161, E-0253, E-0268, E-0358, E-0365, E-0366, E-0367; issue #216
+
+### E-0369: A-2's `SaveColorKeyToPrefs` body uses the same one-`RGBToHSV`, four-`1000f`, four-`fmul`, four-`fcvtzs`, four-store quantizer as A-1's
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model); ported to PR #109 from branch arena/61187183-codm-research (last PR #219, closed), where it was E-0435, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L3
+- **Status**: supported
+- **Confidence**: high for the two shipped method bodies and their normalized instruction fingerprints; no live-game save or UI prefab rounding is claimed.
+- **Question**: Q-1 / H-1, Q-5 / H-2; T-86
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`) / A-1.9 `global-metadata.dat` (`4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4`); A-2.7 `libunity.so` (`4e2e723da70deefb2cb986375645ae2fcab47343472cb7fdfcb49077b4919111`) / A-2.6 `global-metadata.dat` (`0f4546625b24f33493ae83f7b2c37ed639eb72f4e3b8535619814db0e9f32ff5`).
+- **Method**: `scripts/crossbuild_save_key.py` resolves `SaveColorKeyToPrefs`, `RGBToHSV` and `SetCurrentPlayerInt` from each build's own 42-byte metadata rows, reads the body through `scripts/crossbuild_sharecode.py`'s per-build ELF/page reader (A-2 XOR/relocation rules E-0061/E-0207/E-0359), and disassembles with Capstone 5.0.7. It normalizes away absolute VAs and compares: one `RGBToHSV` branch target, three `add x1/x2/x3, sp, #0x1c/#0x18/#0xc` out pointers, four `ldr` source slots (`[sp,#0x1c]`, `[sp,#0x18]`, `[x19,#0x20]`, `[x19,#0x24]`), four `mov w?,#0x447a0000` register builds of `1000.0f`, four `fmov` transfers, four `fmul`, four `fcvtzs w2,s?`, and four `SetCurrentPlayerInt` branch targets. `--selftest` checks the `1000.0f` bit pattern, `fcvtzs_1000` truncation and schema without game files. No shader, LUT, asset pack, screenshot or game process is used.
+- **Observation**: A-1's method resolves to `0xbbb01e8` (864 bytes) and A-2's to `0x9810a30` (940 bytes). A-2 has a longer prologue, uses `s8` where A-1 uses `s0/s1`, resolves its literals through the `0xeb32000` static page, and ends with a `ret` instead of A-1's tail `b`, but the normalized fingerprint is identical: `fcvtzs=4`, `fmul=4`, `mov1000=4`, `fmov1000=4`, `fcvtzs_dest=('w2','w2','w2','w2')`, `sources=(sp+0x1c, sp+0x18, x19+0x20, x19+0x24)`, `rgb_out=(x1+0x1c, x2+0x18, x3+0xc)`, one `RGBToHSV` and four `SetCurrentPlayerInt` targets. Each build's `RGBToHSV` branch resolves to its own inverse: A-1 `0xaa46548`, A-2 `0x52dc274`.
+- **Location**: A-1 `0xbbb01e8..0xbbb0548`; A-2 `0x9810a30..0x9810ddc`
+- **Excerpt**:
+  ```
+  A-1 SaveColorKeyToPrefs 0xbbb01e8 (864 bytes): fcvtzs=4 fmul=4 1000f=4/4 ints=4
+  A-2 SaveColorKeyToPrefs 0x9810a30 (940 bytes): fcvtzs=4 fmul=4 1000f=4/4 ints=4
+  SaveColorKeyToPrefs normalized fingerprint: A-1 == A-2
+  RGBToHSV BL resolves to each build's own inverse: A-1 0xaa46548, A-2 0x52dc274
+  ```
+- **Interpretation**: E-0161 / E-0253's A-1 truncation-toward-zero quantizer is not global-build-specific. Combined with E-0367/E-0368 (`RGBToHSV` parity), A-2 derives the same H/S floats from the same RGB key and stores the same four raw integers for hue, tint, brightness and saturation. The longer A-2 body is IL2CPP/prologue codegen, not a different wire format. This is L3 instruction parity; E-0161's in-game `numberOfSteps` / `DigitValueStep` readout remains L1 and is not re-tested.
+- **Relates to**: H-1, H-2, Q-1, Q-5; E-0043, E-0061, E-0155, E-0161, E-0163, E-0204, E-0207, E-0253, E-0268, E-0356 to E-0362, E-0367, E-0368; issue #218
+
+### E-0370: A-2's `SaveToLocal_New` also preserves the four Range `fcvtzs` stores and four `SaveColorKeyToPrefs` calls, so the save-side 22-field quantizer is build-independent
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model); ported to PR #109 from branch arena/61187183-codm-research (last PR #219, closed), where it was E-0436, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L3
+- **Status**: supported
+- **Confidence**: high for the two shipped method bodies, their normalized fingerprints and the pure `fcvtzs_1000` model; owner-side live-game drift and UI prefab values remain outside this entry.
+- **Question**: Q-1 / H-1, Q-5 / H-2; T-86
+- **Artifact**: A-1.10 / A-2.7 `libunity.so` and A-1.9 / A-2.6 `global-metadata.dat` (hashes in E-0369).
+- **Method**: The same `scripts/crossbuild_save_key.py` resolves `SaveToLocal_New` from each build's metadata rows and compares its normalized fingerprint: four `1000.0f` register builds, four `fmul`, four `fcvtzs w2,s?`, six `SetCurrentPlayerInt` targets (plan index, plan flag, four Range edges) and four `SaveColorKeyToPrefs` targets. It asserts each `SaveColorKeyToPrefs` branch equals the build's own method VA and that no `RGBToHSV` call appears in this outer method. A pure `brcolorlab_state_audit.py::fcvtzs_1000` model then checks canonical truncate-toward-zero results (`0.0099999905 -> 9`, `0.125 -> 125`, `1.0 -> 1000`, `-0.188 -> -188`). `--selftest` runs the same model without game files.
+- **Observation**: A-1's method resolves to `0xbbafcd0` (1304 bytes) and A-2's to `0x9810480` (1456 bytes). Both have `fcvtzs=4`, `fmul=4`, `mov1000=4`, `fmov1000=4`, all four conversions to `w2`, six `SetCurrentPlayerInt` targets and exactly four `SaveColorKeyToPrefs` targets. A-2 has one unrelated `add x1,sp,#0x1c` in its longer body, which is excluded from the outer-method fingerprint because the H/S out pointers belong to the inner method (E-0369). The pure model gives `9`, `125`, `1000`, `-188` in both builds' instruction chain.
+- **Location**: A-1 `0xbbafcd0..0xbbb01e8`; A-2 `0x9810480..0x9810a30`
+- **Excerpt**:
+  ```
+  A-1 SaveToLocal_New 0xbbafcd0 (1304 bytes): fcvtzs=4 fmul=4 1000f=4/4 ints=6
+  A-2 SaveToLocal_New 0x9810480 (1456 bytes): fcvtzs=4 fmul=4 1000f=4/4 ints=6
+  SaveToLocal_New normalized fingerprint: A-1 == A-2
+  pure fcvtzs_1000 model: 0.009999990463256836 -> 9, 0.125 -> 125, 1.0 -> 1000, -0.188 -> -188
+  ```
+- **Interpretation**: T-63/T-82 / E-0356–E-0362 already established load-side `÷1000` parity and the same 22-field templates; this entry closes the save-side integer-producing half. Together with E-0369 and T-85's inverse parity, an unchanged stored colour key exports the same raw 22 integers on A-2 as on A-1 at L3. It does not claim an L4 same-device picture match, does not re-open E-0161's prefab `numberOfSteps` question, and does not test PR #44's stricter generator decoder (E-0362).
+- **Relates to**: H-1, H-2, Q-1, Q-5; E-0155, E-0161, E-0163, E-0253, E-0268, E-0356 to E-0362, E-0367, E-0368, E-0369; issue #218
+
+### E-0371: Generator PR #44's paired Range clamp can make the Midtones coefficient negative on a code its own decoder accepts
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent); ported to PR #109 from Arena PR #181, where it was E-0326, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-3, H-8
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); A-1.9 `global-metadata.dat` (`4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4`); companion `kuletxcore/CODM-share-code-generator` PR #44 `ff756ea` (`src/lib/codm.ts` `packedKeys`)
+- **Method**: `scripts/grade_reference.py` (`key_lerp`/`range_keys`, `E-0212`'s `+0.01` `≥`-repair in `f32`) vs the generator's `packedKeys` at `ff756ea` (`s0=R0/1000, s1=max(R1/1000,s0+1e-6), h0=R2/1000, h1=max(R3/1000,h0+1e-6)`, two independent pairs, `ramp=(1/(s1-s0),-s0/(s1-s0),1/(h1-h0),-h0/(h1-h0))`); both evaluated in `f64` and `f32` for the denominators, then `w1=saturate(L*x+y)`, `w2=saturate(L*z+w)`, `mid=w1-w2`. Reproducer `scripts/range_negative_weight.py --selftest` grades the single accepted code `0_1_500_1000_600_700_0_0_0_1000_0_1000_0_1000_333_1000_0_1000_666_1000_0_1000` (shadows red, mid green, bright blue, all fields `0..1000` so `decode` at `ff756ea` returns non-null) and a neutral control; `scripts/hsv_sector_table.py` confirms the keys themselves are correct.
+- **Observation**: Shipped repair is four-edge sequential: `d=R0/1000,m0=R1/1000,m1=R2/1000,b0=R3/1000` clamped to `[lo,5]` then `if d≥m0 m0=d+0.01; if m0≥m1 m1=m0+0.01; if m1≥b0 b0=m1+0.01`; `keyLerp=(1/(m0-d),-d/(m0-d),1/(b0-m1),-m1/(b0-m1))`. For `500,1000,600,700` shipped gives `d=0.5,m0=1.0,m1=1.01,b0=1.02` → `keyLerp=(2.0,-1.0,100.0001,-101.0001)`; generator gives `s0=0.5,s1=1.0,h0=0.6,h1=0.7` → `keyLerp=(2.0,-1.0,10.0,-6.0)`. At scene-linear luma `L=0.65` (the `L` that `luma709` evaluates the ramps on, E-0050) shipped has `w1=0.30,w2=0.00,mid=+0.30`; generator has `w1=0.30,w2=0.50,mid=-0.20`. With the code's keys (`key0=(0.299,0,0,1)`, `key1Delta=(-0.298,0.588,0,0)`, `key2Delta=(-0.001,-0.587,0.116,0)`, E-0046/E-0176 in `f32`) the interpolated key is `(0.210,0.176,0.000,1.0)` shipped vs `(0.209,-0.117,0.058,1.0)` generator: green sign-flips and blue appears, because `key = key0 + w1*key1Delta + w2*key2Delta` uses `w2>w1`. At `L=0.8` the mid is `+0.60` vs `-0.40`. The default Range `30,300,1000,1500` gives `mid=+1.0` at `L=0.65` in both models (negative control), and the overlapping case `30,1200,1000,1500` gives shipped `mid=+0.53` vs generator `mid=+0.53` at `L=0.65` but `mid=+1.0` vs `+0.40` at `L=1.2`; the `500,1000,600,700` overlap is the minimal cross-pair inversion inside the editor domain.
+- **Location**: A-1.10 `il2cpp` `0x9983504` (`CalculateShaderUniformData`) `0x9983a00`–`0x9983b80` clamp+repair, `0x9983c00`–`0x9983d00` `keyLerp` build; `0x348e2b4` native CCT not on this path; companion `codm.ts` `ff756ea` `packedKeys` `s1=max(...,s0+1e-6)`/`h1=max(...,h0+1e-6)`
+- **Excerpt**:
+```
+R0/1000 -> d, R1/1000 -> m0, R2/1000 -> m1, R3/1000 -> b0
+if d >= m0: m0 = d + 0.01
+if m0 >= m1: m1 = m0 + 0.01
+if m1 >= b0: b0 = m1 + 0.01
+keyLerp = (1/(m0-d), -d/(m0-d), 1/(b0-m1), -m1/(b0-m1))
+w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
+```
+- **Interpretation**: The generator's independent-pair regularisation was fitted to the default Range (where `h0=1.0 ≫ s1=0.3` so no overlap shows) and matches shipped there, but it does not enforce `m0<m1` or `m1<b0` across the two pairs, so it can invert the middle band's order and give `w1-w2<0` where the shader guarantees `w1≥w2` (the `+0.01` chain makes `t2≤t1`, FILTERLAB_MODEL.md §3 H-8 update). A preview that uses `packedKeys` will tint an accepted custom code negatively in the midtones; the fix is to use the four-edge repair and `key0=W(dark)` / `key1Delta=W(mid)-W(dark)` / `key2Delta=W(bright)-W(mid)` exactly.
+- **Relates to**: H-8, Q-3; E-0045, E-0047, E-0050, E-0158, E-0176, E-0212, E-0216; T-69 (#180)
+
+### E-0372: A signed imported Middle Tint can extrapolate its HSV colour beyond white, producing a >1 Rec.601-scaled key and a brighter mid-grey in the corrected model
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena.ai coding agent + model); ported to PR #109 from branch arena/2564bd62-codm-research (last PR #193, closed), where it was E-0412, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L3
+- **Status**: supported
+- **Question**: Q-1, Q-2
+- **Artifact**: A-1.9 `global-metadata.dat`; A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); synthetic reference calculation
+- **Method**: Existing code reads E-0150/E-0151 (the imported Int32 is stored without range checks), E-0257 (`HSVToRGB` called with `hdr=true`), E-0046 (Rec.601 scaling), E-0050/E-0051 (shader order/ACES floor and gamma), and E-0056 (uploaded coefficient scale). `python3 scripts/t70_out_of_range_tint.py --selftest` (Python 3.11.2, standard library; no game bytes read) independently evaluates the corrected `0.14 × stored-ACES-pack` formula; `node tools/webapp/t70_out_of_range_tint.test.mjs` (Node 22.22.3) checks the same outputs through the JavaScript uniform path and a separate corrected ACES implementation. The case uses default Range and otherwise-neutral code values, so the unresolved A-1 lower clamp is not exercised.
+- **Observation**: Code `0_1_30_300_1000_1500_0_0_0_1000_0_0_0_1000_0_-500_0_1000_0_0_0_1000` parses as Int32 under E-0151. Middle `HSVToRGB(0, -0.5, 1)` gives `(1, 1.5, 1.5)`; Rec.601-scaled Middle key is `(1.35050, 2.02575, 2.02575)`. For synthetic scene-linear `(0.4, 0.4, 0.4)`, the pre-ACES result is `(0.55991, 0.79230, 0.82542)` and the corrected ACES + gamma output is `(0.82347, 0.87736, 0.88274)` in normalized display units. The JavaScript port's equivalent corrected formula produced the same three display floats.
+- **Location**: A-1.10 `Color.HSVToRGB` `0xaa46700`, `ColorKey.GetRuntimeKeyValue` `0x9983720`, `BCGSColorGradingSetting.CalculateShaderUniformData` `0x9983504`; shader operations E-0050/E-0051
+- **Interpretation**: A negative imported Tint is not clamped to the editor's normal domain: at this hue it extrapolates the HSV conversion above 1, the band luma factor amplifies it further, and the resulting model output is brighter than the input grey. This is a deterministic code-derived prediction, not an observed in-game result; no L4 or actual framebuffer-byte rounding is claimed.
+- **Relates to**: H-1, H-4, H-5; E-0046, E-0050, E-0051, E-0056, E-0150, E-0151, E-0157, E-0257; T-70, issue #190
+
+### E-0373: An imported Tint of 1500 can create a negative BCGS channel that the corrected ACES curve maps back to a positive display value
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena.ai coding agent + model); ported to PR #109 from branch arena/2564bd62-codm-research (last PR #193, closed), where it was E-0413, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L3
+- **Status**: supported
+- **Question**: Q-1, Q-2
+- **Artifact**: A-1.9 `global-metadata.dat`; A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); synthetic reference calculation
+- **Method**: Same existing code-path sources and Python command as E-0372, plus `node tools/webapp/t70_out_of_range_tint.test.mjs`. Use code `0_1_30_300_1000_1500_0_0_0_1000_0_0_0_1000_500_1500_0_1000_0_0_0_1000`, i.e. Middle hue 500 and Tint 1500, with the default 6500 K grade and no display-source inverse.
+- **Observation**: `HSVToRGB(0.5, 1.5, 1)` returns `(-0.5, 1, 1)` and its Rec.601-scaled Middle key is `(-0.27575, 0.55150, 0.55150)`. On synthetic scene-linear `(0.4, 0.4, 0.4)`, default Range gives a negative pre-ACES red lane `-0.11433`; applying the corrected uploaded ACES pack gives positive linear red `0.28163`, and the final normalized display pixel is `(0.56215, 0.59919, 0.61051)`. Python and JavaScript calculations agree exactly at float32 output.
+- **Location**: A-1.10 `Color.HSVToRGB` `0xaa46700`, `ColorKey.GetRuntimeKeyValue` `0x9983720`, `CODPostEffectChain` Uber shader E-0050/E-0051; model script `scripts/t70_out_of_range_tint.py`
+- **Interpretation**: “Negative BCGS channel” does not imply that the visible output is black or at the ACES floor: the shipped rational curve's numerator and denominator make this selected negative input positive before the floor is considered. This is a synthetic code-model prediction only; it does not establish an in-game response or generalize to all hues/pixels.
+- **Relates to**: H-1, H-4, H-5; E-0046, E-0050, E-0051, E-0056, E-0150, E-0151, E-0157, E-0257; T-70, issue #190
+
+### E-0374: A default Capstone sweep of the `il2cpp` section decodes 0.095 % of it before a silent stop, and a page class taken from the word index instead of the word's VA is 55 words out — together these hid one of E-0180's two call sites
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model); ported to PR #109 from branch arena/37429f96-codm-research (last PR #174, closed), where it was E-0320, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-0 (tooling: are the corpus's negative results real absences?)
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`), `il2cpp` section VA `0x450d0dc`, size `0xab32554` (44,878,165 words); A-1.9 `global-metadata.dat` for attribution
+- **Method**: `scripts/il2cpp_sweep_audit.py` (NumPy 2.4.6 + Capstone 5.0.7 + LIEF 1.0.0-d05b3499b, Python 3.11.2). `--selftest` runs a naive linear Capstone sweep and a resynchronising one over the **same** 8 MiB window of the decoded section, then asserts the four positive controls below. Page classes are computed per word from its own VA, `(BASE + 4i) >> 12 & 0xF`, under E-0061.
+- **Observation**: Naive sweep: **1,993 instructions decoded, then it stops at the first undecodable word** (no exception, no warning). Resynchronising sweep over the same `0x800000` bytes: **2,094,558 instructions decoded, 2,602 undecodable words skipped** — i.e. the naive pass reports on 0.095 % of the window. The second, independent failure is arithmetic: the section starts at VA `0x450d0dc`, which is 220 bytes (`0xdc`, 55 words) past a page boundary, so a decoder that assigns page classes by `i >> 10` (words per 4 KiB page) is 55 words out at every boundary. With that bug the `bl` at `0xe7b3040` is XOR-corrupted and `ApplyPlanProfileCode` shows **1** caller instead of E-0180's two:
+  ```
+  0xe7b303c: mov      x4, xzr
+  0xe7b3040: bl       #0xbbb17d8          ; ApplyPlanProfileCode, second call site
+  0xe7b3044: tbz      w0, #0, #0xe7b3094
+  ```
+  With the page class taken from the VA, the same scan finds exactly E-0180's pair `0xe69d8e0` and `0xe7b3040` (asserted in `--selftest`).
+- **Location**: `il2cpp` section start `0x450d0dc`; `bl` encodings at the VAs above
+- **Interpretation**: Two silent failure modes sit under every "we swept the section and found nothing" statement in this corpus, and both are invisible in the output: one undecodable word ends a linear sweep, and a page-class off-by-55-words corrupts instructions at page boundaries. Neither is a reason to distrust a *positive* read (a quoted instruction that decodes and whose operand annotations match the file), but a *negative* read from a whole-section Capstone walk needs re-testing with a method that cannot stop (the byte-exact scans in E-0375 to E-0378) before it can support an absence claim. This is the mechanism E-0306 (PR #167, closed unmerged) reported for the whole `.text`; here it is quantified inside `il2cpp` and paired with a second, independent off-by-55 trap. The fix does not change any earlier finding that quotes instructions; it changes how much weight a bare "no caller/reader found" carries.
+- **Relates to**: H-14; Q-0; E-0043, E-0061, E-0075, E-0185, E-0306 (branch); T-65; issue #169
+
+### E-0375: With the corrected scanner the grade's `.rodata` constants have small, closed reader sets: `0.14` exactly four readers (all `SetACESParam`), `1/2.2` exactly one, the ACES default group one, and the Rec.601 triples four to five
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model); ported to PR #109 from branch arena/37429f96-codm-research (last PR #174, closed), where it was E-0321, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-3
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5…ff1d9`); A-1.9 `global-metadata.dat`
+- **Method**: `scripts/il2cpp_sweep_audit.py --targets`. Byte-exact `adrp`+`ldr`/`ldur`/`ldp` pairing over all 44,878,165 words of the decoded section: for every load the *nearest* preceding definition of its base register wins (an `adrp`, optionally through one `add` immediate), so one load can never be credited to two addresses. Hits are attributed to methods through E-0043's pointer table. No sweep continuity is assumed anywhere. A second view re-derives every hit with Capstone's own decode of the same window (`verify_with_capstone`): **17 of 17 agree**.
+- **Observation**: Reader counts, by target VA: `0x3bdd84` (`0.14`) **4**, at `0x996323c`, `0x9966cc8`, `0xb814754`, `0xb8154b0`, all inside `SetACESParam`; `0x3bdd38` (`1/2.2`) **1**, at `0xda35de0` inside `LinearToGammaSpaceFloat`; `0x31be30` (the ACES default group `17.9285, 0.214285, 17.3571, 4.21428`) **1**, at `0x998ae58` inside `Default` (E-0189's `RuntimeData.Default()` `0x0998ae40`); Rec.601 `0x3bd828` (0.299) **4**, `0x3be64c` (0.587) **4**, `0x3be360` (0.114) **5**, namely `GetRuntimeKeyValue` (`0x9983744`, `0x998373c`, `0x9983750`), `ApplyMasterOnRuntimeData` (`0x9983418`, `0x998340c`, `0x9983428`), `PerFrameUpdateAutoEv` (`0x998763c`, `0x9987634`, `0x9987654`), a `Color`-struct getter at `0xaa46104`/`0xaa460fc`/`0xaa4611c` (metadata label `get_clear`, the slot after `get_grey`; its body is a Rec.601 luma), and one `.ctor` at `0x8918e30` reading 0.114 alone. `GetRuntimeKeyValue` itself has exactly **3** `bl` call sites, `0x998355c`, `0x9983578`, `0x998358c`, all inside `CalculateShaderUniformData`.
+- **Location**: VAs above; `--targets` output reproduces every row
+- **Interpretation**: The two constants the model stands on are *closed* sets, not "not found": `0.14` is read only by the four `SetACESParam` bodies E-0056 names, and the ACES default group only by `RuntimeData.Default()` (plus one `.cctor` for the fourth float), so E-0056/E-0189's provenance survives a method that cannot stop early. The Rec.601 triple is read by exactly the three CPU sites that compute a luma from a colour key plus a Unity `Color` getter, which is a second view of H-5 in float32-width terms. Three `GetRuntimeKeyValue` calls inside `CalculateShaderUniformData` corroborate E-0176/E-0184's three band keys (`key0`, `key1Delta`, `key2Delta`) and sit beside E-0178's separate Simple fold, without re-deriving either.
+- **Relates to**: H-5, H-3, Q-2, Q-3; E-0046, E-0056, E-0158, E-0176, E-0178, E-0184, E-0189, E-0203; T-65; issue #169
+
+### E-0376: `0.001` at `.rodata 0x3beb78` is one of 35 copies of the same float in A-1.10 and is loaded by 454 sites, so the white-point offset's identity comes from the consuming instruction (E-0056), not from a dedicated constant
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model); ported to PR #109 from branch arena/37429f96-codm-research (last PR #174, closed), where it was E-0322, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5…ff1d9`), 274,610,392 bytes
+- **Method**: `scripts/il2cpp_sweep_audit.py --words` (four-phase byte-exact 4-byte search over the whole file; VA == file offset in this build, E-0204) and `--targets` (reader attribution).
+- **Observation**: The float32 word `0x3a83126f` (`0.001`) occurs **35** times in the file, first at offset `0x30f694`. The slot E-0056 names, `.rodata 0x3beb78`, is read by **454** distinct load sites, attributed across the whole game (`UpdateRotation`, `GetTrajectoryData`, `PhysSkydiving`, `SyncGameInfoProperty`, …), not to the post-effect class. By contrast the `0.14` slot `0x3bdd84` occurs 10 times in the file and has exactly the four `SetACESParam` readers (E-0375).
+- **Location**: `.rodata 0x3beb78`; word occurrences as above
+- **Interpretation**: `+ 0.001` is a general-purpose epsilon slot shared by hundreds of unrelated methods; what makes it the ACES white-point offset is the instruction that consumes it (`fadd s0, s0, s1` inside `SetACESParam`, E-0056), not any property of the data. That distinction matters when the same word is quoted as a "constant of the colour filter": the arithmetic stands, the provenance claim should be read as one site among 454. The `0.14` slot has no such ambiguity.
+- **Relates to**: Q-2; E-0056, E-0166, E-0189, E-0375; T-65; issue #169
+
+### E-0377: E-0057's conclusion stands but its wording does not: byte-exactly, `2.51` and `2.43` are absent from A-1.10 while `0.59` occurs 3 times and `0.03` 27 times, and no ACES coefficient is ever built as an immediate
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model); ported to PR #109 from branch arena/37429f96-codm-research (last PR #174, closed), where it was E-0323, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-4
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5…ff1d9`); A-1.9 for context
+- **Method**: `scripts/il2cpp_sweep_audit.py --words` (byte-exact, all four byte phases, no disassembly) and `--imm` (`movz`/`movk` runs rebuilt over every 4-aligned word of the raw file and, separately, of the decoded `il2cpp` section; instruction encodings are always 4-aligned, so an aligned pass is complete for this question).
+- **Observation**: Occurrences of the exact float32 words in the 274,610,392-byte file: `2.51` (`0x4020a3d7`) **0**; `2.43` (`0x401b851f`) **0**; `0.59` (`0x3f170a3d`) **3**, first at `0x3bddfc`; `0.03` (`0x3cf5c28f`) **27**, first at `0x30e66c`; `0.14` **10**; `1/2.2` (`0x3ee8ba2f`) **1**, at `0x3bdd38`; the ACES default group (`17.9285, 0.214285, 17.3571, 4.21428`) **2** each, first at `0x31be30`. No `movz`/`movk` run in either pass builds `2.51`, `2.43`, `0.59`, `0.14`, `1/2.2` or any of the four ACES defaults (0 builds each); only `0.001` (6 builds) and `0.03` (4 builds) are ever materialised as immediates.
+- **Location**: offsets above; `--words` / `--imm` reproduce the table
+- **Interpretation**: What the model needs is true and now exact: **no Narkowicz quadruple exists in A-1.10 in either form** — `2.51` and `2.43` are absent outright, and nothing assembles any of the five ACES-related words, so the four coefficients cannot come from code. E-0057's and E-0077's "these literals occur nowhere" is too strong for `0.03` and `0.59`; those are generic constants that happen to share the bit pattern and are not an ACES group (two of the four are missing). The `1/2.2` word being a single occurrence at exactly the VA E-0166 names also cross-checks VA == file offset for A-1.10.
+- **Relates to**: H-3, Q-2, Q-4; E-0056, E-0057, E-0077, E-0166, E-0189; T-65; issue #169
+
+### E-0378: Byte-exact caller scan: `CalculateShaderUniformData` has 2 callers and `ApplyPlanProfileCode` E-0180's 2, while `HasCustomColorProfile` and `ConstrainValue` have none by `bl` *or* by tail-call `b`
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model); ported to PR #109 from branch arena/37429f96-codm-research (last PR #174, closed), where it was E-0324, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-1
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5…ff1d9`); A-1.9 `global-metadata.dat`
+- **Method**: `scripts/il2cpp_sweep_audit.py --bl --va …`: every 4-aligned word of the decoded section is tested for the `bl` and unconditional `b` opcodes and the 26-bit offset is sign-extended by hand (no Capstone), then each site is attributed through E-0043's pointer table. A `bl`-only scan would miss tail calls, so the two forms are counted apart.
+- **Observation**: `5,156,347` `bl` sites and `1,430,385` `b` sites. Controls that reproduce published results exactly: `CalculateShaderUniformData` (`0x9983504`) has **2** `bl` sites, at `0x9965454` and `0xb814864` (both in `SetBCGSParam`, E-0177); `ApplyPlanProfileCode` (`0xbbb17d8`) has **2**, at `0xe69d8e0` and `0xe7b3040` (E-0180). Absences: `HasCustomColorProfile` (`0x7e17018`) **0** `bl` and **0** `b`; `ConstrainValue` (`0x9983110`) **0** `bl` and **0** `b`. `GetBCGS` (`0x9a16714`) has 9 `bl` sites, including `ForceUpdateBCGS`, `UpdatePostProcessParams`, `OnNavigationShowed`, both `Lerp` copies and `CheckSupport`. The two `.rodata` clamp operands are readable where the constant is not: `0x314af0` = `(1, 2, 5, 5)` — E-0158/E-0179's upper clamp quad, present exactly once in the file — is loaded by one site, `0x9983170` inside `ConstrainValue`, and the lower-bound load is `0x9983178` from `0x3118f0`.
+  ```
+  998316c: adrp     x8, #0x314000
+  9983170: ldr      q1, [x8, #0xaf0]        ; (1, 2, 5, 5)
+  9983174: adrp     x8, #0x311000
+  9983178: ldr      q3, [x8, #0x8f0]        ; lower bound (value stays unread: T-41)
+  998317c: fcmgt    v2.4s, v0.4s, v1.4s
+  9983180: fcmgt    v4.4s, v3.4s, v0.4s
+  9983184: bit      v0.16b, v1.16b, v2.16b
+  9983188: bit      v0.16b, v3.16b, v4.16b
+  ```
+- **Location**: VAs above; `--bl` reproduces the counts
+- **Interpretation**: Two published absences survive a scan that covers tail calls too: `HasCustomColorProfile` is not reached by a direct or tail `bl`/`b` anywhere in managed code, which is consistent with E-0293's "save query reached through the UI event path", and `ConstrainValue` is not called at all — the live clamp must be an inlined copy, since the outlined body owns the only reader of the `(1, 2, 5, 5)` quad. That last point is a caution for T-41 rather than an answer: the value at `0x3118f0` is read by the *outlined* body, so whichever of PR #120/#131 lands should check whether any inlined copy reads the same address before folding the value into E-0212. Nothing here re-opens T-41 and no value at `0x3118f0` is claimed.
+- **Relates to**: Q-1, Q-2; E-0043, E-0158, E-0177, E-0179, E-0180, E-0212, E-0293; T-65; issue #169
+
+### E-0379: Both output-transfer families ship exactly once in A-1.10 and only the stock Unity converters read them; four of E-0228's five PQ constants are absent and the fifth occurs six times
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model); ported to PR #109 from branch arena/37429f96-codm-research (last PR #174, closed), where it was E-0325, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-4
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5…ff1d9`), 274,610,392 bytes; A-1.9 for attribution
+- **Method**: `scripts/il2cpp_sweep_audit.py --words --set transfer` (byte-exact 4-byte word search, all four byte phases) and `--targets` on the resulting offsets (byte-exact `adrp`+load pairing). Neither step depends on a sweep, so a "0 readers" result here is not a sweep artefact (E-0374).
+- **Observation**: The sRGB piecewise set and the plain encode each occur **exactly once** in the file: `0.0031308` at `0x3be264`, `1/2.4` at `0x3bd7e8`, `1.055` at `0x3be6e0`, `12.92` at `0x3be848`, `-0.055` at `0x3bda68`, `1/2.2` at `0x3bdd38`. Reader sets: `LinearToGammaSpaceFloat` reads `0x3be264` (`0xda35d44`), `0x3bda68` (`0xda35d90`), `0x3be6e0` (`0xda35d94`), `0x3be848` (`0xda35da4`) and `0x3bdd38` (`0xda35de0`); `RGBToXYZ` also reads `1.055` and `12.92` (three sites each); `1/2.4` at `0x3bd7e8` has **0** readers anywhere. The ST2084 PQ five: `0.1593017578125` **0**, `78.84375` **0**, `18.8515625` **0**, `18.6875` **0**, `0.8359375` **6** (first at `0x54734e`, a round binary value that also occurs as an unrelated constant).
+- **Location**: `.rodata` offsets above, all inside the same pooling region as `0.14` and `1/2.2`
+- **Interpretation**: The binary carries both encodings, but only the stock Unity `LinearToGammaSpaceFloat` body touches them, and it holds the sRGB branches and the plain `1/2.2` in one function — which is what E-0203 (and the still-open #124) found from the other direction: the grade path's encode is a branch of that helper, and no post-effect code reads the sRGB constants independently. Nothing here re-derives that; it removes the possibility that a *second*, unexamined copy of `1/2.2` exists. E-0228's "at most one of the five PQ words appears" is confirmed byte-exactly (exactly one, and only as a generic value), which supports the reading that no PQ encode stage ships in `libunity.so`.
+- **Relates to**: H-3, Q-2, Q-4; E-0203, E-0213, E-0224, E-0228, E-0374, E-0375; issue #124 (cross-check only); T-65; issue #169
+
+### E-0380: Caller census of the colour-filter method set: 9 of 44 have no direct or tail caller, including both `SetDefaultBCGSParam` copies, and `GetGraphicStylePlanIndex` has the widest fan-in (28 `bl` + 1 tail)
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model); ported to PR #109 from branch arena/37429f96-codm-research (last PR #174, closed), where it was E-0326, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1, Q-2
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5…ff1d9`); A-1.9 `global-metadata.dat`
+- **Method**: `scripts/il2cpp_sweep_audit.py --census 'BCGS|ColorKey|ColorLab|ColorGrading|ConstrainValue|ConstrainKeys|ApplyMasterOnRuntimeData|CalculateShaderUniformData|WhiteBalance|GraphicStylePlanIndex|PlanProfile' [--zero-only]`: one byte-exact pass over every 4-aligned word of the decoded section for the `bl` and unconditional `b` opcodes, counted per method through E-0043's pointer table. 44 methods, 5,156,347 `bl` and 1,430,385 `b` sites.
+- **Observation**: 9 of the 44 have **no** `bl` and **no** `b` site: `DelayCheckColorLab` (`0x7e16bd0`), `OnShowBRColorLab` (`0x7e2c200`), `get_bShowColorLab`/`set_bShowColorLab` (`0x976fffc`, `0x9770004`), `SetDefaultBCGSParam` in **both** copies (`0x9962de0`, `0xb815560`), `ConstrainValue` (`0x9983110`), `SetOverrideBCGS` (`0x9a4fa28`, the chain's copy — the `PlayerCamera` copy `0x707f1b8` has 0 `bl` and 2 tail `b` sites), and `GetColorLabel` (`0xc1f249c`). At the other end: `GetGraphicStylePlanIndex` **28 `bl` + 1 `b`**, `SetGraphicStylePlanIndex` 9+1, `GetBCGS` 9+0, `SetBCGSParam` 6+1 (`0x9965324`) plus 1+0 (`0xb8147ec`), `CheckSinglePlanProfile` 4+1, `ApplyMasterOnRuntimeData` 3+0, `WhiteBalanceToColorTemperature` 1+0, `CalculateShaderUniformData` 2+0, `ConstrainKeys` 1+0, `get_ColorLabForPVP` 5+0, `set_ColorLabForPVP` 1+5.
+- **Location**: VAs above; `--census` reproduces the table
+- **Interpretation**: Two things follow for the corpus. First, absence claims about a single colour-filter method are the wrong unit: the same set contains both the widest fan-in (`GetGraphicStylePlanIndex`, consistent with E-0296's per-mode switch) and nine methods with no caller at all, and an il2cpp body with no caller is usually an inlined one, so "no caller" here means "no outlined call", never "dead code". Second, `SetDefaultBCGSParam` in both of its copies is in that zero set, which is worth a second look before E-0250's "the shipped default uniforms are an exact identity grade" is used as *what the GPU holds when no plan is active*: the constants exist and are readable, but nothing calls the uploader directly. That is a lead for T-55's integration, not a refutation of it — the reads it reports are unaffected.
+- **Relates to**: Q-1, Q-2, H-1; E-0043, E-0177, E-0192, E-0250, E-0296, E-0378; T-65; issue #169
+
+### E-0381: No 22-integer share-code literal exists in either code artifact: 0 matches in 274.6 MB of `libunity.so`, 0 in the 63.9 MB metadata file, and 0 of 66,721 literals; the only literal with 20+ underscores is a debug separator
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model); ported to PR #109 from branch arena/37429f96-codm-research (last PR #174, closed), where it was E-0327, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1, Q-3
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5…ff1d9`), A-1.9 `global-metadata.dat` (`4392275d…d9ce4`)
+- **Method**: byte-exact ASCII regex `(?<![0-9_])[-+]?\d{1,4}(?:_[-+]?\d{1,4}){21}(?![0-9_])` over each whole file in one pass (11.9 s and 2.7 s), plus the same pattern anchored (`^…$`) against all 66,721 string literals of A-1.9's literal table. Reproduce with `scripts/il2cpp_sweep_audit.py --literals` (14 s).
+- **Observation**: `libunity.so` **0** matches; `global-metadata.dat` **0** matches; literal table **0** matches. Exactly **one** of the 66,721 literals contains 20 or more underscores — `"_____________________________________________killnum {0} index {1}"`, a separator, not a code. **158** literals contain 8 or more underscores, and every sampled one is an identifier or a bone path (`LOC_PREFAB_21_1_SUBSCRIBE_…`, `b_Root/Bip01/b_Spine2/…`), so the underscore character itself is not what the census filters out.
+- **Location**: whole-file scans; A-1.9 `stringLiteralEntry` table, 66,721 rows
+- **Interpretation**: E-0076's and E-0164's "the game ships no such code" now holds byte-exactly in both artifacts, so the 22-field layout the generator models is *only* in the parse/format code and never in data: a preview must construct the neutral code itself (`0_1_30_300_1000_1500` plus four `0_0_0_1000`, E-0149/E-0163) and cannot copy a default from the build. The literal count also reproduces the 66,721 figure E-0250 used, from a different reader path.
+- **Relates to**: H-1, Q-1, Q-3; E-0076, E-0149, E-0163, E-0164, E-0250, E-0374; T-65; issue #169
+
+### E-0382: A-1's `.rodata 0x3118f0` lower clamp is not a repeated 16-byte XOR of the A-2 crib; T-41 stays unread
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena.ai Agent Mode, 2026-11-26 session); ported to PR #109 from branch arena/d949c773-codm-research (last PR #173, closed), where it was E-0404, by Claude Code on 2026-11-27 (renumbered; review corrections are in E-0383, not in this text)
+- **Level**: L2
+- **Status**: supported
+- **Question**: Q-3
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`)
+- **Method**: Under the owner-authorised last-resort clause (colour-filter values only). `scripts/assemble_apk.sh`; Python 3.11.2 with lief 1.0.0-d05b3499b; `scripts/verify_colour_filter_branches.py`'s `check_t41` reads page `0x311` through PT_LOAD, tests XOR `0x9E`, and derives a 16-byte key from the A-2 `(−1,0,0,0)` crib and from a zero crib, then tests that key at page offsets `0x000`, `0x100`, `0x200`, `0x3f0` (reproducer: `workspace/verify/clamp_probe.py`, not committed).
+- **Observation**: Page `0x311000` has entropy 7.955 bits/byte both raw and after XOR `0x9E`; the 16 bytes at `0x3118f0` are `01 f0 44 fe 94 d2 18 ac 83 e4 5d d9 de 13 75 8d`. Under either crib the derived key does not repeat at the four tested page offsets. Nearby page `0x314000` is plain float data (`0000803f 0000003f 0000e040 00000041`), so the high entropy is local to the whitened run.
+- **Location**: `.rodata` VA `0x3118f0` (PT_LOAD file offset `0x3118f0`), `libunity.so`; `ConstrainValue`'s lower-bound consumer
+- **Interpretation**: A repeated-16-byte XOR stream is not the storage transform, so this particular shortcut cannot lift A-1's lower bound from A-2's values. It adds a negative result to E-0223/E-0227's earlier failed transforms; the bound remains unknown and the `(-1,0,0,0)` prediction stays L2. No behaviour was tested, no modified client was used, and no non-colour-filter code was inspected.
+- **Relates to**: Q-3; E-0212, E-0222, E-0223, E-0227; T-41
+
+### E-0383: Review corrections to the third batch of ported Arena entries (E-0323 to E-0382), recorded without editing them
+- **Date**: 2026-11-27
+- **Contributor**: Claude Code (owner's session; reviews and binary spot-checks by delegated agents, port and reruns in this session)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1, Q-2, Q-5
+- **Artifact**: A-1.10 `libunity.so`; A-1.9 metadata; A-2.6/A-2.7 for the cross-build items; the ported entries
+- **Method**: As for E-0281 and E-0322: at the owner's request the landable entries from twelve Arena branches (PRs #173 to #219, most closed unmerged) were ported onto PR #109 in one sequence and renumbered E-0323 to E-0382, with their text otherwise unchanged apart from cross-references and a provenance suffix on each Contributor line. Cross-references between ported branches were rewritten to the new numbers; references to entries that were not ported say so. Not ported: PR #209's E-0329 (refuted, item 13) and E-0330 (superseded by item 10); PR #181's E-0323 (duplicates E-0294/E-0296), E-0324 (duplicates E-0351) and E-0325 (duplicates E-0350), whose unique addresses are kept in item 15; branch `d949c773`'s E-0400 to E-0403 and E-0405 (item 18); and a body line that branch `5e0bf6b4` added to E-0289 (append-only rule). Ported scripts needed four integration fixes, none changing a published conclusion: `scripts/t73_aces_baseline_recheck.py` now writes its "old" stored-coefficient curve out instead of aliasing `grade_reference.aces_curve` (which carries the E-0323 fix); `scripts/t63_a2_parity.py` reads `workspace/apk/a2/x/`; `scripts/test_neutral_baseline_experiment.py` pins the post-fix deltas of item 4; and U+180E was added to the reference whitespace sets (item 10).
+- **Observation**: (1) **E-0323** (ACES): the right form is uploaded = stored × `0.14` (E-0056, E-0080, E-0189), the standard Narkowicz curve, `aces(0.18) = 0.266898`. It numerically supersedes E-0287 (deltas now `+2.5/−1.6/+1.3`; skipping the inverse maps 64 to 61, not 104, and the "40-level" figure is void), the parity values in E-0289 and the bands in E-0291 (≤ 1/255 at about 6390–6690 K, ≤ 3/255 at about 6160–7040 K; 15000 K gives `(132,16,4)`). `docs/GRADE_REFERENCE.md` Trap 1 no longer says "blows out the frame": skipping the inverse darkens shadows (64 → 61) and lifts upper mids (158 → 187). (2) **E-0325** should cite E-0287, which already reproduced the Apex identity-WB keys. **E-0329** refines E-0281 item 1: the repair guarantees `t2 > 0 ⇒ t1 = 1`, not `t2 ≤ t1`. E-0298's swatch table is superseded by E-0350; its Status line is left `open` because the log has no "partly refuted" status. The `bcgs_grade_model.hsv_to_rgb` one-sector bug (hue 0 gave `(1,1,0)`) is fixed by the same branch. (3) **Apex `key0` cross-model check**: with that fix, `grade_reference.py` and `bcgs_grade_model.py` agree exactly on all three Apex vectors (`key0 = (1.1782, 1.1404, 0.8992, 0.98)`, `key1Delta = (0.2628, 0.1381, −0.0429, 0.04)`, `key2Delta = (−0.1651, −0.0660, 0.2426, −0.02)`); before it, `bcgs_grade_model.py` gave `key0 = (0.886, 1.104, 0.896, 0.98)`. (4) **E-0337** and **E-0349** are the same PR #178 experiment (E-0349 adds cases). After the ACES fix the naive-inversion deltas are `(+2.5638, −1.6081, +1.3232)` neutral and `(+2.4254, −1.6263, +1.3362)` Apex; E-0344 is the same experiment with nine more cases and supersedes their numbers. The source baseline is whatever grade was active when the frame was rendered (a built-in profile's BCGS, E-0190; a custom plan; or the startup identity of E-0248/E-0342), not an assumed 6500 K. (5) **E-0341**: drop "unlike the uncorrected reference (#184/#189)"; `docs/STATIC_IMAGE_FILTER.md` now pins `pillow==13.0.0`. (6) **E-0342**: its "E-0251" means E-0248, whose open trigger question it answers; the one validated caller at `0x66b3558` was reproduced. (7) **E-0343**: "E-0322 item 6" means E-0249 (per-page `±0x10000` relocation) and its E-0251/E-0253 are Arena numbering; 12,935 of 37,692 method-bearing pages had no unique prologue shift and were read at shift 0, so its zero-caller result covers the validated pages only. (8) **E-0344**: "E-0349 / closed PR #183" is the port of PR #178's E-0350 (see item 4), and "E-0323 / PR #189" is the ACES fix; the maximum change of 26.3659 levels was reproduced (on this branch's merged model the warm rows move by at most 0.0001). (9) **E-0346**'s whitespace class should include U+180E (item 10). **E-0348**: the U+205F literal is Mono's `Char.IsWhiteSpace` source and the table also has U+205F as Zs; the residual is L3 now that the table is located. (10) **Mono category table (new)**: located in A-1 at base VA `0xb72a1e` (pages `0xb72`/`0xb73` stored `+0x10000` under XOR `0x9E`, `0xb74`–`0xb7b` plain, `0xb80`–`0xb82` stored `−0x60000` under XOR `0x9E`; the pages for U+95E2–U+D5E1 were not located) and in A-2 flat at file `0xc51812`, identical on every placed page. It predates Unicode 6.3: U+180E is Zs, U+00AD Pd, U+200B and U+FEFF Cf, U+0085 Cc. The `IsWhiteSpace` set is therefore 0009–000D, 0020, 0085, 00A0, 1680, 180E, 2000–200A, 2028, 2029, 202F, 205F, 3000 (26 code points). This closes the table-bytes L2 gap left in E-0348, PR #209's unported E-0330 and E-0364; `grade_reference.py`, `grade.mjs` and the two audit scripts now include U+180E. (11) **NUL ends a field**: `cbz w9, #0xa93d2d4` at `0xa93d0d4` sets `i = len`, and `ProcessTrailingWhitespace` skips U+0000 (`cbz w1` at `0xa93c3c4`), so `12\0xyz` parses as 12. Untested in game. (12) E-0151's style bit 0 is Mono's `tryParse` flag (return false, no exception; `0xa93d230`/`2ec`/`428`, `tbz w22` in `0xa93c344`), not "permit trailing whitespace"; read E-0360's "style-1" as `tryParse = 1`. (13) **E-0353**: drop "corrects the working attribution" (no earlier entry made it); `0xa93d174` is the il2cpp bounds-check throw (`tbnz w23,#31` / `cmp len,idx`), and `w20` is a UTF-16 byte offset, not an error position. PR #209's E-0329 is refuted: `csel w8,wzr,w27,ne` gives `w8 = (d != 8) ? 0 : w27`; the binary accepts −2147483648 and rejects ±2147483649, standard .NET with no defect. **E-0355**: the game column accepts U+180E; its py-ref-a/js-ref counts describe the pre-fix parsers. (14) **E-0350**: `HSVToRGB` at `0xaa46700` is plain at its own offset (VA == file), not stored `+0x10000` (PR #181's `0xaa10a8c` is also wrong). The slot order is not off: E-0046/H-5 name slot 2 lime and slot 3 green, and `docs/FILTERLAB_MODEL.md` §2.3 keeps those names. An out-of-range sector zeroes RGB whatever `hdr` is (`movi` blocks at `0xaa468d0`/`0xaa468ec`/`0xaa4690c`); `hdr == false` only selects the Clamp01 block at `0xaa46830`. It supersedes E-0298's swatch table. **E-0351**: the excerpt comment should read `rgb = (1+b)·colour·L601` (`0x9983764`–`70` divides by `1/L601`); the algebra duplicates E-0178/E-0258, and what is new is the missing clamp, the reachable −1..3 range and the generator deviation. Panel slider limits were not read (E-0297), so neither "never 2000+2000" nor "−1..3 reachable from the panel" is verified for the panel. **E-0352**: A-2's `0x4000` VA-to-file offset is already in E-0204 and used by E-0284; this re-confirms it and does not invalidate earlier reads. (15) PR #181's unported duplicates add these addresses: saturation fold `fadd` at `0x9983450`/`54`/`70` with no `fmin`/`fmax`/`fcsel` after `bl 0x998337c`; `HSVToRGB` `frintm` `0xaa46748`, `fcvtms` `0xaa46750`, `fmsub` `0xaa46808`, `tbz w1` `0xaa46780`. **E-0371**: its Location `0x9983a00`–`0x9983d00` is a different method; the repair is in `ConstrainKeys` (`0x9982f88`), whose head is on a page stored `−0x60000` (`fcmp`/`b.ge` at `0x9982fe0`/`0x9982fec`), which raises E-0212's A-1-head claim from L2 to L3; the `+0.01` stores are at `0x99830a0`/`c8`/`0x9983100` and keyLerp at `0x998320c`. Its reading of the generator's `packedKeys` (external repo) was not re-verified. (16) **E-0372/E-0373**: their Status should read open (model predictions). The HSV extrapolation is already in E-0157 and E-0298 item 2. The shader clamps only from above (E-0051), and the ACES denominator has no real root, so a negative lane maps to a positive one (−0.11433 → 0.2816). In `docs/PROGRESS.md` this task is T-87, because the Arena branch reused T-70. (17) **E-0374 to E-0381** (T-65): the scanner reads code at VA == file offset plus the XOR page class only, so it misses pages relocated by `±0x10000` (E-0249) or `−0x60000` (E-0282); "VA == file offset" holds for `.rodata` only, and its "closed" means closed among the pages read that way. With the relocated placements, `ConstrainValue` has three callers at `0x9982fac`/`fb8`/`fc4` inside `ConstrainKeys` (refuting "no caller" and "inlined copy"), and `SetDefaultBCGSParam` copy A is called at `0x9962c1c` (page `+0x10000`), so it leaves the zero-caller set; `HasCustomColorProfile` has 0 callers under shifts 0, `±0x10000`, `±0x20000` and `−0x60000` (agrees with E-0317). Its cross-references use another base's numbering: "E-0250" is E-0248 (identity default uniforms), "E-0250's 66,721" is E-0318, "E-0296" is E-0313, "E-0293" is E-0311, and "E-0306 (PR #167)" is E-0292. It overturns no earlier PR #109 conclusion and narrows E-0057/E-0077 for `0.03`/`0.59`. (18) **E-0382**: only the VA == file XOR/repeat-key placement was tested; the `±0x10000` and `−0x60000` placements are untested (at `−0x10000` the 16 bytes read plain as `(−0, 0, 0, 0)`, a lead only), and its reproducer `workspace/verify/clamp_probe.py` was not committed, so cite `check_t41` instead. Not ported from that branch: E-0400/E-0401 (duplicate E-0281 items 4–6, E-0232, E-0235, E-0320), E-0402 (re-asserts a reading of E-0231 that was refuted; its per-mode part duplicates E-0313), E-0403 (the model already exists, and "reproduces the grade" was false because of the hue bug in item 2) and E-0405 (duplicates E-0251). (19) Side note: E-0294's "all transfers rejoin before wb" misses the hotfix branch `0x99834b4 → bl 0xd1b1a34 → b 0x9983478`, which skips the multiply; not pursued (patching is out of scope).
+- **Location**: VAs above; the ported scripts and docs named in the Method
+- **Interpretation**: Read the ported entries with these corrections. Levels stand except where noted (E-0212's A-1 head L3 via item 15; E-0348's whitespace table L3 via item 10; E-0382 stays L2).
+- **Relates to**: Q-1; Q-2; Q-5; H-1; H-2; H-3; H-4; H-6; H-12; H-14; T-63; T-65 to T-88; E-0046, E-0056, E-0151, E-0204, E-0212, E-0248, E-0249, E-0251, E-0281, E-0282, E-0287, E-0289, E-0291, E-0294, E-0298, E-0317, E-0322, E-0323 to E-0382

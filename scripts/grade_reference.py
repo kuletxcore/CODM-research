@@ -18,7 +18,8 @@ The pipeline, in the order the game applies it (see docs/GRADE_REFERENCE.md for 
     rgb    = key.rgb * rgb                          # tint + brightness
     rgb    = max(exposure, 0) * rgb
     rgb    = min(rgb, whitePoint + 0.001)
-    rgb    = max(rgb*(aces.x*rgb + aces.y) / (rgb*(aces.z*rgb + aces.w) + 0.14), 1e-4)
+    pack   = stored_aces * 0.14  # CPU upload, E-0056
+    rgb    = max(rgb*(pack.x*rgb + pack.y) / (rgb*(pack.z*rgb + pack.w) + 0.14), 1e-4)
     display = rgb ** 0.45454547                     # float32 1/2.2, E-0166
 
 That is the whole grade. There is no LUT (E-0050) and no second encode (E-0224).
@@ -31,6 +32,8 @@ Usage:
 from __future__ import annotations
 
 import json
+import math
+import re
 import struct
 import sys
 
@@ -88,12 +91,11 @@ PARAMS: dict[str, dict] = {
         "cites": "E-0050",
     },
     "luma601": {
-        # f32'd: the native dot product rounds each fmadd, and 0.299/0.587/0.114 are not exact
-        # in binary32, so leaving these as Python doubles shifts the luma by an ULP (E-0303).
+        # Stored binary32 coefficients for the multiply and two fmadds (E-0205, E-0333).
         "value": (0.29899999499320984, 0.5870000123977661, 0.11400000005960464),
         "source": "the zone-key dot product in Color.grayscale",
         "level": "L3",
-        "cites": "E-0046, E-0181, E-0205",
+        "cites": "E-0046, E-0205, E-0333",
     },
     "constrain_upper": {
         "value": (1.0, 2.0, 5.0, 5.0),
@@ -172,13 +174,20 @@ def luma709(rgb) -> float:
 
 
 def luma601(rgb) -> float:
-    """Rec.601 dot product, rounded per `fmadd` like the native code (E-0046, E-0303).
+    """A-1/A-2: multiply green first, then a fused red add and a fused blue add."""
+    kr, kg, kb = PARAMS["luma601"]["value"]
+    r, g, b = rgb
+    rg = f32(kr * r + f32(kg * g))
+    return f32(kb * b + rg)
 
-    Rounding only at the end would leave this in float64 and disagree with the hardware -- and
-    with `tools/webapp/grade.mjs` -- in the last ULP, which the parity test caught.
-    """
-    k = PARAMS["luma601"]["value"]
-    return f32(f32(f32(rgb[0] * k[0]) + f32(rgb[1] * k[1])) + f32(rgb[2] * k[2]))
+
+def band_tint_rgb(col):
+    """Tint at unit brightness. E-0333: dividing by the rounded reciprocal matters."""
+    lum = luma601(col)
+    # Python raises on 1/0 where the native fdiv returns signed infinity
+    # (e.g. an out-of-sector Hue produced a black key). Not an input clamp.
+    inv = f32(1.0 / lum) if lum else math.copysign(math.inf, lum)
+    return tuple(f32(c / inv) for c in col)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -200,24 +209,45 @@ FIELDS = (
 # The neutral code a fresh install exports: default Range, four neutral groups (E-0045, E-0164).
 NEUTRAL_CODE = "0_1_30_300_1000_1500_" + "_".join(["0_0_0_1000"] * 4)
 
+# E-0151 disassembled the digit and sign tests as raw byte-range compares (0x30-0x39, 0x2b,
+# 0x2d), so those are ASCII-only at L3; using Python's int(str) directly over-accepts any
+# Unicode decimal-digit character (category Nd: Arabic-Indic, fullwidth, Devanagari, ...),
+# which the game's parser cannot reach (T-72 / E-0346). The leading/trailing skip instead calls
+# a function the disassembly names IsWhiteSpace; that callee's own table was not independently
+# re-read in this session, so the set below (the documented .NET Char.IsWhiteSpace characters)
+# is an L2 assumption, not a re-disassembly, kept separate from the L3 ASCII digit/sign ranges.
+# E-0383 later located the Mono category table the build ships: it predates Unicode 6.3, so
+# U+180E (MONGOLIAN VOWEL SEPARATOR) is Zs there and counts as whitespace; it is added below.
+_DOTNET_WHITESPACE = (
+    "\t\n\x0b\x0c\r "
+    "\x85\xa0\u1680\u180e"
+    "\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
+    "\u2028\u2029\u202f\u205f\u3000"
+)
+_FIELD_RE = re.compile(
+    "^[" + _DOTNET_WHITESPACE + "]*([+-]?[0-9]+)[" + _DOTNET_WHITESPACE + "]*$"
+)
+
 
 def parse_code(code: str) -> list[int]:
-    """The game's own grammar (E-0149 to E-0151), not Filter Lab's stricter one.
+    """The game's own grammar (E-0149 to E-0151, E-0346), not Filter Lab's stricter one.
 
-    Split on '_', require exactly 22 parts, and parse each as Int32 with surrounding
-    whitespace and an optional sign. The game has **no range checks**: out-of-range values are
-    stored as parsed and only clamped later, in ColorKey.ConstrainValue. A preview that wants
-    to look like the game must therefore clamp at the same place, not at parse time.
+    Split on '_', require exactly 22 parts, and parse each field as
+    ``[dotnet-whitespace]*[+|-]?[0-9]+[dotnet-whitespace]*`` -- ASCII sign and digits only
+    (L3), padded by the fuller .NET whitespace set rather than plain ASCII space or
+    ``str.strip()`` (L2 assumption, E-0346). The game has **no range checks**: out-of-range
+    values are stored as parsed and only clamped later, in ColorKey.ConstrainValue. A preview
+    that wants to look like the game must therefore clamp at the same place, not at parse time.
     """
     parts = str(code).split("_")
     if len(parts) != 22:
         raise ValueError(f"expected 22 '_'-separated parts, got {len(parts)}")
     out = []
     for i, p in enumerate(parts):
-        try:
-            v = int(p.strip(), 10)
-        except ValueError as exc:
-            raise ValueError(f"field {i} ({FIELDS[i]}) is not an integer: {p!r}") from exc
+        m = _FIELD_RE.match(p)
+        if not m:
+            raise ValueError(f"field {i} ({FIELDS[i]}) is not an integer: {p!r}")
+        v = int(m.group(1), 10)
         if not -2**31 <= v < 2**31:
             raise ValueError(f"field {i} ({FIELDS[i]}) overflows Int32: {p!r}")
         out.append(v)
@@ -237,29 +267,37 @@ def encode_code(values) -> str:
 
 
 def hsv_to_rgb(h: float, s: float, v: float = 1.0):
-    """Unity's Color.HSVToRGB, hdr = true: no clamping of inputs, hue wraps on h % 1.
-
-    The game's own body is read at E-0157: S == 0 returns white for any hue; outside the
-    sectors -1..6 it returns black. Both are reproduced here.
-    """
-    h = f32(h)
-    s = f32(s)
-    v = f32(v)
+    """Unclamped swatch RGB (E-0324). Only the two adjacent extra sectors wrap."""
+    h, s, v = f32(h), f32(s), f32(v)
     if s == 0.0:
         return (v, v, v)
     h6 = f32(h * 6.0)
-    sector = int(h6 // 1)              # floorf then fcvtzs, as the game does
-    fpart = f32(h6 - sector)
-    if not -1 <= sector <= 6:          # E-0157: sectors -2.. and 7.. fall off the switch
+    sector = int(h6 // 1)
+    if v == 0.0 or not -1 <= sector <= 6:
         return (0.0, 0.0, 0.0)
-    sector %= 6                        # -1 wraps to 5, 6 wraps to 0
-    p = f32(v * (1.0 - s))
-    q = f32(v * (1.0 - f32(s * fpart)))
-    t = f32(v * (1.0 - f32(s * (1.0 - fpart))))
-    if sector < 0:
-        return (0.0, 0.0, 0.0)
-    table = [(v, t, p), (q, v, p), (p, v, t), (p, q, v), (t, p, v), (v, p, q)]
-    return tuple(f32(c) for c in table[sector])
+    frac = f32(h6 - sector)
+    # FMSUB rounds 1 - s*x once, not once at the product and again at subtraction.
+    p = f32(v * f32(1.0 - s))
+    q = f32(v * f32(1.0 - s * frac))
+    t = f32(v * f32(1.0 - s * f32(1.0 - frac)))
+    return ((v, t, p), (q, v, p), (p, v, t), (p, q, v), (t, p, v), (v, p, q))[sector % 6]
+
+
+def rgb_to_hsv(r: float, g: float, b: float) -> tuple[float, float, float]:
+    """A-1.10 RGBToHSV on finite swatch RGB. Round the division *before* adding the sextant."""
+    r, g, b = f32(r), f32(g), f32(b)
+    if b > g and b > r:
+        v, a, c, offset = b, r, g, 4
+    elif g > r:
+        v, a, c, offset = g, b, r, 2
+    else:
+        v, a, c, offset = r, g, b, 0
+    d = f32(v - min(a, c))
+    if v == 0.0 or d == 0.0:
+        return (0.0, 0.0, v)
+    h6 = f32(f32(f32(a - c) / d) + offset)
+    h = f32(h6 / 6.0)
+    return (f32(h + 1.0) if h < 0.0 else h, f32(d / v), v)
 
 
 def color_key(group, tinted_zone: bool):
@@ -268,16 +306,15 @@ def color_key(group, tinted_zone: bool):
     Field order in the code is (hue, tint, brightness, saturation) per group (E-0180):
       * the swatch colour is HSVToRGB(hue/1000, tint/1000, 1) (E-0044);
       * a zone's own Rec.601 luma scales its colour, which is the "tint also darkens" effect
-        (E-0046, E-0181);
+        (E-0046; for the binary32 operation order see E-0333);
       * brightness stays a separate scalar and becomes a (1 + b) gain when the key is packed.
     Keeping them apart matters: ApplyMasterOnRuntimeData applies each key's own (1 + b) once,
     so folding brightness into the stored colour here would apply the Simple gain twice.
     """
-    hue, tint, bright, sat = (f32(v / 1000.0) for v in group)
+    hue, tint, bright, sat = (f32(f32(v) / 1000.0) for v in group)
     col = hsv_to_rgb(hue, tint, 1.0)
     if tinted_zone:
-        L = luma601(col)
-        col = tuple(f32(c * L) for c in col)
+        col = band_tint_rgb(col)
     return col, bright, sat
 
 
@@ -450,8 +487,8 @@ def white_balance(temperature=SHIPPED_TEMPERATURE):
 def apply_master(key, master_key, wb):
     """BCGSColorGradingSetting.ApplyMasterOnRuntimeData: fold Simple + white balance into a zone.
 
-    E-0178: the Simple group multiplies every zone identically and depends only on its own
-    fields, so it is a frame-wide factor and cancels out of key1Delta/key2Delta. Each key's own
+    E-0178: Simple is a frame-wide factor on RGB; its saturation offset cancels in
+    the deltas in real arithmetic (not necessarily bit-for-bit in float32). Each key's own
     `(1 + brightness)` is applied here, once (E-0046 steps 2-3). The alpha lane is
     `zone.sat + simple.sat - 1` (saturations add around the neutral 1, E-0046).
     """
@@ -459,7 +496,7 @@ def apply_master(key, master_key, wb):
     m_col, m_bri, m_sat = master_key
     gain = f32(f32(1.0 + bri) * f32(1.0 + m_bri))
     out_rgb = tuple(f32(f32(f32(col[i] * gain) * m_col[i]) * wb[i]) for i in range(3))
-    out_sat = f32(f32(sat + m_sat) - 1.0)
+    out_sat = f32(sat + f32(m_sat - 1.0))  # no post-fold clamp (E-0327)
     return out_rgb, out_sat
 
 
@@ -469,7 +506,7 @@ def uniforms_from_code(values, temperature: float = SHIPPED_TEMPERATURE):
     dark = color_key(values[10:14], tinted_zone=True)
     mid = color_key(values[14:18], tinted_zone=True)
     bright = color_key(values[18:22], tinted_zone=True)
-    master = constrain_key(master)
+    # ConstrainKeys visits the three bands, not the Simple key (E-0326).
     dark = constrain_key(dark)
     mid = constrain_key(mid)
     bright = constrain_key(bright)
@@ -497,14 +534,16 @@ def aces_curve(rgb, aces=None, scale=None, white_point=None, epsilon=None):
     scale = scale if scale is not None else P["aces_scale"]["value"]
     white_point = white_point if white_point is not None else P["white_point"]["value"]
     epsilon = epsilon if epsilon is not None else P["white_point_epsilon"]["value"]
+    # aces contains stored profile fields, not the uploaded shader uniform (E-0056).
+    pack = tuple(f32(f32(v) * f32(scale)) for v in aces)
     top = f32(white_point + epsilon)
     out = []
     for x in rgb:
         x = f32(x)
         if x > top:
             x = top
-        num = f32(x * f32(f32(aces[0] * x) + aces[1]))
-        den = f32(f32(f32(x * f32(f32(aces[2] * x) + aces[3]))) + scale)
+        num = f32(x * f32(f32(pack[0] * x) + pack[1]))
+        den = f32(f32(f32(x * f32(f32(pack[2] * x) + pack[3]))) + scale)
         y = f32(num / den) if den != 0.0 else 0.0
         if y < f32(1e-4):
             y = f32(1e-4)
@@ -641,8 +680,8 @@ def compare_to_no_white_balance(values):
 def parity_table():
     """The golden rows the JavaScript port is checked against (`tools/webapp/grade.test.mjs`).
 
-    Each row is [labels, values, uniforms?, pixel-in, pixel-out]: the uniforms are recorded for
-    the codes, and the pixel pairs prove the whole chain agrees between the two languages.
+    Each row records uniforms for a code, one input/output pixel pair, or a temperature and
+    white-balance vector. It tests port parity, not agreement with measured game pixels.
     """
     PIX = ((0.0, 0.0, 0.0), (0.25, 0.25, 0.25), (0.62, 0.44, 0.35), (0.35, 0.55, 0.85),
            (0.95, 0.95, 0.95), (0.0155, 0.0155, 0.0155))
@@ -660,6 +699,8 @@ def parity_table():
             out.append({"kind": "pixel", "code": name,
                         "in": [round(c, 6) for c in px],
                         "out": [round(c, 6) for c in got]})
+    for kelvin in (0, 5800, 6434, 6440, 6500, 7000, 12662, 13692, 13693, 15000):
+        out.append({"kind": "wb", "temperature": kelvin, "wb": list(white_balance(kelvin))})
     return out
 
 
