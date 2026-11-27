@@ -6963,3 +6963,55 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Location**: VAs above; the ported scripts and docs named in the Method
 - **Interpretation**: Read the ported entries with these corrections. Levels stand except where noted (E-0212's A-1 head L3 via item 15; E-0348's whitespace table L3 via item 10; E-0382 stays L2).
 - **Relates to**: Q-1; Q-2; Q-5; H-1; H-2; H-3; H-4; H-6; H-12; H-14; T-63; T-65 to T-88; E-0046, E-0056, E-0151, E-0204, E-0212, E-0248, E-0249, E-0251, E-0281, E-0282, E-0287, E-0289, E-0291, E-0294, E-0298, E-0317, E-0322, E-0323 to E-0382
+
+### E-0384: The owner's GT50 Low video is 8-bit SDR BT.709 VP9 with an in-game "GRAPHIC QUALITY: LOW" watermark, shows daytime MP only, and carries no share code or Graphic Style screen in the sampled stills
+- **Date**: 2026-11-27
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: owner video gBGuRpyoDm0 (KuletXCore, "Low Quality Gameplay (Infinix GT50 Pro)"), committed as chunks under `evidence/media/owner-video-gt50-low-quality-gBGuRpyoDm0-3152x1440p59.94/` (commit `da25b34`); joined `.mp4` SHA-256 `361075d87ed04475af439845c0f8bf46497c0c4adb832d5152c5ca5e8e41a35b` (matches `SHA256SUMS`)
+- **Method**: Joined the chunks into `workspace/video/` and checked the SHA-256. `ffprobe` 7.1 on the video stream; `ffmpeg -vf fps=1/10 -pix_fmt rgb24` gave 34 stills (t = 0, 10, … 330 s), viewed as a 6-still montage and measured with `scripts/video_frame_stats.py --crop 900,250,2250,1100` (a 1350×850 central crop that avoids most HUD). Stills 32–34 (overlay and menus) are left out of the gameplay statistics, leaving 31. No frames committed.
+- **Observation**: Stream: `vp9` Profile 0, `yuv420p` (8-bit 4:2:0), `color_range=tv`, `color_space/transfer/primaries=bt709`, 3152×1440, 60000/1001 fps, 20,458 frames, 341.307 s, ~13.47 Mb/s. No HDR transfer (no PQ/HLG) and no mastering metadata. Each gameplay still has a burnt-in bottom-left label `GRAPHIC QUALITY: LOW` under the CODM logo. All gameplay is daytime multiplayer (minimap labels such as `SPECIAL FORCES BASE`, `COURTYARD CREEK VALLEY`, `LOUNGE`, `SIDE ROAD`) plus one killcam. Still 32 (t = 310 s) shows the phone's game-assistant overlay with `FPS 59` and `Power Saving` highlighted. No 22-integer share code, Settings > Graphics page or Graphic Style / Customize Color screen appears in the 34 stills; the README records an empty description and no comments.
+- **Location**: still times above; `ffprobe -show_streams` output
+- **Interpretation**: The owner's "Low" statement is backed by the in-game label, so this is labelled Low gameplay on one known device. The colour state (Graphic Style and Customize Color values) is unknown, so this footage can't anchor a filter calibration by itself. The stream is a YouTube re-encode (8-bit 4:2:0, limited range): any grade finer than one or two 8-bit codes, or chroma detail below 2×2 pixels, is not recoverable from it.
+- **Relates to**: Q-6; E-0196, E-0234
+
+### E-0385: GT50 Low daytime MP stills have median luma 131 of 255, a p1 black level near 22, clipped highlights up to 29% in sky shots, mean saturation 0.27 and no consistent colour cast
+- **Date**: 2026-11-27
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: owner video gBGuRpyoDm0 (KuletXCore, "Low Quality Gameplay (Infinix GT50 Pro)"), committed as chunks under `evidence/media/owner-video-gt50-low-quality-gBGuRpyoDm0-3152x1440p59.94/` (commit `da25b34`); joined `.mp4` SHA-256 `361075d87ed04475af439845c0f8bf46497c0c4adb832d5152c5ca5e8e41a35b` (matches `SHA256SUMS`)
+- **Method**: Joined the chunks into `workspace/video/` and checked the SHA-256. `ffprobe` 7.1 on the video stream; `ffmpeg -vf fps=1/10 -pix_fmt rgb24` gave 34 stills (t = 0, 10, … 330 s), viewed as a 6-still montage and measured with `scripts/video_frame_stats.py --crop 900,250,2250,1100` (a 1350×850 central crop that avoids most HUD). Stills 32–34 (overlay and menus) are left out of the gameplay statistics, leaving 31. No frames committed. Luma is Rec.709 `Y' = 0.2126R + 0.7152G + 0.0722B` on full-range PNG values (ffmpeg expanded tv range 16–235 to 0–255).
+- **Observation**: Over 31 gameplay stills (median, min–max): `Y'` mean 130.7 (80.3–182.5); p1 22.0 (8.1–57.8); p99 242.6 (188.2–255.0); pixels `Y' <= 16` 0.45% (0.01–12.6%); pixels `Y' >= 235` 2.4% (0.04–29.0%, the 29% at t = 0 s is open sky); mean HSV saturation 0.265 (0.131–0.623); mean R−G −0.5 (−73.8 to +16.7) and B−G +0.5 (−33.0 to +33.6), the extremes being frames filled by saturated skins or blue walls. Every crop uses 250–256 distinct `Y'` codes.
+- **Location**: `video_frame_stats.py` output over stills f001–f031
+- **Interpretation**: The Low image is bright and contrasty, with crushed-but-not-clipped blacks and highlight clipping in sky, and no global tint across scenes (medians of R−G and B−G within ±1 code). That is what a near-neutral grade would give, but without the owner's Graphic Style values or a same-scene High capture it is not evidence of filter absence. The numbers can't be compared one-to-one with E-0234 (Low outdoor `Y'` 93.5–118.5 on a 570×540 crop of different scenes, device and encode); they agree only in that Low outdoors is not dark. No banding gaps show at the 8-bit level, but encoder noise and dithering would hide 8-bit LUT steps.
+- **Relates to**: Q-6; E-0071, E-0102, E-0234, E-0384
+
+### E-0386: The GT50 video's render scale can't be read through the YouTube encode: Lanczos round-trip residuals fall smoothly with no knee
+- **Date**: 2026-11-27
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: owner video gBGuRpyoDm0 (KuletXCore, "Low Quality Gameplay (Infinix GT50 Pro)"), committed as chunks under `evidence/media/owner-video-gt50-low-quality-gBGuRpyoDm0-3152x1440p59.94/` (commit `da25b34`); joined `.mp4` SHA-256 `361075d87ed04475af439845c0f8bf46497c0c4adb832d5152c5ca5e8e41a35b` (matches `SHA256SUMS`)
+- **Method**: Joined the chunks into `workspace/video/` and checked the SHA-256. `ffprobe` 7.1 on the video stream; `ffmpeg -vf fps=1/10 -pix_fmt rgb24` gave 34 stills (t = 0, 10, … 330 s), viewed as a 6-still montage and measured with `scripts/video_frame_stats.py --crop 900,250,2250,1100` (a 1350×850 central crop that avoids most HUD). Stills 32–34 (overlay and menus) are left out of the gameplay statistics, leaving 31. No frames committed. For each crop, `Y'` was Lanczos-downscaled to s × size and back (s = 0.5, 0.67, 0.75, 0.9) and the RMS residual taken; detail missing from the source would make residuals near zero down to the source scale and jump below it. `--selftest` checks that a Lanczos 2× upscale of noise gives under half the 0.5 residual of the noise itself.
+- **Observation**: Median RMS residual (min–max) in `Y'` codes: s = 0.9 0.82 (0.45–1.19); 0.75 1.29 (0.68–1.84); 0.67 1.60 (0.83–2.32); 0.5 2.62 (1.30–3.81). Laplacian variance median 138 (35–296). The fall is gradual, with no scale below which the residual stays flat.
+- **Location**: `video_frame_stats.py` output over stills f001–f031
+- **Interpretation**: Some detail exists above 0.9× of 3152×1440 in most stills, but HUD edges inside the crop, the game's own upscaler and VP9 smoothing all blur the signal, so this neither confirms nor rules out a reduced Low render scale. Render scale isn't a colour-filter quantity; it is recorded only so later comparisons don't read sharpness differences as grade differences.
+- **Relates to**: Q-6; E-0234, E-0384
+
+### E-0387: The GT50 Low video can't test E-0103's night-mode cap: it is daytime MP at Low, a level the cap leaves unchanged
+- **Date**: 2026-11-27
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: owner video gBGuRpyoDm0 (KuletXCore, "Low Quality Gameplay (Infinix GT50 Pro)"), committed as chunks under `evidence/media/owner-video-gt50-low-quality-gBGuRpyoDm0-3152x1440p59.94/` (commit `da25b34`); joined `.mp4` SHA-256 `361075d87ed04475af439845c0f8bf46497c0c4adb832d5152c5ca5e8e41a35b` (matches `SHA256SUMS`); A-1 analysis in E-0103
+- **Method**: Compared the modes and quality label seen in E-0384 with the branch in E-0103 (`CheckNightGameMode` returns `level` unchanged when `level < 5`).
+- **Observation**: Every gameplay still is daytime MP labelled `GRAPHIC QUALITY: LOW`. E-0103's cap applies only to levels `>= 5` (VeryHigh/Extreme) and only in `EGAME_MODE_PVP_NIGHT_TDM`, `EGAME_MODE_PVP_NIGHT_INF` and `EGAME_MODE_PVP_BR_CAT`.
+- **Location**: E-0103 VAs `0x9a10570`–`0x9a10574`
+- **Interpretation**: Neither condition holds, so the footage says nothing for or against E-0103. A useful test would be the owner capturing one night TDM/INF match at Very High or Max next to the same scene at High on this GT50.
+- **Relates to**: Q-6; E-0103, E-0384
