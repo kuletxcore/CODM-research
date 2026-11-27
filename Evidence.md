@@ -6046,3 +6046,37 @@ The section-wide `STRB [xN, #0x930]` scan finds 77 sites; exactly one lies in th
   ```
 - **Interpretation**: The webapp's validation is a deliberate UI/domain policy, not a mirror of the import path. To preview *every* code either build would import, a web port needs the explicit Int32 grammar and no import-time range clamps; to keep the generator's friendly rejection, it should document that codes with `+`, per-field whitespace, six-digit Int32 values or out-of-panel values are legal in game but rejected by the generator. This is a decoder-policy difference only: it changes which codes can be previewed, not the colour maths (E-0044 to E-0051, E-0176 to E-0184).
 - **Relates to**: H-1, Q-1; E-0150, E-0151, E-0158, E-0422, E-0426; generator PR #44; issues #172, #208
+
+### E-0429: A-2's `Number.Parse` body calls its own `System.Char.IsWhiteSpace` (method row 370, VA `0x51731ec`), not either of the other two `IsWhiteSpace` methods
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model)
+- **Level**: L3
+- **Status**: supported
+- **Question**: Q-1; T-83
+- **Artifact**: A-1.9 `global-metadata.dat` (`4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4`); A-2.6 `global-metadata.dat` (`0f4546625b24f33493ae83f7b2c37ed639eb72f4e3b8535619814db0e9f32ff5`); A-1.10 `libunity.so` (`7b4a28e5…16ed6169ff1d9`); A-2.7 `libunity.so` (`4e2e723d…77b4919111`)
+- **Method**: `scripts/crossbuild_iswhitespace.py` reuses `scripts/crossbuild_sharecode.py`'s per-build 42-byte method rows and relocated `methodPointers` table (E-0043, E-0204), decodes every BL `imm26` word in A-1 `0xa93cf68` and A-2 `0x51bb668` parse bodies, and resolves each `IsWhiteSpace` VA back to its method row's `declaringType` at `+20` and the 80-byte `typeDefinitions` row (pair 19, E-0086; PR #195 / E-0324 corrected the offset). The declaring type is read from the metadata, not inferred from the method name.
+- **Observation**: A-1's parse body has exactly one `IsWhiteSpace` BL, to `0xa8ed5a0` (row 370, `System.Char`). A-2's has exactly one, to `0x51731ec` (also row 370, `System.Char`). Both builds have the same three `IsWhiteSpace` rows: 370 and 371 are `System.Char`, row 13685 is `System.HalfString`; neither parse body calls row 371 or the `HalfString` method.
+- **Location**: A-1 parse `0xa93d040` → `0xa8ed5a0`; A-2 parse `0x51bb714` → `0x51731ec`; `typeDefinitions` pair 19 at `0x2fb3214` (A-1) / `0x2f99944` (A-2)
+- **Interpretation**: E-0426 established that both parse bodies use the same style-1 Int32 grammar and helper set; this entry pins the helper's identity in A-2. The Garena build's leading/trailing-whitespace skip really is .NET's `System.Char.IsWhiteSpace`, so a web port cannot assume a Garena-specific narrower helper without reading the body. It also resolves PR #195's branch-local E-0324 naming caveat for A-2 with the same metadata view.
+- **Relates to**: H-1, Q-1; E-0043, E-0086, E-0151, E-0204, E-0426; PR #195 (branch-local E-0324/E-0325); issue #212
+
+### E-0430: A-2's `IsWhiteSpace` body makes the same whitespace decisions as A-1's; it fuses A-1's `cmn`+`b.hi`/`b.lo` into `ccmn #2,hs`+`b.ls` but keeps the same category gate and two literal exceptions
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model)
+- **Level**: L3
+- **Status**: supported
+- **Question**: Q-1; T-83
+- **Artifact**: A-1.10 `libunity.so`; A-2.7 `libunity.so` (hashes in E-0429)
+- **Method**: `scripts/crossbuild_iswhitespace.py` disassembles both `System.Char.IsWhiteSpace` bodies with Capstone 5.0.7 and asserts the category-byte load, UTF-16 mask, `#0xb`/`#0xe` category gates, `char-14+6` TAB..CR range, `#0x85`/`#0x205f` exceptions and `ccmp #4,ne`/`cset eq` tail. `--selftest` checks PR #195's 13-case decision model, 20 `cmn`/`b.ls` range cases and the ARM NZCV constants `#2` (C=1,Z=0) and `#4` (Z=1). A-2's page class is plain; A-1's is plain too, so E-0207's XOR/relocation does not affect these two windows.
+- **Observation**: Both bodies return false for category `< 11`, true for TAB..CR (`9..13`) regardless of category, true for category 11–13 (Zs/Zl/Zp), and true for category `>= 14` only at `U+0085` or `U+205F`; every other category `>= 14` code unit is false. A-1 uses `cmp w9,#0xb; b.hs` then `cmn w10,#6; b.hi` and `cmp w9,#0xe; b.lo`. A-2 uses `cmp w9,#0xb; b.lo`, then `cmp w9,#0xe` as the `hs` predicate of `ccmn w10,#6,#2,hs`; `b.ls` jumps to the literal-exception tail. For category 11–13 the `ccmn` is skipped and flag immediate `#2` sets C=1/Z=0, so `b.ls` is false and the method falls through to `mov w0,#1`. Both tails use `cmp w8,#0x85; mov w9,#0x205f; ccmp w8,w9,#4,ne; cset w0,eq`.
+- **Location**: A-1 `0xa8ed5a0..0xa8ed65c`; A-2 `0x51731ec..0x5173298`
+- **Excerpt**:
+  ```
+  A-1  cmp w9,#0xb ; b.hs ... ; sub w10,w8,#0xe ; cmn w10,#6 ; b.hi -> true
+       cmp w9,#0xe ; b.lo -> true ; cmp w8,#0x85 ; mov w9,#0x205f
+  A-2  cmp w9,#0xb ; b.lo -> false ; cmp w9,#0xe
+       sub w10,w8,#0xe ; ccmn w10,#6,#2,hs ; b.ls -> exceptions
+       cmp w8,#0x85 ; mov w9,#0x205f ; ccmp w8,w9,#4,ne ; cset w0,eq
+  ```
+- **Interpretation**: A-2 does not introduce a Garena-specific narrower whitespace table. The two builds are semantically identical at the control-flow level; only the IL2CPP codegen differs (a fused conditional compare vs separate branches). PR #195's L2 residual remains: neither body's runtime Unicode-category table bytes were read this session, so the exact per-codepoint category assignment is still L2, while the decision shape is L3. For a web port, the same explicit .NET-table whitespace class is correct for both builds.
+- **Relates to**: H-1, Q-1; E-0151, E-0207, E-0425, E-0426; PR #195 (branch-local E-0324/E-0325); issue #212
