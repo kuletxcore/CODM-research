@@ -7124,3 +7124,16 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Location**: E-0103 VAs `0x9a10570`–`0x9a105bc`
 - **Interpretation**: The mode condition fails, so this footage neither supports nor refutes E-0103. A night TDM/INF match at MAX on the GT50, next to the same night scene at High, would test it.
 - **Relates to**: Q-6; E-0103, E-0387, E-0393
+
+### E-0396: Owner states the generator's Apex (Cranked) look is fitted from footage, not a game-recorded code
+- **Date**: 2026-11-27
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L0
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: n/a (owner statement in chat, 2026-11-27); E-0040's code string
+- **Method**: Owner statement, recorded as given. No game file or recording was examined for this entry.
+- **Observation**: The owner said: "Apex (Cranked) on the generator site is fitted from footage as a cranked version of Apex, not a game-recorded code" (owner, 2026-11-27).
+- **Location**: owner chat, 2026-11-27
+- **Interpretation**: E-0040's string `0_1_30_300_..._0_0_0_1000` should be read as a Filter Lab output fitted to footage (a pushed version of the Apex look, E-0041), not as a code the game produced or exported. It still shows the 22-integer `_`-joined format the site emits, but it is not evidence of what the game itself writes, and it should not be used as a ground-truth calibration point for the in-game decode. E-0040 itself is left unchanged (rule 4).
+- **Relates to**: E-0040, E-0041; H-1
