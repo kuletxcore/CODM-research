@@ -7236,3 +7236,54 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Location**: Part 2 windows as listed
 - **Interpretation**: Observation only: the same view looks different after successive imports, so in Part 2 the in-match grade did change without a slot switch at some point. Which slot was active in each window was not read for every window, and the panel may preview its own state, so these changes are not tied to particular codes here. The black viewport is a lead for E-0157 (a Hue/Tint state that collapses to black) or a panel preview state, not a finding.
 - **Relates to**: Q-6; E-0157, E-0389, E-0399, E-0401
+
+### E-0403: Kith's video shows final Customize Color values on screen that encode to `0_1_30_300_1000_1500_0_0_0_1000_612_50_1000_1300_12_10_600_1300_125_10_0_600`; no share code appears in the video, captions or description
+- **Date**: 2026-11-27
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-5
+- **Artifact**: third-party video FpxFdjQg5bg by the channel Kith, `evidence/media/kith-best-settings-to-see-enemies-FpxFdjQg5bg-1920x1080p60/`, joined `.mp4` SHA-256 `46e84031a7b7bd8cc8e9fa983271b1ba5685e1d2f47b7e30b22b5a6b4c29ddcc` (verified against `SHA256SUMS`)
+- **Method**: Read full-resolution crops of the Advanced panel (x 1290–1910) at 1 fps over t = 20–165 s and at 10 fps around each slider ramp; `video_timeline.py` over every frame (`-fps_mode passthrough`, 29,313 frames, scale 8) with a value-column crop `1640,560,1910,840` to find every panel change. Cross-checked against `transcript.txt` and `transcript-summary.md`. Encoding: hue `swatch×125 + slider×1.25`, tint `slider×10`, brightness `(2·slider/100 − 1)×1000`, saturation `slider×20`, truncated toward zero (E-0044, E-0161).
+- **Observation**: Final panel states: Shadows, cyan swatch (index 4), Hue 90, Tint 5, Saturation 65, Brightness 100 (t ≈ 63–64 s; start state Hue 66, Tint 13, Saturation 49, Brightness 42). Midtones, red swatch (0), Hue 10, Tint 1, Saturation 65, Brightness 80 (t ≈ 97–99 s). Highlights, orange swatch (1), Hue 0, Tint 1, Saturation 30, Brightness 50 (t ≈ 111–113 s). Range handles at the far left and far right throughout (pixel positions only; values not shown). Simple/Master group not shown. Spoken values in the captions agree digit for digit with the screen for every slider (42→100, 66→90, 49→65, 13→5; 50→80, 50→65, 0→10, tint 1; highlights sat 30, bri 50). The 1:56 dialog "Synchronize Custom Setting to MP" ON is shown. No 22-integer code is on screen, spoken, or in the description.
+- **Location**: t = 23–120 s; 1:56–2:00
+- **Interpretation**: Shadows `612_50_1000_1300`, Midtones `12_10_600_1300`, Highlights `125_10_0_600`; Range and Master assumed at default (`30_300_1000_1500`, `0_0_0_1000`) because the handles sit at their default positions and the Master group is untouched. A code saved by the game may differ by a few raw units from these nominal values (E-0160, E-0161; see E-0404).
+- **Relates to**: Q-5; E-0044, E-0045, E-0160, E-0161
+
+### E-0404: Owner's expected reconstruction of Kith's code (L0) differs from the on-screen nominal encoding in four fields by 1–8 raw units
+- **Date**: 2026-11-27
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L0
+- **Status**: open
+- **Question**: Q-5
+- **Artifact**: owner statement in chat 2026-11-27; E-0403
+- **Method**: Field-by-field comparison of the owner's code with E-0403's encoding.
+- **Observation**: Owner (L0): `0_1_30_300_1000_1500_0_0_0_1000_612_50_1000_1300_12_9_592_1298_125_9_0_598`. Fields 0–13, 14, 18 and 20 equal E-0403. Differences: field 15 Mid tint 9 vs 10; field 16 Mid brightness 592 vs 600; field 17 Mid saturation 1298 vs 1300; field 19 High tint 9 vs 10; field 21 High saturation 598 vs 600. Fields 2–5 and 6–9 are not shown in the video either way.
+- **Interpretation**: The differences are all small and downward, the pattern expected from a float32 slider value (e.g. `0.01`, `0.796`) times 1000 truncated with `fcvtzs` on save, or a reopen/resave drift (E-0160, E-0161, H-2's "can drift on save"). The video cannot tell which integers the game stored. On the frames measured in E-0405 the two codes differ by ≤ 0.1 in modelled `Y'`, so either is the same look within measurement.
+- **Relates to**: E-0403; E-0160, E-0161
+
+### E-0405: Kith's three "Setting OFF / ON" still pairs: the model with E-0403's code predicts the measured lift in `Y'` within −6 to +6 and the direction of the saturation change
+- **Date**: 2026-11-27
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: as E-0403
+- **Method**: `video_timeline.py` every frame plus 4 fps stills (OFF/ON label colour read automatically at x 1830–1910, y 10–40); pairs are identical stills of one scene. `video_frame_stats.py --crop 200,150,1500,900 --grade-code <E-0403 code>` on the OFF still, compared with the measured ON still. Baseline assumption: the OFF still is the ungraded (stock style) picture; the model's neutral non-identity (H-13) is ignored; the creator may have edited these stills.
+- **Observation**: Pair A (OFF 149.75–151.0 s / ON 151.25–152.5 s): `Y'` 142.4 → 166.8 measured, model 166.8; sat 0.317 → 0.439, model 0.384; B−G −15.9 → −38.8, model −31.5. Pair B (152.75–154.0 / 154.25–155.5): `Y'` 134.5 → 168.5, model 162.3; sat 0.167 → 0.208, model 0.185. Pair C (155.75–157.0 / 157.25–158.5): `Y'` 132.0 → 158.2, model 160.9; sat 0.172 → 0.227, model 0.179. Owner's code (E-0404) gives model `Y'` within 0.1 of these.
+- **Location**: t = 149.75–158.5 s
+- **Interpretation**: The brightening (+24 to +34 `Y'`) is the Shadows brightness 100 and Midtones brightness 80 in the model, and it matches. The measured saturation gain is larger than modelled on all three pairs (by 0.02–0.05), so either the stills were further processed or the model undercounts saturation gain at Saturation 65; not resolved.
+- **Relates to**: Q-6; E-0403, E-0391, E-0397
+
+### E-0406: Kith's two cranked-tint demos give known-setting calibration points: Shadows Tint 13→100 matches the model's darkening; Midtones Tint 1→100 darkens about twice as much as modelled
+- **Date**: 2026-11-27
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: as E-0403
+- **Method**: Tint value read at 10 fps over each ramp; scene crop `100,150,1250,900` (left of the panel) measured per frame with `video_timeline.py` (every frame, no cut inside either window) and on full-resolution stills with `video_frame_stats.py`. Model delta = model(start frame, end code) − model(start frame, start code). Codes: Range/Master default; before Midtones were edited the Midtones and Highlights were at their start state (`0_10_0_1000`, `125_10_0_1000`).
+- **Observation**: Shadows (cyan, Hue 90, Sat 65, Bri 100), Tint 13 at 79.5 s rising to 100 by 80.8 s, camera still until 81.2 s. Measured 79.25 → 81.0 s: `Y'` 161.8 → 130.1 (−31.8), sat 0.145 → 0.302, R−G +13.0 → +2.0, B−G −4.7 → +3.0. Model: `Y'` −28.3, sat +0.086, R−G −5.0, B−G +6.5. Midtones (red, Hue 10, Sat 65, Bri 80; Shadows final; Highlights start), Tint 1 at 99.6 s rising to 100 by 101.9 s, still until 102.6 s. Measured 99.0 → 102.0 s: `Y'` 173.3 → 61.4 (−111.8), sat 0.238 → 0.718, R−G +13.7 → +119.0. Model: `Y'` −51.6, sat +0.22, R−G +42.7. The narrator's words over these ramps: tint "darkens" shadows; tint kept at 1 "to avoid an overly reddish look".
+- **Location**: t = 79.25–81.0 s; 99.0–102.25 s
+- **Interpretation**: Shadow tint toward cyan is predicted in sign and roughly in size. The Midtones red tint at 100 is much stronger in the game than in the model (luma drop ×2.2, red cast ×2.5). This is a lead against the model's tint darkening (E-0046) for a saturated red swatch over midtones, or for the panel preview path, not a finding; one scene only.
+- **Relates to**: Q-6; E-0046, E-0050, E-0403
