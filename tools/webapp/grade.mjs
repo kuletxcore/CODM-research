@@ -11,7 +11,7 @@
  *
  * All arithmetic that the game does in float32 is done through `f()` (Math.fround) here too.
  * That is not pedantry: the save path truncates `value * 1000` with `fcvtzs` (E-0161), so a
- * float64 port disagrees on 15 scalars in [-1000..2000] and on rare hue/tint pairs.
+ * scalar round-trip alone can lose a raw unit. For a reconstructed RGB key, see E-0330.
  */
 
 /** Round to float32, the precision of both the game's CPU maths and its shaders. */
@@ -27,7 +27,7 @@ export const PARAMS = {
   // A-1.10 .rodata 0x0031be30, loaded by CODPostEffectChain+RuntimeData.Default()  (E-0189)
   acesPack: [f(17.928499221801758), f(0.2142850011587143),
              f(17.357099533081055), f(4.214280128479004)],
-  acesScale: f(0.14),            // .rodata 0x003bdd84, fadd-ed in SetACESParam      (E-0166)
+  acesScale: f(0.14),            // .rodata 0x003bdd84, multiplied into the stored pack in SetACESParam (E-0056)
   whitePoint: f(50.0),           // mov w9,#0x42480000 in RuntimeData.Default()     (E-0189)
   whitePointEps: f(0.001),       // .rodata 0x003beb78, fadd-ed in SetACESParam     (E-0166)
   invGamma: f(0.4545454680919647), // .rodata 0x003bdd38 = exact float32 1/2.2      (E-0166, E-0294)
@@ -63,11 +63,25 @@ export const SWATCHES = ['Red', 'Orange', 'Yellow', 'Lime', 'Cyan', 'Blue', 'Pur
 // 1. Share code
 // ---------------------------------------------------------------------------------------------
 
+// E-0151 disassembled the digit and sign tests as raw byte-range compares (0x30-0x39, 0x2b,
+// 0x2d), ASCII-only at L3; `String.prototype.trim()` is the wrong whitespace set either way --
+// it strips U+FEFF (ZWNBSP, an ECMAScript-only "whitespace") that the game's parser (a function
+// the disassembly names IsWhiteSpace) is not shown to treat as whitespace, and it does *not*
+// strip U+0085 (NEL), which the documented .NET Char.IsWhiteSpace table does include (T-72 /
+// E-0346). That .NET table is an L2 assumption here, not a re-disassembly of the callee; the
+// ASCII digit/sign ranges stay L3 per E-0151. E-0383 located the shipped Mono category table
+// (pre-Unicode 6.3), where U+180E is Zs, so it is in the set below.
+const DOTNET_WS = '\\t\\n\\x0b\\f\\r \\x85\\xa0\\u1680\\u180e' +
+  '\\u2000\\u2001\\u2002\\u2003\\u2004\\u2005\\u2006\\u2007\\u2008\\u2009\\u200a' +
+  '\\u2028\\u2029\\u202f\\u205f\\u3000';
+const FIELD_RE = new RegExp(`^[${DOTNET_WS}]*([+-]?[0-9]+)[${DOTNET_WS}]*$`);
+
 /**
- * Parse the game's own grammar (E-0149 to E-0151): split on '_', require exactly 22 parts,
- * `[ws][+|-]digits[ws]` inside Int32, and **no range checks** -- the clamps happen later, in
- * ConstrainValue. A preview that rejects out-of-range codes at parse time will disagree with
- * the game about what an imported code does.
+ * Parse the game's own grammar (E-0149 to E-0151, E-0346): split on '_', require exactly 22
+ * parts, `[dotnet-ws][+|-]digits[dotnet-ws]` inside Int32, and **no range checks** -- the
+ * clamps happen later, in ConstrainValue. A preview that rejects out-of-range codes at parse
+ * time will disagree with the game about what an imported code does, and so will one that uses
+ * `.trim()` / `\d` Unicode semantics instead of the grammar above.
  */
 export function parseCode(code) {
   const parts = String(code).split('_');
@@ -75,11 +89,11 @@ export function parseCode(code) {
     throw new Error(`expected 22 '_'-separated parts, got ${parts.length}`);
   }
   return parts.map((p, i) => {
-    const t = p.trim();
-    if (!/^[+-]?\d+$/.test(t)) {
+    const m = FIELD_RE.exec(p);
+    if (!m) {
       throw new Error(`field ${i} (${FIELDS[i]}) is not an integer: ${JSON.stringify(p)}`);
     }
-    const v = Number(t);
+    const v = Number(m[1]);
     if (!Number.isInteger(v) || v < -2147483648 || v > 2147483647) {
       throw new Error(`field ${i} (${FIELDS[i]}) overflows Int32: ${JSON.stringify(p)}`);
     }
@@ -97,7 +111,7 @@ export function encodeCode(values) {
 // ---------------------------------------------------------------------------------------------
 
 /**
- * Unity's Color.HSVToRGB with hdr = true (E-0157): S == 0 returns white for any hue; the sector
+ * Unity's Color.HSVToRGB with hdr = true (E-0157, E-0324): S == 0 returns (V,V,V); the sector
  * switch spans -1..6 and wraps, so raw hue -166..1166 is a full turn and a bit; outside that it
  * falls through and the colour is black.
  */
@@ -107,18 +121,39 @@ export function hsvToRgb(h, s, v = 1.0) {
   const h6 = f(h * 6.0);
   let sector = Math.floor(h6);
   const frac = f(h6 - sector);
-  if (sector < -1 || sector > 6) return [0, 0, 0];
+  if (v === 0 || sector < -1 || sector > 6) return [0, 0, 0];
   sector = ((sector % 6) + 6) % 6;
-  const p = f(v * (1 - s));
-  const q = f(v * (1 - f(s * frac)));
-  const t = f(v * (1 - f(s * (1 - frac))));
+  const p = f(v * f(1 - s));
+  const q = f(v * f(1 - s * frac));        // fused 1 - s*x on A-1/A-2 (E-0324)
+  const t = f(v * f(1 - s * f(1 - frac)));
   return [[v, t, p], [q, v, p], [p, v, t], [p, q, v], [t, p, v], [v, p, q]][sector].map(f);
+}
+
+/** Preference-save prediction for a loaded, unchanged key (V=1), NOT Share or a slider edit.
+ * The source pair must be in the panel domain. Do not replace a web editor's stored ints with
+ * these values just because it displayed a swatch. See E-0330.
+ */
+export function saveLoadedHueTint(hueRaw, tintRaw) {
+  if (![hueRaw, tintRaw].every(x => Number.isInteger(x) && x >= 0 && x <= 1000)) {
+    throw new RangeError('saveLoadedHueTint expects panel integers in [0, 1000]');
+  }
+  const [r, g, b] = hsvToRgb(hueRaw / 1000, tintRaw / 1000);
+  const d = f(1 - Math.min(r, g, b));   // at V=1 the recovered saturation is this span
+  if (d === 0) return [0, 0];
+  let sextant;
+  if (r === 1) sextant = f(f(g - b) / d);
+  else if (g === 1) sextant = f(f(f(b - r) / d) + 2);
+  else sextant = f(f(f(r - g) / d) + 4);
+  let h = f(sextant / 6);
+  if (h < 0) h = f(h + 1);
+  return [truncI32(f(h * 1000)), truncI32(f(d * 1000))];
 }
 
 export const luma709 = (c) => f(f(f(PARAMS.luma709[0] * c[0]) + f(PARAMS.luma709[1] * c[1]))
   + f(PARAMS.luma709[2] * c[2]));
-export const luma601 = (c) => f(f(f(PARAMS.luma601[0] * c[0]) + f(PARAMS.luma601[1] * c[1]))
-  + f(PARAMS.luma601[2] * c[2]));
+// Round the green product, then the two multiply-adds, not each of the three products.
+export const luma601 = ([r, g, b]) => f(PARAMS.luma601[2] * b +
+  f(PARAMS.luma601[0] * r + f(PARAMS.luma601[1] * g)));
 
 /** ARM fcmgt/fcmgt + bit: NaN is false both ways, so a NaN lane survives the clamp. */
 export function clampArm(x, lo, hi) {
@@ -135,8 +170,8 @@ export function colorKey(group, tintedZone) {
   const bright = f(f(group[2]) / 1000), sat = f(f(group[3]) / 1000);
   let col = hsvToRgb(hue, tint, 1.0);
   if (tintedZone) {
-    const l = luma601(col);          // a zone dims by its own Rec.601 luma (E-0046, E-0181)
-    col = col.map((c) => f(c * l));
+    const reciprocal = f(1 / luma601(col));  // built-in CPU path, not just col * luma (E-0333)
+    col = col.map(c => f(c / reciprocal));
   }
   return [col, bright, sat];             // brightness stays a scalar: applied once, below
 }
@@ -232,12 +267,12 @@ function applyMaster(key, master, wb) {
   const [mCol, mBri, mSat] = master;
   const gain = f(f(1 + bri) * f(1 + mBri));     // band and Simple brightness multiply
   const rgb = col.map((c, i) => f(f(f(c * gain) * mCol[i]) * wb[i]));
-  return [rgb, f(f(sat + mSat) - 1)];
+  return [rgb, f(sat + f(mSat - 1))];       // input clamp is not a clamp on this sum
 }
 
 /** Share-code integers -> the four uploaded vec4s (doubles, exact f32 values inside). */
 export function uniformsFromCode(values, temperature = PARAMS.temperature) {
-  const master = constrainKey(colorKey(values.slice(6, 10), false));
+  const master = colorKey(values.slice(6, 10), false); // only the three bands are constrained
   const dark = constrainKey(colorKey(values.slice(10, 14), true));
   const mid = constrainKey(colorKey(values.slice(14, 18), true));
   const bright = constrainKey(colorKey(values.slice(18, 22), true));
@@ -263,8 +298,9 @@ export function acesChannel(x) {
   const top = f(P.whitePoint + P.whitePointEps);
   x = f(x);
   if (x > top) x = top;
-  const num = f(x * f(f(P.acesPack[0] * x) + P.acesPack[1]));
-  const den = f(f(x * f(f(P.acesPack[2] * x) + P.acesPack[3])) + P.acesScale);
+  const pack = P.acesPack.map((v) => f(v * P.acesScale)); // stored -> uploaded (E-0056)
+  const num = f(x * f(f(pack[0] * x) + pack[1]));
+  const den = f(f(x * f(f(pack[2] * x) + pack[3])) + P.acesScale);
   let y = den === 0 ? 0 : f(num / den);
   if (y < f(1e-4)) y = f(1e-4);
   return y;
@@ -322,9 +358,9 @@ export function gradeDisplay(px, u, { exposure = 1.0, undoExistingCurve = true }
  *   for (let y = 0; y < h; y++) g.applyRow(img.data, y * w * 4, w);
  *   ctx.putImageData(img, 0, 0);
  *
- * `lut` (optional, 256 entries per channel) trades accuracy for speed: it maps the input byte
- * straight to the output byte and is exact only where the pipeline is monotone per channel,
- * which it is for every code that does not move the bands (see docs/GRADE_REFERENCE.md §6).
+ * applyRow evaluates the full RGB grade; there is no `lut` option. A byte-to-linear input
+ * table is separable. A whole-grade table per channel needs channel independence, not
+ * monotonicity: even identical effective keys mix channels when W != 1 (E-0335).
  */
 export function buildGrade(code, opts = {}) {
   const values = Array.isArray(code) ? code : parseCode(code);
@@ -418,9 +454,9 @@ export const PARITY_CASES = (
 0.25
 ],
 "out": [
-0.254947,
-0.246944,
-0.25254
+0.25645,
+0.246033,
+0.253308
 ]
 },
 {
@@ -432,9 +468,9 @@ export const PARITY_CASES = (
 0.35
 ],
 "out": [
-0.627493,
-0.435457,
-0.353314
+0.629783,
+0.434037,
+0.354331
 ]
 },
 {
@@ -446,9 +482,9 @@ export const PARITY_CASES = (
 0.85
 ],
 "out": [
-0.356444,
-0.545204,
-0.852389
+0.358433,
+0.543692,
+0.852878
 ]
 },
 {
@@ -460,9 +496,9 @@ export const PARITY_CASES = (
 0.95
 ],
 "out": [
-0.952092,
-0.948657,
-0.951087
+0.952306,
+0.948512,
+0.9512
 ]
 },
 {
@@ -474,9 +510,9 @@ export const PARITY_CASES = (
 0.0155
 ],
 "out": [
-0.015756,
-0.015342,
-0.015631
+0.015764,
+0.015337,
+0.015636
 ]
 },
 {
@@ -484,15 +520,15 @@ export const PARITY_CASES = (
 "code": "apex",
 "uniforms": [
 [
-1.1782004833221436,
-1.1403757333755493,
-0.8992257118225098,
+1.178200364112854,
+1.1403756141662598,
+0.899225652217865,
 0.9800000190734863
 ],
 [
-0.26276516914367676,
-0.13810515403747559,
--0.04286634922027588,
+0.2627652883529663,
+0.13810527324676514,
+-0.042866289615631104,
 0.039999961853027344
 ],
 [
@@ -532,9 +568,9 @@ export const PARITY_CASES = (
 0.25
 ],
 "out": [
-0.273348,
-0.268556,
-0.235849
+0.284315,
+0.276278,
+0.231092
 ]
 },
 {
@@ -546,9 +582,9 @@ export const PARITY_CASES = (
 0.35
 ],
 "out": [
-0.659797,
-0.47164,
-0.332416
+0.686724,
+0.489235,
+0.321907
 ]
 },
 {
@@ -560,9 +596,9 @@ export const PARITY_CASES = (
 0.85
 ],
 "out": [
-0.395968,
-0.58619,
-0.832873
+0.420801,
+0.606501,
+0.828052
 ]
 },
 {
@@ -574,9 +610,9 @@ export const PARITY_CASES = (
 0.95
 ],
 "out": [
-0.96306,
-0.960542,
-0.955357
+0.964163,
+0.961478,
+0.955897
 ]
 },
 {
@@ -588,8 +624,8 @@ export const PARITY_CASES = (
 0.0155
 ],
 "out": [
-0.016704,
-0.016457,
+0.016748,
+0.016491,
 0.015199
 ]
 },
@@ -597,9 +633,9 @@ export const PARITY_CASES = (
 "kind": "wb",
 "temperature": 0,
 "wb": [
-0.7486957311630249,
-0.9993107318878174,
-1.6626709699630737
+0.7486957907676697,
+0.9993108510971069,
+1.6626710891723633
 ]
 },
 {
@@ -643,8 +679,8 @@ export const PARITY_CASES = (
 "temperature": 7000,
 "wb": [
 1.071142554283142,
-0.9717134237289429,
-0.9590574502944946
+0.9717133641242981,
+0.9590573906898499
 ]
 },
 {

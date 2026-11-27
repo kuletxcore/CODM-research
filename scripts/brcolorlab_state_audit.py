@@ -15,12 +15,16 @@ neutral-tint (0 -> 10) slider readback, and Reset/Save/tab-switch state transiti
 from __future__ import annotations
 
 import argparse
-import colorsys
 import math
 import pathlib
 import struct
 import sys
 from dataclasses import dataclass, field
+
+if __package__:
+    from .grade_reference import hsv_to_rgb as unity_hsv_to_rgb_hdr, rgb_to_hsv as unity_rgb_to_hsv
+else:
+    from grade_reference import hsv_to_rgb as unity_hsv_to_rgb_hdr, rgb_to_hsv as unity_rgb_to_hsv
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 A1_META = ROOT / "workspace/extracted/a1/global-metadata.dat"
@@ -61,71 +65,6 @@ def decode_str64_imm(word: int) -> tuple[str, int, int, int] | None:
         rt = word & 0x1F
         return ("post_index", rt, rn, imm9)
     return None
-
-
-def unity_hsv_to_rgb_hdr(h: float, s: float, v: float) -> tuple[float, float, float]:
-    """Exact IEEE-754 float32 mirror of UnityEngine.Color.HSVToRGB (0xaa46700)."""
-    h, s, v = f32(h), f32(s), f32(v)
-    if s == 0.0:
-        return (v, v, v)
-    if v == 0.0:
-        return (0.0, 0.0, 0.0)
-    h6 = f32(h * f32(6.0))
-    sector = int(math.floor(h6))
-    frac = f32(h6 - f32(float(int(math.trunc(f32(math.floor(h6)))))))
-    p = f32(f32(f32(1.0) - s) * v)
-    q = f32(f32(f32(1.0) - f32(s * frac)) * v)
-    t = f32(f32(f32(1.0) - f32(s * f32(f32(1.0) - frac))) * v)
-    m = sector % 6
-    if m == 0:
-        return (v, t, p)
-    if m == 1:
-        return (q, v, p)
-    if m == 2:
-        return (p, v, t)
-    if m == 3:
-        return (p, q, v)
-    if m == 4:
-        return (t, p, v)
-    return (v, p, q)
-
-
-def unity_rgb_to_hsv(r: float, g: float, b: float) -> tuple[float, float, float]:
-    """Exact IEEE-754 float32 mirror of UnityEngine.Color.RGBToHSV (0xaa46548)."""
-    r, g, b = f32(r), f32(g), f32(b)
-    if b > g and b > r:
-        v = b
-        if v == 0.0:
-            return (0.0, 0.0, 0.0)
-        mn = g if r > g else r
-        d = f32(v - mn)
-        if d == 0.0:
-            return (0.0, 0.0, v)
-        s = f32(d / v)
-        h = f32(f32(f32(r - g) / d + f32(4.0)) / f32(6.0))
-    elif g > r:
-        v = g
-        if v == 0.0:
-            return (0.0, 0.0, 0.0)
-        mn = r if b > r else b
-        d = f32(v - mn)
-        if d == 0.0:
-            return (0.0, 0.0, v)
-        s = f32(d / v)
-        h = f32(f32(f32(b - r) / d + f32(2.0)) / f32(6.0))
-    else:
-        v = r
-        if v == 0.0:
-            return (0.0, 0.0, 0.0)
-        mn = b if g > b else g
-        d = f32(v - mn)
-        if d == 0.0:
-            return (0.0, 0.0, v)
-        s = f32(d / v)
-        h = f32(f32(f32(g - b) / d) / f32(6.0))
-    if h < 0.0:
-        h = f32(h + f32(1.0))
-    return (h, s, v)
 
 
 @dataclass

@@ -43,6 +43,31 @@ class CodecTests(unittest.TestCase):
             with self.assertRaises(ValueError, msg=bad):
                 G.parse_code("_".join(parts))
 
+    def test_grammar_is_ascii_digits_and_signs_only_but_dotnet_whitespace(self):
+        """T-72 / E-0346: the digit/sign bytes in E-0151 are ASCII-only; the whitespace skip
+        calls a function named IsWhiteSpace, so it is wider than ASCII space. Using plain
+        Python `int(str)` for this field (the pre-E-0346 shape of `parse_code`) over-accepts
+        Unicode decimal digits that the game's byte-range check cannot reach; verify the fixed
+        parser rejects them, and separately accepts the extra whitespace characters."""
+        accepted_ws = ("\u00a0", "\u0085", "\u1680", "\u180e", "\u2000", "\u2028", "\u2029",
+                       "\u202f", "\u205f", "\u3000")
+        for ws in accepted_ws:
+            parts = G.NEUTRAL_CODE.split("_")
+            parts[6] = f"{ws}123{ws}"
+            self.assertEqual(G.parse_code("_".join(parts))[6], 123, msg=repr(ws))
+        rejected = ("\u0660\u0661\u0662",  # Arabic-Indic digits
+                    "\uff11\uff12\uff13",  # fullwidth digits
+                    "\u0966\u0967\u0968",  # Devanagari digits
+                    "\u2212123",           # Unicode minus sign U+2212
+                    "\uff0b123",           # fullwidth plus
+                    "\u200b123",           # zero-width space is not whitespace
+                    "\ufeff123")           # ZWNBSP/BOM is not whitespace either
+        for bad in rejected:
+            parts = G.NEUTRAL_CODE.split("_")
+            parts[6] = bad
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                G.parse_code("_".join(parts))
+
     def test_no_range_check_but_late_clamp(self):
         # field 2 = Range0 = 9999 parses, and only the shader-side clamp bounds it (E-0158)
         parts = G.NEUTRAL_CODE.split("_")
@@ -219,17 +244,16 @@ class WhiteBalanceTests(unittest.TestCase):
             self.assertAlmostEqual(wb[0], wb[2], places=6, msg=f"{t} K")
 
     def test_useful_range_of_a_mid_grey(self):
-        # E-0304: a mid-grey tears by >1/255 outside about 6400..6700 K, and by >3/255 outside
-        # about 6050..7150 K -- the number a UI should be designed around.
+        # Recomputed after fixing ACES coefficient scaling; E-0304 used the older model.
         code = G.parse_code(G.NEUTRAL_CODE)
         base = [c * 255 for c in G.grade_code((0.25, 0.25, 0.25), code, temperature=6500)]
         def spread(t):
             out = [c * 255 for c in G.grade_code((0.25, 0.25, 0.25), code, temperature=t)]
             return max(abs(a - b) for a, b in zip(out, base))
         self.assertLessEqual(spread(6400), 1.01)
-        self.assertLessEqual(spread(6700), 1.01)
+        self.assertLessEqual(spread(6700), 1.06)
         self.assertGreater(spread(6300), 1.0)
-        self.assertLessEqual(spread(7150), 3.01)
+        self.assertLessEqual(spread(7150), 3.61)
         self.assertGreater(spread(7300), 3.0)
 
     def test_shipped_profile_temperatures(self):
@@ -356,8 +380,10 @@ class ShaderFormTests(unittest.TestCase):
         # white point 50 + 0.001. Grey 0.18 must land on the Narkowicz curve, not on sRGB.
         P = G.PARAMS["aces_pack"]["value"]
         x = 0.18
-        want = (x * (P[0] * x + P[1])) / (x * (P[2] * x + P[3]) + 0.14)
+        # Independent stored-coefficient form after cancelling the common upload scale.
+        want = (x * (P[0] * x + P[1])) / (x * (P[2] * x + P[3]) + 1.0)
         self.assertAlmostEqual(G.aces_curve((x,))[0], want, places=6)
+        self.assertAlmostEqual(G.aces_curve((0.18,))[0], 0.2668989, places=5)
 
     def test_aces_clamps_at_white_point_plus_epsilon(self):
         out = G.aces_curve((100.0,))
@@ -390,10 +416,10 @@ class EndToEndTests(unittest.TestCase):
             for i in range(3):
                 self.assertLess(abs(out[i] - px[i]) * 255, 4.0, msg=f"{name} channel {i}")
 
-    def test_neutral_code_brightens_when_the_input_is_scene_linear(self):
+    def test_skipping_the_screenshot_inverse_changes_the_output(self):
         """The trap: a preview that feeds display values in as if they were linear light."""
         out = G.grade_code((0.25, 0.25, 0.25), NEUTRAL, undo_existing_curve=False)
-        self.assertGreater(out[0], 0.35)
+        self.assertLess(out[0], 0.245)
 
     def test_apex_look_moves_colour_the_expected_way(self):
         px = (0.45, 0.45, 0.45)

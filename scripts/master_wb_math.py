@@ -41,6 +41,11 @@ import sys
 import zipfile
 from pathlib import Path
 
+if __package__:
+    from .grade_reference import band_tint_rgb, hsv_to_rgb, luma601
+else:
+    from grade_reference import band_tint_rgb, hsv_to_rgb, luma601
+
 ROOT = Path(__file__).resolve().parent.parent
 SPLITS = ROOT / "workspace" / "apk" / "splits"
 X = ROOT / "workspace" / "apk" / "x"
@@ -175,10 +180,6 @@ def cct_to_rgb(kelvin: float, co: dict) -> tuple[float, float, float]:
     return cl(r), cl(g), cl(b)
 
 
-def luma601(c):
-    return f32(f32(f32(0.299 * c[0]) + f32(0.587 * c[1])) + f32(0.114 * c[2]))
-
-
 def white_balance(kelvin: float, coeffs: dict):
     """ApplyMasterOnRuntimeData's white-balance factor: wb.rgb / L601(wb)."""
     cct = wb_remap(kelvin)
@@ -188,24 +189,11 @@ def white_balance(kelvin: float, coeffs: dict):
 
 
 # --------------------------------------------------------------------------- panel -> key
-def hsv_to_rgb(h: float, s: float, v: float = 1.0):
-    """Unity Color.HSVToRGB(h, s, v) with hdr=true (E-0157): no clamp on the way out."""
-    h = (h % 1.0) * 6.0
-    i = int(h // 1)
-    fr = h - i
-    i %= 6
-    p = v * (1 - s)
-    q = v * (1 - s * fr)
-    t = v * (1 - s * (1 - fr))
-    return [(v, t, p), (q, v, p), (p, v, t), (p, q, v), (t, p, v), (v, p, q)][i]
-
-
 def band_key(hue, tint, bri, sat, *, zone: bool):
     """ColorKey.GetRuntimeKeyValue: (1+bri) * colour * (L601(colour) if zone)."""
     col = hsv_to_rgb(hue, tint)
     if zone:
-        l = luma601(col)
-        col = tuple(f32(c * l) for c in col)
+        col = band_tint_rgb(col)
     g = f32(1.0 + bri)
     return tuple(f32(c * g) for c in col), sat
 
@@ -216,7 +204,7 @@ def apply_master(band, master, wb):
     mg = f32(1.0 + master[1])          # master = (colour, brightness, saturation)
     msat = master[2]
     out = tuple(f32(f32(f32(rgb[i] * master[0][i]) * mg) * wb[i]) for i in range(3))
-    return out, f32(f32(sat + msat) - f32(1.0))
+    return out, f32(sat + f32(msat - 1.0))
 
 
 def keylerp(r0, r1, r2, r3, lo=0.0):
@@ -243,13 +231,17 @@ def parse_code(code: str):
 def uniforms(values, temperature, coeffs, with_wb=True):
     v = values
     # ApplyMasterOnRuntimeData's master inputs: colour, brightness (+0x20), saturation (+0x24)
-    mcol = hsv_to_rgb(v[6] / 1000.0, v[7] / 1000.0)
-    m = (mcol, v[8] / 1000.0, v[9] / 1000.0)
+    def load_group(base):
+        return [f32(f32(raw) / 1000.0) for raw in v[base:base + 4]]
+
+    h, tint, bri, sat = load_group(6)
+    m = (hsv_to_rgb(h, tint), bri, sat)
     wb = white_balance(temperature, coeffs)[2] if with_wb else (1.0, 1.0, 1.0)
     W = []
     for base in (10, 14, 18):
-        h, tint, bri, sat = (v[base + k] / 1000.0 for k in range(4))
-        bk = band_key(h, tint, bri, sat, zone=True)
+        h, tint, bri, sat = load_group(base)
+        # E-0326: ConstrainValue's receivers are the bands, not Simple.
+        bk = band_key(h, tint, min(1., max(-1., bri)), min(2., max(0., sat)), zone=True)
         W.append(apply_master(bk, m, wb))
     k0 = list(W[0][0]) + [W[0][1]]
     k1 = [f32(W[1][0][i] - W[0][0][i]) for i in range(3)] + [f32(W[1][1] - W[0][1])]
