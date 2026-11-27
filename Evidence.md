@@ -7015,3 +7015,112 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Location**: E-0103 VAs `0x9a10570`–`0x9a10574`
 - **Interpretation**: Neither condition holds, so the footage says nothing for or against E-0103. A useful test would be the owner capturing one night TDM/INF match at Very High or Max next to the same scene at High on this GT50.
 - **Relates to**: Q-6; E-0103, E-0384
+
+### E-0388: Code testing Part 1 shows the owner importing `0_1_974_1074_1084_1094_0_232_403_1531_250_169_552_1175_0_0_0_1000_0_0_0_1000` into Graphic Style Custom 2 at t ≈ 60 s, with the toast "Successfully applied."
+- **Date**: 2026-11-27
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: owner video G4Xz7VuuHNI (KuletXCore, "Code testing part 1"), chunks under `evidence/media/owner-video-code-testing-part-1-G4Xz7VuuHNI-3152x1440p59.94/` (commit `524577f`); joined `.mp4` SHA-256 `06da1b24ee4e2e1291e6b29ce7b71cf14e281739ba1da89802fd4a7d8b7d99d5` (matches `SHA256SUMS`)
+- **Method**: Joined the chunks into `workspace/video/` and checked the SHA-256. `ffmpeg -vf fps=1/5 -pix_fmt rgb24` gave 53 stills (Part 1, t = 0, 5, … 260 s) and 100 stills (Part 2, t = 0 … 495 s), viewed as 6-wide montages and as full-resolution crops of the text fields. No frames committed.
+- **Observation**: At t ≈ 55 s the Android clipboard panel over the "Enter the Share code" field lists four codes; the fourth is `0_1_974_1074_1084_1094_0_232_403_1531_250_169_552_1175_0_0_0_1000_0_0_0_1000` (wrapped over three lines). At t ≈ 60 s the Graphic Style dialog (CUSTOM 1 to CUSTOM 5, CUSTOM 2 highlighted) shows that string in the share-code field, next to APPLY, and a "Successfully applied." toast over the CUSTOM 2 tile. The transcription below was read from the 3152×1440 frame; every digit is legible. It is the candidate code the owner said he would test. Later in Part 1 the same field holds other codes (t ≈ 130 s: `7_1_30_300_1000_1500_176_130_240_1000_190_130_-40_980_131_310_220_1020_0_0_0_1000`; t ≈ 220 s: a `0_1_30_300_1000_1500_…_1000` code). Part 1's gameplay is an MP match on a daytime map.
+- **Location**: Part 1 stills f012 (t ≈ 55 s) and f013 (t ≈ 60 s); share-code field and CUSTOM 2 tile
+- **Excerpt**:
+  ```
+  t≈60 s  field: 0_1_974_1074_1084_1094_0_232_403_1531_250_169_552_1175_0_0_0_1000_0_0_0_1000
+          toast: Successfully applied.   (over CUSTOM 2)
+  ```
+- **Interpretation**: The code entered is the candidate exactly, and the UI accepted it into Custom 2. The toast says the import succeeded; it does not show whether the match renderer picked the new values up (the owner says it did not until Part 2; E-0389). Part 1 also imports other codes later, so the slot's final value at the end of Part 1 is not necessarily this code.
+- **Relates to**: Q-1; E-0063, E-0064, E-0389
+
+### E-0389: In Part 2 the candidate code is imported again from the pause menu at t ≈ 452 s, two "Failed to join the match. Waiting timeout." dialogs follow, and the first gameplay frame after them (t ≈ 464.5 s) is visibly re-graded
+- **Date**: 2026-11-27
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: owner video ga0q-ObB-NQ (KuletXCore, "Code testing part 2"), chunks under `evidence/media/owner-video-code-testing-part-2-ga0q-ObB-NQ-3152x1440p58/` (commit `76022af`); joined `.mp4` SHA-256 `6cd2617ddf912a971f2da5c9e4bc9068984328c7d6a0af3ae49883cab2e1500c` (matches `SHA256SUMS`)
+- **Method**: Joined the chunks into `workspace/video/` and checked the SHA-256. `ffmpeg -vf fps=1/5 -pix_fmt rgb24` gave 53 stills (Part 1, t = 0, 5, … 260 s) and 100 stills (Part 2, t = 0 … 495 s), viewed as 6-wide montages and as full-resolution crops of the text fields. No frames committed. Part 2 was re-sampled at 1 fps over t = 430–479 s and at 4 fps over t = 460–465.75 s (`ffmpeg -ss 430 -t 50 -vf fps=1`, `-ss 460 -t 6 -vf fps=4`), and measured with `scripts/video_frame_stats.py --crop 300,150,1800,700` (a 1500×550 wall region left of the Customize Color panel and clear of the HUD). Timestamps are output-time of the sampler (±0.5 s at 1 fps, ±0.25 s at 4 fps).
+- **Observation**: Part 2 is Training Mode (practice range, warehouse map) with the HUD timer counting down from 20:00. At t ≈ 445 s the pause menu opens; Settings > Audio and Graphics > MP Mode Graphic Style follows; at t ≈ 452–455 s the clipboard is opened and the share-code field shows `0_1_974_1074_1084_1094_0_232_403_1531_250_169_552_1175_0_0_0_1000_0_0_0_1000`. At t ≈ 457 s and again at t ≈ 462 s an "Attention" dialog reads "Failed to join the match. Waiting timeout." with QUIT GAME and RETRY. Between them (t ≈ 469 s at 1 fps) a confirmation dialog warns that the action overwrites the current custom style. At 4 fps, frames to t = 464.25 s are dialogs (mean `Y'` 41–45 in the wall crop); the frame at t = 464.5 s is gameplay facing the same brick wall as at t = 430–435 s, and it is brighter and redder (E-0390). Before t ≈ 445 s, this wall view had been unchanged over stills taken while the Customize Color panel was open.
+- **Location**: Part 2, 1 fps re-sample t = 430–479 s (stills s16–s35) and 4 fps re-sample t = 460–465.75 s (z01–z24); HUD timer 12:53 before, 12:18 after
+- **Interpretation**: Observation: the visible change follows an import plus a match-join timeout and RETRY, not a new match start or respawn. Interpretation (unconfirmed): the in-match post-effect may pick up an imported plan only when the match scene's camera or post-effect chain is re-initialised (for example by this reconnect path), which would fit the owner's report that the Part 1 import showed no effect in Part 1. E-0210 places the Graphic Style apply on the match path; whether a reconnect calls it was not read. Part 2 also has the live Customize Color panel open at times, so a slider change in the panel cannot be fully ruled out as part of the change.
+- **Relates to**: Q-1, Q-6; E-0210, E-0388, E-0390
+
+### E-0390: Same-view wall crop in Part 2: after the switch at t ≈ 464.5 s, mean luma rises from 88.6 to 117–119, saturation from 0.154 to 0.19, R−G from −0.4 to +7–8 and B−G from −0.7 to +9–10
+- **Date**: 2026-11-27
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: owner video ga0q-ObB-NQ (KuletXCore, "Code testing part 2"), chunks under `evidence/media/owner-video-code-testing-part-2-ga0q-ObB-NQ-3152x1440p58/` (commit `76022af`); joined `.mp4` SHA-256 `6cd2617ddf912a971f2da5c9e4bc9068984328c7d6a0af3ae49883cab2e1500c` (matches `SHA256SUMS`)
+- **Method**: Part 2 was re-sampled at 1 fps over t = 430–479 s and at 4 fps over t = 460–465.75 s (`ffmpeg -ss 430 -t 50 -vf fps=1`, `-ss 460 -t 6 -vf fps=4`), and measured with `scripts/video_frame_stats.py --crop 300,150,1800,700` (a 1500×550 wall region left of the Customize Color panel and clear of the HUD). Timestamps are output-time of the sampler (±0.5 s at 1 fps, ±0.25 s at 4 fps). Luma is Rec.709 `Y'` on full-range PNG values.
+- **Observation**: Before (t = 430–435 s, six 1 fps stills, HUD 12:53): `Y'` mean 88.5–88.6, p1 16.1–16.4, p50 77.4–77.7, p99 164.5–164.8, `Y' >= 235` 0.29%, saturation 0.154, R−G −0.38 to −0.47, B−G −0.63 to −0.73. After (t = 464.5–469 s, same wall, HUD 12:18): `Y'` mean 117.3–118.8, p1 19.7–21.3, p50 108.8–116.3, p99 184.9–185.3, `Y' >= 235` 0.29–0.30%, saturation 0.187–0.195, R−G +6.9 to +8.0, B−G +9.1 to +9.9. Visually the whitewashed brick turns pinkish and the blue-painted lower wall turns violet-blue; the shadowed doorway at left turns warm red-brown. Within each group the numbers vary by under 1.5 codes (static view).
+- **Location**: `video_frame_stats.py --crop 300,150,1800,700` over 1 fps stills s01–s06 and s35–s39, 4 fps frames z19–z24
+- **Interpretation**: The grade after the switch lifts mid-tones by about 30 codes with p1 and p99 moving much less (+4, +20), adds saturation, and pushes both red and blue up relative to green (a magenta direction). The view and the HUD match, so scene content is not the cause; the unknown is the grade in force before the switch (Part 1 and Part 2 import several codes). Values come through YouTube's 8-bit 4:2:0 encode, so single-code differences are noise.
+- **Relates to**: Q-6; E-0389, E-0391
+
+### E-0391: Run through `grade_reference.py` on the pre-switch wall crop, the candidate code predicts the luma lift and the red shift seen at t ≈ 464.5 s but a green-over-blue shift the footage does not show
+- **Date**: 2026-11-27
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: owner video ga0q-ObB-NQ (KuletXCore, "Code testing part 2"), chunks under `evidence/media/owner-video-code-testing-part-2-ga0q-ObB-NQ-3152x1440p58/` (commit `76022af`); joined `.mp4` SHA-256 `6cd2617ddf912a971f2da5c9e4bc9068984328c7d6a0af3ae49883cab2e1500c` (matches `SHA256SUMS`); model `scripts/grade_reference.py` (repo HEAD `67c4e7d`)
+- **Method**: Part 2 was re-sampled at 1 fps over t = 430–479 s and at 4 fps over t = 460–465.75 s (`ffmpeg -ss 430 -t 50 -vf fps=1`, `-ss 460 -t 6 -vf fps=4`), and measured with `scripts/video_frame_stats.py --crop 300,150,1800,700` (a 1500×550 wall region left of the Customize Color panel and clear of the HUD). Timestamps are output-time of the sampler (±0.5 s at 1 fps, ±0.25 s at 4 fps). New option: `video_frame_stats.py --grade-code 0_1_974_1074_1084_1094_0_232_403_1531_250_169_552_1175_0_0_0_1000_0_0_0_1000 --model-step 10` box-averages the crop by 10 and passes each pixel through `grade_code()` (undo the frame's ACES, grade, re-apply), treating the pre-switch frame as ungraded. As a reference, the all-neutral code `0_1_0_330_660_1000_0_0_0_1000_0_0_0_1000_0_0_0_1000_0_0_0_1000` on the post-switch crop moves R−G by +3.4 and B−G by +2.3 (the shipped white-balance term), so casts under about 3 codes are inside the model's own offset.
+- **Observation**: On still s03 (before): measured (10× box-averaged) `Y'` 88.5, p50 77.0, sat 0.152, R−G −0.46, B−G −0.72; model after `Y'` 115.9, p50 106.0, p1 23.3, p99 193.1, sat 0.217, R−G +12.4, B−G −9.8. Measured after (E-0390): `Y'` 117.3–118.8, p50 108.8–116.3, p1 19.7–21.3, p99 ≈ 185, sat 0.187–0.195, R−G +6.9 to +8.0, B−G +9.1 to +9.9.
+- **Location**: `video_frame_stats.py --grade-code` output on s03 and s38
+- **Interpretation**: Luma lift (+27 predicted, +29 to +30 measured) and the sign of the red shift agree; saturation agrees in direction (+0.065 predicted, +0.035 to +0.04 measured). The blue-vs-green cast has the opposite sign: the model's lime Master/Dark key lowers B relative to G, the footage raises it. Possible reasons, none tested: the pre-switch grade was not neutral (another imported code, so the change is a difference of two grades), Part 2's live Customize Color panel state, or a model error in how the lime key composes. This is a qualitative check through an 8-bit re-encode with an unknown baseline, not an L4 calibration.
+- **Relates to**: Q-6; E-0388, E-0390; docs/GRADE_REFERENCE.md
+
+### E-0392: Part 1's clipboard also holds two deliberately malformed codes, one with `2001` and one with `abc` in field 10; their import result is not visible in the sampled stills
+- **Date**: 2026-11-27
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: owner video G4Xz7VuuHNI (KuletXCore, "Code testing part 1"), chunks under `evidence/media/owner-video-code-testing-part-1-G4Xz7VuuHNI-3152x1440p59.94/` (commit `524577f`); joined `.mp4` SHA-256 `06da1b24ee4e2e1291e6b29ce7b71cf14e281739ba1da89802fd4a7d8b7d99d5` (matches `SHA256SUMS`)
+- **Method**: Joined the chunks into `workspace/video/` and checked the SHA-256. `ffmpeg -vf fps=1/5 -pix_fmt rgb24` gave 53 stills (Part 1, t = 0, 5, … 260 s) and 100 stills (Part 2, t = 0 … 495 s), viewed as 6-wide montages and as full-resolution crops of the text fields. No frames committed.
+- **Observation**: At t ≈ 55 s the clipboard list over the share-code field shows `0_1_30_300_1000_1500_176_130_240_2001_190_130_-40_980_131_310_220_1020_0_0_0_1000` and a copy with `abc` in place of `2001` (the second is partly cut off at the panel edge; the `abc` field and the following `_130_` are legible), next to a third copy with `1000` in that place. The 5 s stills don't show an error toast for either.
+- **Location**: Part 1 still f012 (t ≈ 55 s), clipboard panel
+- **Interpretation**: These look like the owner's T-20b bad-field tests (out-of-range saturation and a non-numeric field). The outcome needs the frames right after each APPLY, which this 5 s sampling misses; a finer pass over Part 1 could answer T-20b's first two items.
+- **Relates to**: Q-1; T-20b, issue #72; E-0388
+
+### E-0393: The owner's GT50 MAX video is 8-bit SDR BT.709 VP9 like the Low one, has no burnt-in quality label, shows Graphic Quality `MAX` in Settings at t ≈ 20 s, and is daytime MP only
+- **Date**: 2026-11-27
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: owner video 7t6NfqNcLSw (KuletXCore, "Infinix GT50 Pro Max gameplay Codm"), chunks under `evidence/media/owner-video-gt50-max-quality-7t6NfqNcLSw-3152x1440p59.94/` (commit `67c4e7d`); joined `.mp4` SHA-256 `38bd700011db7303de67e68264bfc6488520b7be3cc888b5ad8cd0cb4f353054` (matches `SHA256SUMS`)
+- **Method**: Joined the chunks into `workspace/video/` and checked the SHA-256. `ffprobe` 7.1 on the video stream; `ffmpeg -vf fps=1/10 -pix_fmt rgb24` gave 40 stills (t = 0 … 390 s), viewed as a montage and full-resolution crops. No frames committed.
+- **Observation**: Stream: `vp9` Profile 0, `yuv420p`, `color_range=tv`, `bt709` space/transfer/primaries, 3152×1440, 60000/1001 fps, 23,963 frames, 399.782 s, ~10.58 Mb/s (Low clip: 13.47 Mb/s, E-0384). At t = 20 s Settings > Audio and Graphics > MP Mode shows `GRAPHIC QUALITY` set to `MAX` and the frame-rate row; gameplay stills carry only the CODM logo bottom-left, with no `GRAPHIC QUALITY: …` label (the Low clip had one). Gameplay is a daytime MP Hardpoint match on a desert map (minimap labels such as `BRANCH ROAD`, `WAREHOUSE`, `WHITE WAREHOUSE`, `BARRACKS HUT`), then MVP and VICTORY screens. A Customize Color panel (`Config #1`) and a "Confirm to save current configuration?" dialog appear at t ≈ 100–110 s and t ≈ 160 s. No share code is visible.
+- **Location**: still times above; `ffprobe -show_streams`
+- **Interpretation**: The MAX setting is backed by the Settings screen. The Customize Color panel is open during the match, so the colour state is not neutral and is unknown; the Low and MAX clips are also different maps. Any grade difference between the two clips mixes quality tier, map, and custom colour values.
+- **Relates to**: Q-6; E-0384
+
+### E-0394: GT50 MAX daytime MP stills are warmer and more saturated than GT50 Low (median sat 0.37 vs 0.27, R−G +14 vs −0.5, B−G −23 vs +0.5), with similar black level, fewer clipped highlights and no visible banding; render scale is again unreadable
+- **Date**: 2026-11-27
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: owner video 7t6NfqNcLSw (KuletXCore, "Infinix GT50 Pro Max gameplay Codm"), chunks under `evidence/media/owner-video-gt50-max-quality-7t6NfqNcLSw-3152x1440p59.94/` (commit `67c4e7d`); joined `.mp4` SHA-256 `38bd700011db7303de67e68264bfc6488520b7be3cc888b5ad8cd0cb4f353054` (matches `SHA256SUMS`)
+- **Method**: As E-0393, then `scripts/video_frame_stats.py --crop 900,250,2250,1100` (E-0385's crop) on 24 gameplay stills (f005–f010, f013–f015, f018–f020, f022–f028, f030–f034; menus, panels and end screens left out). Compared with the medians in E-0385/E-0386.
+- **Observation**: MAX median (min–max) vs Low median: `Y'` mean 110.8 (47.4–159.5) vs 130.7; p1 17.2 (9.0–47.5) vs 22.0; p99 228.2 (197.7–244.8) vs 242.6; `Y' <= 16` 0.77% vs 0.45%; `Y' >= 235` 0.61% (max 7.5%) vs 2.4% (max 29%); saturation 0.371 (0.251–0.629) vs 0.265; R−G +14.4 (+3.5 to +27.6) vs −0.5; B−G −22.6 (−47.3 to +0.5) vs +0.5. Distinct `Y'` codes 255–256 per crop (no gaps). Laplacian variance 173 vs 138; round-trip residual at s = 0.9/0.75/0.5: 0.95/1.46/2.84 vs 0.82/1.29/2.62, again falling smoothly with no knee.
+- **Location**: `video_frame_stats.py` output over the 24 stills
+- **Interpretation**: Every MAX still has a yellow-orange cast (R up, B down against G) that the Low clip lacks; with a desert map and a non-default Customize Color state (E-0393) this cannot be assigned to the quality tier. Fewer clipped highlights and slightly more fine detail on MAX fit a richer tone path but also the different scenes and a lower bitrate. No 8-bit banding is visible; encoder noise would hide LUT-step banding anyway. A same-map, same-code Low/MAX pair is still needed for Q-6.
+- **Relates to**: Q-6; E-0385, E-0386, E-0393
+
+### E-0395: The GT50 MAX video can't test E-0103's night-mode cap: it is MAX but daytime MP Hardpoint, not night TDM/INF or BR_CAT
+- **Date**: 2026-11-27
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: owner video 7t6NfqNcLSw (KuletXCore, "Infinix GT50 Pro Max gameplay Codm"), chunks under `evidence/media/owner-video-gt50-max-quality-7t6NfqNcLSw-3152x1440p59.94/` (commit `67c4e7d`); joined `.mp4` SHA-256 `38bd700011db7303de67e68264bfc6488520b7be3cc888b5ad8cd0cb4f353054` (matches `SHA256SUMS`); A-1 analysis in E-0103
+- **Method**: Compared the mode and quality seen in E-0393 with E-0103's branch.
+- **Observation**: The quality is `MAX` (level ≥ 5, so the first condition holds) but every gameplay still is daytime MP Hardpoint; no night map appears. E-0103 caps only in `EGAME_MODE_PVP_NIGHT_TDM`, `EGAME_MODE_PVP_NIGHT_INF` and `EGAME_MODE_PVP_BR_CAT`.
+- **Location**: E-0103 VAs `0x9a10570`–`0x9a105bc`
+- **Interpretation**: The mode condition fails, so this footage neither supports nor refutes E-0103. A night TDM/INF match at MAX on the GT50, next to the same night scene at High, would test it.
+- **Relates to**: Q-6; E-0103, E-0387, E-0393
