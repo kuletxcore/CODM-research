@@ -6119,3 +6119,39 @@ The section-wide `STRB [xN, #0x930]` scan finds 77 sites; exactly one lies in th
 - **Location**: A-2 clamp path `0x52dc5c0..0x52dc60c`; wrappers above
 - **Interpretation**: E-0157's three boundary rules and E-0424's `hdr=true` flag are not A-1-only assumptions. Together with E-0431's eight-sector parity, the two builds' entire colour-key `HSVToRGB` path is the same at L3. White balance, exposure, ACES and display transfer remain separate stages, so this still does not claim an L4 picture match (E-0209, E-0217).
 - **Relates to**: H-2, Q-5; E-0157, E-0209, E-0217, E-0424, E-0431; issue #214
+
+
+### E-0433: A-2's `RGBToHSV` main body implements the same float32 inverse as A-1's, despite a different branch layout and store ordering
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model)
+- **Level**: L3
+- **Status**: supported
+- **Confidence**: high for the two shipped method bodies and the 4,139 deterministic RGB cases; the conclusion is instruction/output parity, not an L4 same-device picture match.
+- **Question**: Q-5 / H-2, Q-1 / H-1; T-85
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`), A-1.9 `global-metadata.dat` (`4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4`); A-2.7 `libunity.so` (`4e2e723da70deefb2cb986375645ae2fcab47343472cb7fdfcb49077b4919111`), A-2.6 `global-metadata.dat` (`0f4546625b24f33493ae83f7b2c37ed639eb72f4e3b8535619814db0e9f32ff5`).
+- **Method**: `scripts/crossbuild_rgbtohsv.py` resolves `RGBToHSV` from each build's own 42-byte metadata method rows, reads the 320-byte body through `scripts/crossbuild_sharecode.py`'s per-build ELF/page reader (A-2 XOR/relocation rules E-0061/E-0207/E-0425), and disassembles it with Capstone 5.0.7. A small float32 interpreter follows `fcmp`, `fcsel`, `fsub/fadd/fdiv`, `fmov`, `movi`, `str` and conditional branches; outputs H/S/V are read from the `x1/x2/x3` store pointers. It compares A-1, A-2 and `scripts/brcolorlab_state_audit.py::unity_rgb_to_hsv` (E-0160's exact A-1 mirror) on 125 grid points, the eight H-2 swatches, a 1,001-step hue sweep at four tints, and named boundary cases. `--selftest` checks float32/flag/target helpers and the model without game files. No shader, LUT, asset pack, screenshot or game process is used.
+- **Observation**: A-1's method row resolves to `0xaa46548` and A-2's to `0x52dc274`; both bodies are leaf methods of exactly 320 bytes. A-2 moves the zero-V and zero-delta exits later, inverts two `b.ne`/`b.eq` tests and uses different join blocks, but keeps the same dominant-channel chain (`b > g && b > r`, else `g > r`, else red), the same `min`/`delta` arithmetic, the same hue offsets 0/2/4, the same `/6` normalisation and the same `h < 0 -> h += 1` tail. All 4,139 cases produce identical H/S/V to `<1e-6` in A-1, A-2 and the model. The eight swatch RGB keys reopen as H = 0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875 with S = V = 1 in both builds.
+- **Location**: A-1 `0xaa46548..0xaa46688`; A-2 `0x52dc274..0x52dc3b4`
+- **Excerpt**:
+  ```
+  A-1 RGBToHSV 0xaa46548 / helper 0xaa46688; A-2 RGBToHSV 0x52dc274 / helper 0x52dc3b4
+  main body: 4139 cases, helper body: 4139 cases; A-1 == A-2 == A-1 float32 model
+  Hue 1000 wrap: RGB (1.0, 0.5, 0.5) -> (0.0, 0.5, 1.0) in A-1, A-2 and model
+  Tint 0:       RGB (1.0, 1.0, 1.0) -> (0.0, 0.0, 1.0) in A-1, A-2 and model
+  ```
+- **Interpretation**: E-0431/E-0432 established forward `HSVToRGB` parity; this entry establishes the inverse half. A Garena colour key is not reopened through a rotated or biased hue wheel, so a web port can use one shared `RGBToHSV` and does not need an A-2-specific hue/saturation readback. The codegen differences are branch scheduling only. This remains L3: it does not claim that a live device's whole colour pipeline or display transfer matches.
+- **Relates to**: H-2, H-1, Q-5, Q-1; E-0043, E-0061, E-0160, E-0161, E-0204, E-0207, E-0253, E-0268, E-0324 (PR #183), E-0424, E-0425, E-0431, E-0432; issue #216
+
+### E-0434: A-2's private `RGBToHSVHelper` also matches A-1, preserving hue-1.0 wrap, achromatic `S=0` and the Customize Colour raw Hue/Tint readback
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model)
+- **Level**: L3
+- **Status**: supported
+- **Confidence**: high for the two shipped helper bodies and the same 4,139 derived helper inputs; caller-side UI policy remains E-0160/E-0268's L3/L2 scope.
+- **Question**: Q-5 / H-2, Q-1 / H-1; T-85
+- **Artifact**: A-1.10 / A-2.7 `libunity.so` and A-1.9 / A-2.6 `global-metadata.dat` (hashes in E-0433).
+- **Method**: The same `scripts/crossbuild_rgbtohsv.py` resolves `RGBToHSVHelper` from each build's metadata rows, asserts a 112-byte leaf body, and interprets its float32 instructions with `(hueOffset, maxChannel, c1, c2)` inputs derived from each RGB case's dominant channel. The A-1 helper body at `0xaa46688` defines that mapping: blue/green/red dominants pass offsets 4/2/0, `delta = max - min(c1,c2)`, `S = delta/max`, `H = ((c1-c2)/delta + offset)/6`, then `H += 1` if negative. Both helpers are compared with each other and with `unity_rgb_to_hsv` on the full case set; `--selftest` verifies the mapping and the wrap/achromatic model without game files.
+- **Observation**: A-1's helper resolves to `0xaa46688` and A-2's to `0x52dc3b4`; both are 112-byte leaf methods. A-2 branches to a shared `str s0,[x1]; ret` epilogue and zeros `d1` on a different path, but uses the same `fcmp s1,#0` zero-V exit, `fcsel`-based `min(c1,c2)`, `d/max` saturation, offset, `/6`, and `h < 0` correction. All 4,139 helper cases match A-1, A-2 and the main-body model to `<1e-6`. Hue 1000 (`H=1.0`, `S=0.5`) yields RGB `(1,0.5,0.5)` and reopens as `(0,0.5,1)`; Tint 0 yields `(1,1,1)` and reopens as `(0,0,1)` in both builds.
+- **Location**: A-1 `0xaa46688..0xaa466f8`; A-2 `0x52dc3b4..0x52dc424` (immediately before the 3-argument `HSVToRGB` wrapper at `0x52dc424`)
+- **Interpretation**: The Garena build has no second, divergent inverse helper that could make `OnColorProfileChange` or `SaveColorKeyToPrefs` export a different raw Hue/Tint pair from the same RGB key. Together with E-0433 and E-0431/E-0432, the entire colour-key `HSVToRGB` / `RGBToHSV` round trip is build-independent at L3. It does not re-test E-0160's UI `S >= 0.01` clamp, E-0268's `0_9` drift, or any live-game behaviour; those remain owner integration/L4 questions.
+- **Relates to**: H-2, H-1, Q-5, Q-1; E-0160, E-0161, E-0253, E-0268, E-0424, E-0431, E-0432, E-0433; issue #216
