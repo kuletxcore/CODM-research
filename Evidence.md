@@ -6080,3 +6080,42 @@ The section-wide `STRB [xN, #0x930]` scan finds 77 sites; exactly one lies in th
   ```
 - **Interpretation**: A-2 does not introduce a Garena-specific narrower whitespace table. The two builds are semantically identical at the control-flow level; only the IL2CPP codegen differs (a fused conditional compare vs separate branches). PR #195's L2 residual remains: neither body's runtime Unicode-category table bytes were read this session, so the exact per-codepoint category assignment is still L2, while the decision shape is L3. For a web port, the same explicit .NET-table whitespace class is correct for both builds.
 - **Relates to**: H-1, Q-1; E-0151, E-0207, E-0425, E-0426; PR #195 (branch-local E-0324/E-0325); issue #212
+
+
+### E-0431: A-2's 4-argument `HSVToRGB` body produces the same eight-sector hue wheel as A-1's shipped body and the reference model, despite a different register/prologue layout
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model)
+- **Level**: L3
+- **Status**: supported
+- **Question**: Q-5, H-2; T-84
+- **Artifact**: A-1.10 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); A-2.7 `libunity.so` (`4e2e723da70deefb2cb986375645ae2fcab47343472cb7fdfcb49077b4919111`)
+- **Method**: `scripts/crossbuild_hsv_sectors.py` reuses PR #183 / E-0324's float32 A-1 sector emulator (adapted to `scripts/crossbuild_sharecode.py`'s per-build ELF/page reader) and adds an independent interpreter for A-2's 4-argument body. Both bodies are disassembled with Capstone 5.0.7, every arithmetic/branch instruction is followed in float32, and the eight canonical half-sector hues and the eight H-2 swatch hues are compared with each other and with `scripts/grade_reference.py`'s `hsv_to_rgb`. `--selftest` checks the float32/flag/target helpers without game files. No shader, LUT, asset pack or screenshot is read.
+- **Observation**: A-1's shipped body at `0xaa46700` and A-2's at `0x52dc42c` both emit the stock wheel for sectors -1..6: `(1,0,0.5)`, `(1,0.5,0)`, `(0.5,1,0)`, `(0,1,0.5)`, `(0,0.5,1)`, `(0.5,0,1)`, `(1,0,0.5)`, `(1,0.5,0)`. The eight H-2 swatch hues (raw 0, 125, 250, ... 875) also match: red `(1,0,0)`, orange `(1,0.75,0)`, yellow `(0.5,1,0)`, lime `(0,1,0.25)`, cyan `(0,1,1)`, blue `(0,0.25,1)`, purple `(0.5,0,1)`, magenta `(1,0,0.75)`. A-2 uses `s9/s12/s13` and `s10/s11/s8` where A-1 uses `s0..s5`, and a `ccmp`-free straight-line dispatch, but all eight rows agree to `<1e-6` with A-1 and with `grade_reference.hsv_to_rgb`.
+- **Location**: A-1 `0xaa46700..0xaa46930`; A-2 `0x52dc42c..0x52dc638`
+- **Excerpt**:
+  ```
+  sector  A-1 shipped          A-2 shipped          model                match
+      -1  (1.0, 0.0, 0.5)      (1.0, 0.0, 0.5)      (1.0, 0.0, 0.5)      ok
+       0  (1.0, 0.5, 0.0)      (1.0, 0.5, 0.0)      (1.0, 0.5, 0.0)      ok
+       1  (0.5, 1.0, 0.0)      (0.5, 1.0, 0.0)      (0.5, 1.0, 0.0)      ok
+       2  (0.0, 1.0, 0.5)      (0.0, 1.0, 0.5)      (0.0, 1.0, 0.5)      ok
+       3  (0.0, 0.5, 1.0)      (0.0, 0.5, 1.0)      (0.0, 0.5, 1.0)      ok
+       4  (0.5, 0.0, 1.0)      (0.5, 0.0, 1.0)      (0.5, 0.0, 1.0)      ok
+       5  (1.0, 0.0, 0.5)      (1.0, 0.0, 0.5)      (1.0, 0.0, 0.5)      ok
+       6  (1.0, 0.5, 0.0)      (1.0, 0.5, 0.0)      (1.0, 0.5, 0.0)      ok
+  ```
+- **Interpretation**: E-0324 established the A-1 wheel from the binary and E-0424 established `hdr=true` wrapper parity; this entry closes the A-2 half of Q-5/H-2. The Garena build has no rotated, biased or permuted hue table — a web port needs one plain `HSVToRGB`, not a build-specific swatch table. The different IL2CPP register allocation and prologue are codegen, not colour maths. This is an L3 instruction comparison, not an L4 same-device picture match.
+- **Relates to**: H-2, Q-5; E-0044, E-0157, E-0205, E-0206, E-0223, E-0324 (PR #183), E-0424; issue #214
+
+### E-0432: A-2's `HSVToRGB` also preserves Tint 0 white, out-of-range black arms and the `hdr=true` 3-argument wrapper
+- **Date**: 2026-11-26
+- **Contributor**: Arena Agent Mode (Arena coding agent + model)
+- **Level**: L3
+- **Status**: supported
+- **Question**: Q-5, H-2; T-84
+- **Artifact**: A-1.10 `libunity.so`; A-2.7 `libunity.so` (hashes in E-0431)
+- **Method**: The same `scripts/crossbuild_hsv_sectors.py` interpreter runs both bodies at `S=0`, raw hue `1167` and raw hue `-167`, and reads the first instruction word of each 3-argument wrapper. The raw MOVZ `mov w1,#1` encoding is checked against E-0424's wrapper VAs; no game code is executed.
+- **Observation**: Both builds return `(1,1,1)` at `S=0` for any hue, `(0,0,0)` at hue `1167/1000` and `-167/1000`, and their 3-argument wrappers are exactly `mov w1,#1; b <4-arg>` at A-1 `0xaa466f8 -> 0xaa46700` and A-2 `0x52dc424 -> 0x52dc42c`. A-2's `hdr=false` clamp path (`fcsel` to `[0,1]`) is present but is bypassed whenever the wrapper's `w1=1` is used, exactly as in A-1.
+- **Location**: A-2 clamp path `0x52dc5c0..0x52dc60c`; wrappers above
+- **Interpretation**: E-0157's three boundary rules and E-0424's `hdr=true` flag are not A-1-only assumptions. Together with E-0431's eight-sector parity, the two builds' entire colour-key `HSVToRGB` path is the same at L3. White balance, exposure, ACES and display transfer remain separate stages, so this still does not claim an L4 picture match (E-0209, E-0217).
+- **Relates to**: H-2, Q-5; E-0157, E-0209, E-0217, E-0424, E-0431; issue #214
