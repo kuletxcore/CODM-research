@@ -7287,3 +7287,39 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Location**: t = 79.25–81.0 s; 99.0–102.25 s
 - **Interpretation**: Shadow tint toward cyan is predicted in sign and roughly in size. The Midtones red tint at 100 is much stronger in the game than in the model (luma drop ×2.2, red cast ×2.5). This is a lead against the model's tint darkening (E-0046) for a saturated red swatch over midtones, or for the panel preview path, not a finding; one scene only.
 - **Relates to**: Q-6; E-0046, E-0050, E-0403
+
+### E-0407: Reference model predictions for the 15 user test codes (hue wrap, preset 5, Simple -500, Range 3000/3500, sat sum, parser edges)
+- **Date**: 2026-11-27
+- **Contributor**: Arena Agent
+- **Level**: L2
+- **Status**: supported
+- **Question**: Q-1
+- **Artifact**: n/a (tooling): `scripts/grade_reference.py`
+- **Method**: `python3` importing `scripts/grade_reference.py` (`parse_code`, `uniforms_from_code`, `grade_linear`, `aces_curve`, `encode`) on all 15 user-supplied 22-field codes, cross-checked against A-1 L3 rules (E-0149–E-0161, E-0326–E-0329, E-0397–E-0406).
+- **Observation**: All 15 codes parse without error. Key predictions: (1) `hue=1200, tint=100` -> `key0=(0,0,0,1.0)` (black, ACES floor `~0.015` display); (2) `hue=1166, tint=100` -> `key0=(1.0365,0.9739,0,1.0)` (tinted, B=0); (3) `field1=0` -> identical uniforms to `ref-red`; (4) `preset=5` -> `grade_reference.py` grades normally because it does not model the runtime `ProfileIdx in 0..4` gate (E-0156); (5) `Simple sat=-500` -> `key0.w=-0.5`, inverted chroma on coloured pixels (`(0.6,0.3,0.2)` -> linear `(0.2434,0.3763,0.4429)`), NOT clamped to `0` (grey); (6) `Highlights red` default Range -> `0` for `L<=1`, fires only for `L>1`; Range `3000/3500` -> `keyLerp=(3.7037,-0.1111,2,-6)`, fires only for `L>3`; (7) `Simple 2000 + Midtones 2000` -> `W=3` at mid luma vs `2` for `Simple 2000` alone (identical on grey, stronger on colour); (8) `+0`, ` 30`, `0030` -> identical uniforms to `ref-red`.
+- **Interpretation**: Confirms 13 of 14 runtime/parser predictions; corrects `Simple sat=-500` (unconstrained `Simple` produces inverted chroma rather than grey) and distinguishes parser toast (`preset=5` accepted) from runtime `ProfileIdx` fallback (no filter).
+- **Relates to**: supports H-1, H-2, E-0150, E-0151, E-0156, E-0157, E-0326, E-0328, E-0406
+
+### E-0408: Hue 1200 with Tint 0 stays neutral white, and negative Hue wraps symmetrically at -166 vs -167
+- **Date**: 2026-11-27
+- **Contributor**: Arena Agent
+- **Level**: L2
+- **Status**: supported
+- **Question**: Q-2
+- **Artifact**: n/a (tooling): `scripts/grade_reference.py`
+- **Method**: `python3` with `scripts/grade_reference.py` on `hue=1200, tint=0`, `hue=-166, tint=100`, `hue=-167, tint=100`, `hue=1000, tint=100`, and `hue=1001, tint=100`.
+- **Observation**: `hue=1200, tint=0` yields neutral `key0=(1.0365,0.9778,1.0187,1.0)`. `hue=-166, tint=100` yields `key0=(1.0365,0.0,1.0146,1.0)` (magenta-red), whereas `hue=-167, tint=100` yields `key0=(0.0,0.0,0.0,1.0)` (black). `hue=1000` yields pure red `(1.0365,0,0,1.0)` and `hue=1001` yields `(1.0365,0.0059,0,1.0)`.
+- **Interpretation**: Because `S=0` short-circuits to white before the HSV sector table (E-0157), `hue=1200` only turns black when `tint > 0`. Negative hue wraps symmetrically to the positive `1166/1167` cliff at `-166/-167`.
+- **Relates to**: supports H-4, E-0157
+
+### E-0409: Simple vs Band out-of-range Brightness/Saturation asymmetry and Range/parser edge cases in grade_reference.py
+- **Date**: 2026-11-27
+- **Contributor**: Arena Agent
+- **Level**: L2
+- **Status**: supported
+- **Question**: Q-1
+- **Artifact**: n/a (tooling): `scripts/grade_reference.py`
+- **Method**: `python3` with `scripts/grade_reference.py` testing `Simple` vs `Shadows` at `bri=2000/-2000/3000` and `sat=3000`, `Range` `-500` and `1000_300`, and parser inputs `2147483648`, `__`, trailing `_`, `\t`, `U+00A0`, `U+0085`, `U+200B`, `U+FEFF`.
+- **Observation**: `Simple bri=3000` gives `key0=(4.146,3.9112,4.0746,1.0)` (uncapped) while `Shadows bri=3000` caps at `2.073`. `Simple bri=-2000` gives negative linear `(-0.4146,-0.3911,-0.4075)` which bounces through ACES to `(1.3383,1.3248,1.3348)` (display `>1.13`, clipped white), while `Shadows bri=-2000` clamps to `-1.0` (black shadows only, `L=0.02 -> 0.0`). `Range -500` clamps to `0`; inverted `Range 1000_300` repairs to `keyLerp=(100.0001,-100.0001,2.0833,-2.125)`. Parser accepts `\t`, `U+00A0` (NBSP), and `U+0085` (NEL), and rejects `2147483648` (Int32 overflow), `__` (23 parts), trailing `_` (23 parts), `U+200B`, and `U+FEFF`.
+- **Interpretation**: `ConstrainKeys` skipping `Simple` (E-0326) creates a sharp asymmetry: out-of-range `Simple` brightness can trigger a full-frame negative-linear ACES white bounce, whereas out-of-range band brightness clamps cleanly at `[-1, +1]`.
+- **Relates to**: supports H-1, H-2, H-5, E-0151, E-0326, E-0329, E-0346
