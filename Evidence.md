@@ -5387,10 +5387,12 @@ HasCustomColorProfile.methodIndex = 191714 = 0x2ece2
 - **Interpretation**: The grade is portable as a bounded amount of arithmetic on seven constants, with no game-derived asset, table or look-up needed, which is what a browser preview requires. Two things stay outside the port because a share code cannot reach them — exposure and bloom (E-0216, E-0071) — and the port exposes them as parameters instead of inventing values. Not L4: agreement between two of our own implementations says the maths is unambiguous, not that it matches the game (`T-9`, `T-34`). The LUT shortcut a preview may want is exact only for codes whose four bands are equal, because the Rec.709 luma couples the channels.
 - **Relates to**: Q-2, Q-4; E-0044, E-0050, E-0051, E-0161, E-0216, E-0224, E-0285, E-0287; T-59
 
-<!-- ID reservation: E-0289 to E-0302 (Arena PR #161/#164/#167 numbering, not ported) are taken on branch `arena/beea4664-codm-research`
-     (PR #157, answered for issue #156), which is not merged here. This branch's own entries
-     start at E-0290 so the two sets do not collide when both land. Do not renumber either
-     side without checking the other branch first. -->
+<!-- ID reservation: E-0289 to E-0302 are in use on this branch (PR #109).
+     Branch `arena/beea4664-codm-research` (PR #157, answered for issue #156) also used
+     E-0289 to E-0302 under Arena PR #161/#164/#167 numbering; those Arena entries were
+     not ported here. Mentions such as "E-0296 (Arena PR #161/#164/#167 numbering, not
+     ported)" are historical labels for that archived branch, not this branch's IDs.
+     Do not renumber this branch's entries to match the Arena set. -->
 
 ### E-0290: `WhiteBalanceToColorTemperature` re-read from both arms: E-0172's table is right, E-0296 (Arena PR #161/#164/#167 numbering, not ported) is withdrawn, and the lower branch of `t >= 6500` is a *narrower* slope, not a mirrored one
 - **Date**: 2026-11-26

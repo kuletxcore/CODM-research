@@ -360,13 +360,16 @@ def selftest():
     struct.pack_into("<II", blob, 0x10, header_len + len(rows), len(text))  # literal data
     blob[header_len:header_len + len(rows)] = rows
     blob[header_len + len(rows):] = text
-    tmp = Path("workspace/_bcgs_default_selftest.bin")
+    tmp = Path(__file__).resolve().parent.parent / "workspace" / "_bcgs_default_selftest.bin"
+    tmp.parent.mkdir(parents=True, exist_ok=True)
     tmp.write_bytes(blob)
-    m = Metadata(str(tmp))
-    got = [s for _, s in m.literals() if PROPERTY_RX.match(s)]
-    assert got == ["key0", "_aces_pack"], got
-    assert not [s for _, s in m.literals() if LUT_RX.search(s)]
-    tmp.unlink()
+    try:
+        m = Metadata(str(tmp))
+        got = [s for _, s in m.literals() if PROPERTY_RX.match(s)]
+        assert got == ["key0", "_aces_pack"], got
+        assert not [s for _, s in m.literals() if LUT_RX.search(s)]
+    finally:
+        tmp.unlink(missing_ok=True)
     # Arm64 "sub sp, sp, #0x80" = 0xd10203ff (little-endian ff 03 02 d1),
     # the first instruction of SetDefaultBCGSParam copy B at 0xb815560.
     import capstone
