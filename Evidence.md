@@ -8910,3 +8910,27 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Observation**: Effect size (normal vs red) MAE, all / Y′ < 85 / 85–169 / ≥ 170: 14.81 / 2.05 / 20.88 / 127.16. Prediction vs red, MAE all (< 85 / 85–169 / ≥ 170): #47 with the posted code 7.33 (2.74 / 18.27 / 32.65; ≥ 170 signed −4.6, −26.0, −28.6, p95 G/B 175); posted-base research row 7.25 (2.47 / 18.61 / 33.67); main 10.71 (2.59 / 39.77 / 38.82); #47 with the legacy four-field code 12.62 (3.76 / 49.09 / 35.14).
 - **Interpretation**: With the intended pair, #47 with the right code beats the legacy code (7.33 vs 12.62), the reverse of E-0489. E-0489's ranking therefore came from inputs the owner has since superseded, and its "two readings" (hidden game state vs a compensating term) no longer need explaining. #47's error is about 97.1 % by the 100 − MAE/255 measure. What's left: the brightest band is still over-darkened in G/B (about 26–29 on average, p95 175), and the middle band is off by about 18. JPEG input, one pair, no noise floor; no L4.
 - **Relates to**: E-0489 (its ranking is superseded by this entry), E-0490, E-0503, E-0423, E-0447; T-102 (#239), #253 (E-0492 will bound which model inputs explain the remaining gap)
+
+### E-0505: In-panel Midtones tint edits grade live; switching tab or view blanks the grade for about 0.2 s; saving from the Config view dropped the Midtones tint back to 1
+- **Date**: 2026-11-29
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-1, Q-5
+- **Artifact**: owner screen recording `Screen_Recording_20261130_000351.mp4` (owner's Google Drive; not committed), SHA-256 `88e279ec766340d9bf137dbd816b87e5fd89178cf1699ed30d74013e9148818e`, 59.84 s, 3152×1440, 58.67 fps, Firing Range warehouse, CUSTOM 1
+- **Method**: Panel crops (x 2180–2940) at 1 fps read by eye. Every frame (58.67 fps), scene crop 1900×1100 downscaled to 190×110, fraction of pixels with R − max(G,B) > 60 ("red fraction"; about 2.5 % from the red weapon skin alone, about 8.8 % with the grade). Transition frames where it crosses 5 %. ffmpeg 6.1, Python/numpy.
+- **Observation**: t 11–16 s: Midtones/Shadows tabs, tint 1, red fraction 2.4 %. t 17–19 s: Midtones tint dragged 49 → 84 → 99 → 100; red fraction rises smoothly 2.8 → 8.6 % (crosses 5 % at 17.52 s), following the slider. t 19–48 s: tint 100; red holds at 8.6–9.1 % while the Shadows (tint 1) and Highlights (tint 1) tabs are opened. At 40.70, 43.50 and 48.82 s (a switch to Shadows, a switch to the Config #1 view, and the SAVED toast) the red fraction falls to about 1.6 % for 10–11 frames (about 0.19 s), then returns. t 44–50 s: Config #1 view (presets, single tint slider reading 2); SAVE at about 49 s; at 50.37 s red drops to 2.2 % in one frame and stays. t 52 s: Midtones tab now reads tint 1. t 54–56 s: Midtones tint dragged 20 → 94 → 96; red returns from 55.19 s. 57.77 s: RESET pressed; red drops to 2.5 % in one frame.
+- **Interpretation**: Edits made in the open panel grade the scene live, with no slot re-select (consistent with E-0450, unlike share-code imports in E-0416 to E-0420). The roughly 0.2 s blank on each tab or view switch looks like a brief neutral render while the panel rebuilds; it does not change the stored value. Saving from the Config (Simple) view wrote a state whose Midtones tint reads 1, so in this clip a SAVE from that view discarded the unsaved band edit. That is one observation and needs a repeat before it is treated as a rule. RESET clears the grade in one frame.
+- **Relates to**: E-0416 to E-0420, E-0450, E-0490, E-0504, E-0503
+
+### E-0506: Same clip, held still: Midtones red tint 100 leaves darks alone and drains G/B from the 85–169 and 170+ bands
+- **Date**: 2026-11-29
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: as E-0505, SHA-256 `88e279ec766340d9bf137dbd816b87e5fd89178cf1699ed30d74013e9148818e`
+- **Method**: Single full-resolution frames at t = 13, 14, 15 s (tint 1) and 30, 31, 32 s (Midtones tint 100), scene crop xywh 280,180,1850,1050 (panel excluded), no registration (view static; whole-frame mean luma flat at 79.8 vs 63.1 across each run, so no exposure drift, E-0440). Bands by Rec. 709 Y′ of the base frame (t 14); red frame t 31. Python/numpy. Video-decoded frames, not lossless.
+- **Observation**: Controls: base vs base MAE 3.58 and 3.99, red vs red 2.72. Red minus base, signed RGB (MAE): Y′ < 85 (68.6 % of pixels) +1.2, +0.2, +0.1 (3.0); 85–169 (19.8 %) −16.0, −30.2, −28.9 (26.2); ≥ 170 (11.6 %) −51.0, −117.1, −117.8 (95.5).
+- **Interpretation**: Same shape as E-0488 and E-0504 on a third capture (darks unchanged, mid and bright bands lose G/B), so it is repeatable. The 85–169 band shift (about 30 in G/B) sits between E-0488's rough figure (about 18) and E-0489's legacy-code run (about 45); the band split depends on scene content, so the numbers aren't directly comparable across views. Video compression keeps the noise floor near 3.6, above the JPEG controls in E-0487. Codes not shown in the clip; Range assumed unchanged from E-0504's posted base (not verified here).
+- **Relates to**: E-0488, E-0504, E-0505, E-0440
