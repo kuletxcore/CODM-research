@@ -1,0 +1,252 @@
+From 8384e2fb522f3e5e8453e5e49587b1e8ed365186 Mon Sep 17 00:00:00 2001
+From: Arena Agent <arena-agent@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 14:48:30 +0000
+Subject: [PATCH 1/2] Undo the neutral source's white balance before luma and
+ saturation
+
+Applies CODM-research tools/webapp/patches/pr47-neutral-source.patch (research PR #240,
+E-0457) unchanged: divide the inverse-transferred input by the neutral source gain, then
+interpolate the absolute target keys. Relative keys (target/neutral) mixed channels in the
+wrong order for saturation; at Simple saturation -500 the signed error drops from
+(-4.32,+1.81,-2.31) to (-0.86,+0.40,-0.80) on the owner's door crop.
+---
+ docs/GAME_MODEL_NOTES.md |  2 +-
+ src/lib/codm.test.ts     |  4 ++--
+ src/lib/codm.ts          | 41 +++++++++++++++++-----------------------
+ src/lib/gpuGrade.ts      |  5 ++++-
+ src/lib/grade.test.ts    | 31 ++++++++++++++++++++++--------
+ 5 files changed, 47 insertions(+), 36 deletions(-)
+
+diff --git a/docs/GAME_MODEL_NOTES.md b/docs/GAME_MODEL_NOTES.md
+index 782ec2c..7f21da8 100644
+--- a/docs/GAME_MODEL_NOTES.md
++++ b/docs/GAME_MODEL_NOTES.md
+@@ -24,7 +24,7 @@ For each of Simple, Shadows, Midtones and Highlights:
+ - **Range repair:** each Range value is clamped to 0–5 (raw / 1000), then walked left to right; a value not above the previous one becomes that value + 0.01 (including the midtone pair). No clamp after the repair.
+ - Key maths runs in float32 (`Math.fround` at each step); the keys match the reference model within 1 ULP.
+ 
+-**Preview baseline (assumption).** Screenshots were already rendered by the game with the neutral code, so they already carry the 6500 K white balance. The preview applies each key relative to the neutral code's key (`rgb / neutral rgb`; saturation and ramps unchanged), so the default code is an exact identity and is skipped. Absolute keys stay exported for parity tests. `SOURCE_BASELINE` in `src/lib/codm.ts` switches this (`"neutral"` or `"none"` for absolute keys); CPU and GPU both read the same plan.
++**Preview baseline (assumption).** A still rendered with the neutral code already carries its 6500 K gain. After inverse tone mapping, divide each linear input channel by that source gain *before* measuring luma for the ramps and saturation. Apply the absolute target keys, including their white balance. Dividing target keys by source keys instead would mix channels in the wrong colour space. Both CPU and GPU bypass a target equal to the source. `SOURCE_BASELINE = "none"` uses unit source gain. This does not undo arbitrary source grades, clipped highlights or unknown exposure.
+ 
+ There is no lookup table on this path.
+ 
+diff --git a/src/lib/codm.test.ts b/src/lib/codm.test.ts
+index 57480d6..ed7561e 100644
+--- a/src/lib/codm.test.ts
++++ b/src/lib/codm.test.ts
+@@ -145,10 +145,10 @@ test("negative Simple saturation is kept and inverts colour (in game, -500 drew
+   assert.equal(packedKeys(r.settings).shadows.s, -0.5);
+   assert.equal(gradeUniforms(r.settings).key0[3], -0.5);
+   // The door from that test (110, 78, 70 under the default code) was drawn
+-  // as about (74, 90, 94); the model gives (70, 89, 92).
++  // as about (74, 90, 94); the source-gain-first model gives (74, 87, 94).
+   const px = new Uint8ClampedArray([110, 78, 70, 255]);
+   applyGrade(px, r.settings);
+-  assert.deepEqual([...px.slice(0, 3)], [70, 89, 92]);
++  assert.deepEqual([...px.slice(0, 3)], [74, 87, 94]);
+   // A band saturation still floors at 0.
+   const band = checkCode(code.replace("_0_-500_0_0_0_1000_", "_0_1000_0_0_0_-500_"));
+   assert.ok(band.ok);
+diff --git a/src/lib/codm.ts b/src/lib/codm.ts
+index 41fea8e..0fe0530 100644
+--- a/src/lib/codm.ts
++++ b/src/lib/codm.ts
+@@ -683,10 +683,6 @@ export function rangeEdges(r0: number, r1: number, r2: number, r3: number) {
+   return e as [number, number, number, number];
+ }
+ 
+-function keyNearlyNeutral(k: Key4) {
+-  return k.r === 1 && k.g === 1 && k.b === 1 && k.s === 1;
+-}
+-
+ const sub = (a: Key4, b: Key4): Key4 => ({
+   r: f32(a.r - b.r),
+   g: f32(a.g - b.g),
+@@ -731,22 +727,19 @@ export function packedKeys(s: Settings) {
+   };
+ }
+ 
+-/**
+- * What the preview's source pixels already contain. Screenshots were rendered
+- * by the game with the default (neutral) code, whose keys already carry the
+- * 6500 K white balance. "neutral": preview applies the grade relative to that
+- * code (key rgb / neutral key rgb), so the default code is exact identity.
+- * "none": apply the absolute keys, as if the source had no grade at all.
+- */
++/** Known source of a preview still. Unknown grades and clipped light cannot be recovered. */
+ export const SOURCE_BASELINE: "neutral" | "none" = "neutral";
++const SOURCE_GAIN: [number, number, number] = SOURCE_BASELINE === "neutral" ? WB : [1, 1, 1];
++// Remove the source gain in linear light, before luma, the ramps and saturation.
++// Separate from LIGHT_LUT: the legacy painter has a different input model.
++const SCENE_LUT = SOURCE_GAIN.map((gain) => LIGHT_LUT.map((value) => value / gain));
++function matchesSource(k: Key4) {
++  return k.s === 1 && k.r === SOURCE_GAIN[0] && k.g === SOURCE_GAIN[1] && k.b === SOURCE_GAIN[2];
++}
+ 
+ let neutralKeysCache: ReturnType<typeof packedKeys> | null = null;
+ 
+-/**
+- * Keys the preview applies. Absolute keys (`packedKeys`, the parity reference)
+- * divided per zone and channel by the neutral code's keys when
+- * SOURCE_BASELINE is "neutral". Saturation and ramps stay absolute.
+- */
++/** Relative-key diagnostic retained for callers. Ratios alone cannot undo source gain before saturation. */
+ export function previewKeys(s: Settings) {
+   const abs = packedKeys(s);
+   if (SOURCE_BASELINE === "none") return abs;
+@@ -797,13 +790,12 @@ export function gradePlan(s: Settings): GradePlan {
+     bri[z] = briGain(zone.bri, z === 0 ? SHADOW_BRI_TOP : BRI_TOP);
+     live[z] = amount[z] > 0 || sat[z] !== 1 || bri[z] !== 1 ? 1 : 0;
+   }
+-  // Relative to the neutral code (SOURCE_BASELINE); GPU reads the same plan.
+-  const packed = previewKeys(s);
++  const packed = packedKeys(s); // absolute target; both painters undo the source on input
+   const toVec = (k: Key4) => new Float64Array([k.r, k.g, k.b, k.s]);
+   const gameNeutral =
+-    keyNearlyNeutral(packed.shadows) &&
+-    keyNearlyNeutral(packed.midtones) &&
+-    keyNearlyNeutral(packed.highlights);
++    matchesSource(packed.shadows) &&
++    matchesSource(packed.midtones) &&
++    matchesSource(packed.highlights);
+   return {
+     ...b,
+     ramp: new Float64Array(packed.ramp),
+@@ -883,9 +875,9 @@ function paintGameGrade(data: Uint8ClampedArray, plan: GradePlan) {
+   const { key0, key1Delta, key2Delta, ramp } = plan;
+   const exp = Math.max(EXPOSURE, 0);
+   for (let i = 0; i < data.length; i += 4) {
+-    let r = LIGHT_LUT[data[i]],
+-      g = LIGHT_LUT[data[i + 1]],
+-      b = LIGHT_LUT[data[i + 2]];
++    let r = SCENE_LUT[0][data[i]],
++      g = SCENE_LUT[1][data[i + 1]],
++      b = SCENE_LUT[2][data[i + 2]];
+     const L = luma709(r, g, b);
+     const w1 = clamp(L * ramp[0] + ramp[1], 0, 1);
+     const w2 = clamp(L * ramp[2] + ramp[3], 0, 1);
+@@ -913,6 +905,7 @@ export function gradeUniforms(s: Settings) {
+     luma: [LUMA_R, LUMA_G, LUMA_B] as [number, number, number],
+     smooth: USE_LINEAR_RAMPS ? 0 : 1,
+     useGameModel: USE_GAME_KEY_MODEL ? 1 : 0,
++    sourceGain: SOURCE_GAIN,
+     key0: Array.from(p.key0),
+     key1Delta: Array.from(p.key1Delta),
+     key2Delta: Array.from(p.key2Delta),
+diff --git a/src/lib/gpuGrade.ts b/src/lib/gpuGrade.ts
+index 8181477..34427c5 100644
+--- a/src/lib/gpuGrade.ts
++++ b/src/lib/gpuGrade.ts
+@@ -44,6 +44,7 @@ uniform vec4 uKey1DeltaB;
+ uniform vec4 uKey2DeltaB;
+ uniform vec4 uRampB;
+ uniform vec3 uLuma709;
++uniform vec3 uSourceGain;
+ uniform float uExposure;
+ uniform float uTransfer;
+ uniform vec4 uAces;
+@@ -113,7 +114,7 @@ vec3 gradeLegacy(vec3 c, vec4 bands, vec3 tint[4], vec4 p[4]){
+   return toEncoded(v);
+ }
+ vec3 gradeGame(vec3 c, vec4 k0, vec4 d1, vec4 d2, vec4 ramp){
+-  vec3 v = toLinear(c);
++  vec3 v = toLinear(c) / uSourceGain;
+   float L = dot(v, uLuma709);
+   float w1 = clamp(L * ramp.x + ramp.y, 0.0, 1.0);
+   float w2 = clamp(L * ramp.z + ramp.w, 0.0, 1.0);
+@@ -215,6 +216,7 @@ function init(canvas: HTMLCanvasElement): GradeGpu | null {
+     uKey2DeltaB = u("uKey2DeltaB"),
+     uRampB = u("uRampB"),
+     uLuma709 = u("uLuma709"),
++    uSourceGain = u("uSourceGain"),
+     uExposure = u("uExposure"),
+     uTransfer = u("uTransfer"),
+     uAces = u("uAces"),
+@@ -248,6 +250,7 @@ function init(canvas: HTMLCanvasElement): GradeGpu | null {
+       gl.uniform4fv(uKey2Delta, g.key2Delta);
+       gl.uniform4fv(uRamp, g.ramp);
+       gl.uniform3fv(uLuma709, g.luma709);
++      gl.uniform3fv(uSourceGain, g.sourceGain);
+       gl.uniform1f(uExposure, g.exposure);
+       gl.uniform1f(uTransfer, g.pixelTransfer);
+       gl.uniform4fv(uAces, g.aces);
+diff --git a/src/lib/grade.test.ts b/src/lib/grade.test.ts
+index 5f6926e..dd174a6 100644
+--- a/src/lib/grade.test.ts
++++ b/src/lib/grade.test.ts
+@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
+ import { readFileSync } from "node:fs";
+ import {
+   LOOKS,
++  DEFAULT_CODE,
+   PRESETS,
+   acesForward,
+   acesInverse,
+@@ -21,6 +22,7 @@ import {
+   gradePlan,
+   hsvToRgb,
+   packedKeys,
++  gradeUniforms,
+   previewKeys,
+   SOURCE_BASELINE,
+   rangeEdges,
+@@ -72,7 +74,9 @@ function referenceGrade(data: Uint8ClampedArray, s: Settings) {
+   const toDisplay = (v: number) => acesFwd(v) ** (1 / 2.2);
+   // The keys themselves are pinned against the research reference model by
+   // the parity vectors below; this oracle only checks the per-pixel pass.
+-  const k = previewKeys(s);
++  const k = packedKeys(s);
++  const base = packedKeys(defaultSettings()).shadows;
++  const source = SOURCE_BASELINE === "neutral" ? [base.r, base.g, base.b] : [1, 1, 1];
+   const shadows = k.key0;
+   const midtones = {
+     r: k.key0.r + k.key1Delta.r,
+@@ -82,13 +86,13 @@ function referenceGrade(data: Uint8ClampedArray, s: Settings) {
+   };
+   const highlights = k.highlights;
+   const ident = (q: { r: number; g: number; b: number; s: number }) =>
+-    q.r === 1 && q.g === 1 && q.b === 1 && q.s === 1;
++    q.r === source[0] && q.g === source[1] && q.b === source[2] && q.s === 1;
+   if (ident(shadows) && ident(midtones) && ident(highlights)) return;
+   const [lx, ly, lz, lw] = k.ramp;
+   for (let i = 0; i < data.length; i += 4) {
+-    let r = toLight(data[i] / 255),
+-      g = toLight(data[i + 1] / 255),
+-      b = toLight(data[i + 2] / 255);
++    let r = toLight(data[i] / 255) / source[0],
++      g = toLight(data[i + 1] / 255) / source[1],
++      b = toLight(data[i + 2] / 255) / source[2];
+     const L = luma709(r, g, b);
+     const w1 = clamp(L * lx + ly, 0, 1);
+     const w2 = clamp(L * lz + lw, 0, 1);
+@@ -363,9 +367,8 @@ test("the tone map clamps from above only: negative lanes go through the curve",
+ 
+ test("default code is exact identity in the preview (neutral baseline)", () => {
+   assert.equal(SOURCE_BASELINE, "neutral");
+-  const k = previewKeys(defaultSettings());
+-  for (const z of [k.shadows, k.midtones, k.highlights])
+-    assert.deepEqual([z.r, z.g, z.b, z.s], [1, 1, 1, 1]);
++  const u = gradeUniforms(defaultSettings());
++  assert.deepEqual(u.key0, [...u.sourceGain, 1]);
+   assert.equal(gradePlan(defaultSettings()).neutral, true);
+   const d = fixture();
+   const before = d.slice();
+@@ -388,3 +391,15 @@ test("preview keys are absolute keys divided by the neutral code's keys", () =>
+     assert.deepEqual(p.ramp, a.ramp);
+   }
+ });
++
++test("undo neutral white balance before computing luma and saturation", () => {
++  for (const [raw, rgb] of [[-500, [145, 147, 157]], [0, [151, 146, 149]]] as const) {
++    const fields = DEFAULT_CODE.split("_");
++    fields[9] = String(raw);
++    const s = decode(fields.join("_"))!;
++    assert.equal(gradeUniforms(s).key0[3], raw / 1000);
++    const pixel = Uint8ClampedArray.of(160, 145, 130, 91);
++    applyGrade(pixel, s);
++    assert.deepEqual(Array.from(pixel), [...rgb, 91]);
++  }
++});
+-- 
+2.39.5
+

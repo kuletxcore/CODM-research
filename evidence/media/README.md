@@ -1,5 +1,7 @@
 # evidence/media/
 
+**Where the video bytes are:** [FOOTAGE_INDEX.md](FOOTAGE_INDEX.md) lists every clip, its chunks on the media branch, its owner Google Drive copy and its verification state (E-0493). `scripts/fetch_footage.sh <clip>` restores one clip into `workspace/footage/` without adding anything to this branch.
+
 Screenshots and recordings that contributors **made themselves** (in-game before/after shots, Customize Color screens), cited from Evidence.md entries by path.
 
 - Name files after the entry: `E-0012-midtones-red-100.png`.

@@ -43,11 +43,15 @@ class BaselineExperimentTests(unittest.TestCase):
 
         E-0349 published (1.8013, -1.1519, 0.9348) / (1.6381, -1.1156, 0.9791) /
         (0.9178, -0.8377, 0.4999) with the pre-E-0323 ACES curve; after that fix the same
-        cases give the values below (E-0344, recorded in E-0383).
+        cases gave (2.5638, -1.6081, 1.3232) / (2.4254, -1.6263, 1.3362) / (1.3588, -1.2202,
+        0.6814) (E-0344, recorded in E-0383). The shader's encode exponent float32(0.4545)
+        (E-0494) and the disassembled fmadd order of the white balance (E-0495) move the first
+        two cases in the fourth decimal, to the values below (recorded in E-0495); the warm case
+        (-1.22016) still rounds to its earlier values.
         """
         published = {
-            "neutral": (2.5638, -1.6081, 1.3232),
-            "apex": (2.4254, -1.6263, 1.3362),
+            "neutral": (2.5637, -1.608, 1.3232),
+            "apex": (2.4252, -1.6262, 1.3361),
             "warm": (1.3588, -1.2202, 0.6814),
         }
         for name, target, temp in e.CASES[:3]:

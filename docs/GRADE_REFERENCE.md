@@ -26,10 +26,10 @@ key  = key0 + key1Delta*w1 + key2Delta*w2                       four vec4 unifor
 rgb  = rgb*key.w - (L*key.w - L)                                = lerp(L, rgb, key.w): saturation
 rgb  = key.rgb * rgb                                            tint + brightness
 rgb  = max(exposure, 0) * rgb                                   not from the code (E-0216)
-rgb  = min(rgb, 50.0 + 0.001)                                   white point + epsilon (E-0189, E-0166)
+rgb  = min(rgb, (50.0 + 0.001) + 0.001)                         CPU adds one epsilon, the shader another (E-0494)
 pack = 0.14 * (a, b, c, d)                                    stored profile → upload (E-0056)
 rgb  = max(rgb*(pack.x*rgb + pack.y) / (rgb*(pack.z*rgb + pack.w) + 0.14), 1e-4)
-out  = rgb^(1/2.2)                                              float32 0.45454547 (E-0166, E-0224)
+out  = exp2(log2(rgb) * 0.4545f)                                shader literal 0.45449999 (E-0494, E-0224)
 ```
 
 The uniforms come from the share code before that, on the CPU:
@@ -63,7 +63,7 @@ The uniforms come from the share code before that, on the CPU:
 | `aces_pack` (stored) | `17.928499, 0.214285, 17.357099, 4.214280` | `.rodata 0x0031be30`, loaded by `RuntimeData.Default()` (E-0189) | L3 |
 | ACES scale | `0.14` | `.rodata 0x003bdd84`, multiplied into each stored coefficient in `SetACESParam` (E-0056, E-0166) | L3 |
 | white point | `50.0`, plus `0.001` | `mov w9,#0x42480000`; `.rodata 0x003beb78` (E-0189, E-0166) | L3 |
-| display encode | `0.45454547` (`0x3ee8ba2f`) | `.rodata 0x003bdd38` — the exact float32 `1/2.2` (E-0166) | L3 value, L2 consumer |
+| display encode | `0.45449999` (`0x3ee8b439`, float32 `0.4545`) | literal in all 448 GLES3 Uber grade programs (E-0494) and `OpConstant` in all 448 Vulkan ones (E-0500). `.rodata 0x003bdd38` (`1/2.2`, E-0166) is CPU-side only (`LinearToGammaSpaceExact`, E-0471 on PR #244) | L3 |
 | luma | `(0.2125, 0.7154, 0.0721)` linear; `(0.299, 0.587, 0.114)` for the swatch | E-0050; E-0046 | L3 |
 | key clamp | `(1, 2, 5, 5)` upper, `(-1, 0, 0, 0)` lower | `.rodata 0x00314af0`; A-2 immediates (E-0212, E-0205) | L3 upper, assumption lower |
 | Range repair step | `0.01` | `.rodata 0x003be190` (E-0212) | L3 |
@@ -75,11 +75,21 @@ Two details in the shader constants are worth copying exactly rather than "clean
   a 6-significant-digit decimal spelling of those divided by `0.14`, differing from exact
   quotients by tens of ULPs (E-0189). A preview that "simplifies" them will not reproduce a
   save-time round trip.
-- `0.4545f` (`0x3ee8b439`) occurs **zero** times in A-1. The shader text's `0.45449999` is the
-  shortest float32 spelling of the literal `0.4545` that prints from `0.45454547`; the only
-  float32 constant of that shape in `.rodata` is `1/2.2`. Use `1/2.2`, not a rounded `0.4545`
-  (`0.4545` is 3.3e-5 low, which at display 0.05 is 2.3e-4 — under a 1/255 step, but it is free
-  to get right).
+- The encode exponent is the shader's own literal `0.45449999`, i.e. float32 `0.4545`
+  (`0x3ee8b439`), **not** float32 `1/2.2` (E-0494, correcting the earlier reading here). HLSLcc
+  prints every float32 immediate with `%.9g` (`0.140000001` is `0.14f` in the same block), so a
+  `1/2.2` would have printed as `0.454545468`. `0x3ee8b439` does not occur in `libunity.so`
+  because it lives in the shader bytecode, not in `.rodata`. On recorded frames the difference
+  moves 0.3–0.9% of channels one level (E-0496).
+- On a phone GPU the whole block runs in `mediump` (binary16 on Mali/Adreno): every grade
+  uniform and temporary is declared `mediump`, `_MainTex` is `lowp` (E-0494), and the Vulkan
+  variant decorates the same operations `RelaxedPrecision` (E-0500). This document's
+  float32 reading is what a desktop GPU or a CPU port computes; `scripts/uber_precision_model.py`
+  measures the half-precision difference (E-0496).
+- The CPU keys follow the disassembled order (E-0495): the white-balance fit and both Rec.601
+  dots are fused multiply-adds on float32 coefficients, and `ApplyMasterOnRuntimeData` computes
+  `bandRuntime * ((wb * simple.colour) * (1 + simple.bri))` with `bandRuntime = (1 + bri) *
+  colour`. Other association orders change the last bit of most keys.
 
 ## 3. Porting it: three traps that decide whether the preview looks right
 

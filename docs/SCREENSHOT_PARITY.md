@@ -72,6 +72,48 @@ No, under the inferred E-0444–47 settings and unit exposure. This is a referen
 
 The Shadows correction changes 683,907 predicted triplets, by **at most one** per channel, and changes **zero of 169,645** bright triplets. Their minimum recovered linear luma is `0.28408`, above the dark ramp's end at `0.15`. For red Midtones on the *other* clip, source-first still misses bright G/B by `−30.09/−28.32` (p95 `93/90`). These results rule out these particular source-tint corrections as the bright-pixel fix. They do not identify the actual exposure, prove the ramp wrong, or recover the unfilmed source code.
 
+## Exact float32 port of the Uber block (E-0497 to E-0499)
+
+[`tools/webapp/patches/research-exact-uber/`](../tools/webapp/patches/research-exact-uber/) is a two-commit series for the same `research@87fc7d8` pin. Patch 0001 is the source-first candidate above, unchanged. Patch 0002 makes the CPU painter compute the reference pipeline to the last bit:
+- the game's stored ACES quadruple × `0.14f`;
+- the white point `(50 + 0.001f) + 0.001f`;
+- encode `0.4545f` (the shader literal `0.45449999`, not `1/2.2`) and its exact inverse;
+- `uberPixel()` in float32;
+- keys built with fused multiply-adds in the disassembled order (E-0494, E-0495).
+
+Its WebGL block keeps the shipped `mediump` qualifiers.
+
+| Check | Result |
+|---|---|
+| Reference fixture, 48 codes × 1,024 pixels (`uberParity.test.ts`, in `npm run check`) | **147,456 / 147,456 channels equal; keys equal to the last bit** (E-0497) |
+| Seven recorded pairs, exact RGB triplets | #47 2,852,623 → source-first 2,854,170 → **exact 2,854,195 / 9,049,133 (31.54%)** (E-0499) |
+| Same, normalized-MAE similarity (pixel-weighted / pair-weighted) | 97.724% / 96.749% → 97.729% / 96.782% → **97.729% / 96.782%** |
+
+Per pair, the exact painter differs from source-first by −1 (sat −500, 804), −2 (Midtones red, 3,952) and +28 (Midtones cyan, 4,231) exact triplets, and by at most 0.004 in MAE. The other four pairs keep their exact counts. Both earlier rows reproduce the table above exactly. **The arithmetic is no longer what limits these videos.** The rest is codec, registration, scene and exposure, and the per-RGB ceiling of 39.94% already rules out 100%.
+
+What separates a bit-exact float32 painter from a phone, in the research model (not device measurements):
+- **Half precision.** A phone runs the block in half precision. That moves 0.2–4.9% of channels by a level on recorded frames, and two half-precision implementations disagree with each other by up to 2.4% (E-0496).
+- **Lost information.** From a lossless 8-bit neutral still, a centre-of-byte preview is 80–93% exact for codes that change saturation, ramps or brightness. Snapping the inverse to the R11G11B10F scene format reaches 99.5–100%, but only with the right exposure and arithmetic (E-0498).
+- **Exposure.** The exposure itself can be read off a lossless neutral still up to a factor of 2. That turns [#239](https://github.com/kuletxcore/CODM-research/issues/239)'s capture into a calibration as well as a test.
+
+## Garena stills from #239 with the exact model (E-0501)
+
+The owner's eight #239 screenshots are quality-100 JPEGs (luma nearly lossless, chroma 4:2:0). The source frame's code is a constant gain, so it can be inverted exactly. Each candidate red code is then rendered with the float32 Uber block, fitting the exposure E:
+
+| Set (source → red) | Best code | Best E | MAE (Y′ <85 / 85–169 / ≥170) | Luma ±1 | Alternative code |
+|---|---|---|---|---|---|
+| 1, warehouse (20:49:22 → 20:49:05) | legacy Range (owner-confirmed) | 1.45 | 3.09 (1.69 / 7.19 / 7.22) | 81.3% | posted 5.13 |
+| 2, warehouse (23:32:12 → 23:32:02) | posted (owner-stated) | 1.52 | 4.26 (3.10 / 6.68 / 10.76) | 69.2% | legacy 6.29 |
+| 3, courtyard (23:50:30 → 23:50:21) | legacy Range | 1.05 | 2.86 (2.23 / 4.84 / 1.98) | 78.0% | posted ≥ 8.97 at any E in [0.5, 2] |
+
+- **The Range decides.** The two Range values (150/1100 vs 300/1500) separate the codes. Tint 996 vs 1000 and Shadows tint 9 barely matter.
+- **Exposure must be fitted.** At E = 1 the stated codes fit at MAE 7.9–8.4. The fitted values behave like auto-exposure: about 1.5 indoors, 1.05 in the bright courtyard.
+- **Set 3 had the legacy Range live.** That pair is E-0489's "corrected pair", so its legacy fit reflects the code that was live, not a missing term in #47.
+- **Some set-1 attachments are not report 1's files.** Hashes differ, and 20:48:57 shows the panel at Midtones Tint 100 over a red scene.
+- **Limits.** JPEG input, no repeat controls in sets 2 and 3, and set 3's base code is assumed.
+
+Reproduce with `scripts/t102_exact_fit.py` (it prints numbers only). The images stay in `workspace/t102/orig/`: the owner's files, or tree `676e203e422572c42a937c24a9734db50e04e342` (unreferenced blobs, see E-0501).
+
 ## Reproduce and review
 
 Node 22.22.3, Python 3.11.2, NumPy 2.4.6 and ffmpeg `n9.0.2-17-g2a571b6068-20260930` for the tables. Different ffmpeg colour conversion/seek behaviour can change byte counts. Keep media, extracted frames, downloaded source and build outputs in ignored `workspace/` only.
@@ -88,6 +130,12 @@ printf '%s  %s\n' 62d31470da847c6e642841797dc855c84d0cf11b5a6e000c3dbad844757f56
 cp -R workspace/pr47 workspace/pr47-source-first
 (cd workspace/pr47-source-first && patch --fuzz=0 -p1 <../../tools/webapp/patches/pr47-neutral-source.patch)
 (cd workspace/pr47-source-first && npm ci && npm run check && npm run build) # do not deploy
+cp -R workspace/pr47 workspace/pr47-exact   # E-0497: both patches, no git repo needed
+(cd workspace/pr47-exact && git apply ../../tools/webapp/patches/research-exact-uber/0001-*.patch \
+  ../../tools/webapp/patches/research-exact-uber/0002-*.patch && npm ci && npm run check && npm run build)
+printf '%s  %s\n' d77048098c18a2b42159d1589a3ed6c17cae50d43a696a9456d464964e75e131 workspace/pr47-exact/src/lib/codm.ts | sha256sum -c -
+python3 scripts/uber_precision_model.py --selftest
+python3 scripts/key_fold_order.py --selftest
 python3 scripts/owner_frame_parity.py --selftest
 python3 scripts/cyan_source_baseline.py --selftest
 python3 scripts/calibrate_footage.py --selftest
@@ -99,7 +147,8 @@ In a private checkout that has the chunks (PR #109 at `d6c5467`), concatenate ea
 FFMPEG=ffmpeg
 python3 scripts/owner_frame_parity.py --media-dir workspace/parity/media --ffmpeg "$FFMPEG" \
   --companion main=workspace/app-main/codm.ts --companion pr47=workspace/pr47/src/lib/codm.ts \
-  --companion source_first=workspace/pr47-source-first/src/lib/codm.ts > workspace/parity-scores.json
+  --companion source_first=workspace/pr47-source-first/src/lib/codm.ts \
+  --companion exact=workspace/pr47-exact/src/lib/codm.ts > workspace/parity-scores.json
 python3 scripts/cyan_source_baseline.py --media-dir workspace/parity/media --ffmpeg "$FFMPEG"
 ```
 

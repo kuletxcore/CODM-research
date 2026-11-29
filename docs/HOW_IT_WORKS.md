@@ -99,7 +99,7 @@ rgb    = lerp(L, rgb, key.w)                     // saturation first
 rgb    = key.rgb * rgb                           // then colour + brightness
 rgb    = max(exposure, 0) * rgb
 rgb    = ACES_Narkowicz(rgb; _aces_pack, whitePoint)   // e = 0.14 hard-coded
-rgb    = pow(rgb, 0.4545)                        // ≈ 1/2.2 encode
+rgb    = pow(rgb, 0.4545)                        // float32 0.4545, not 1/2.2 (E-0494, E-0500)
 ```
 
 Confidence: **L3** for the algebra (shader text); the runtime `_aces_pack` / white-point numbers are uniforms whose values were not read (**L2** for the exact curve shape).
