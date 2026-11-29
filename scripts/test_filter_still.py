@@ -32,6 +32,22 @@ class StillTests(unittest.TestCase):
         self.assertEqual(f.inverse_tone(f.FLOOR), 0)
         self.assertAlmostEqual(f.srgb_decode(f.srgb_encode(.18)), .18, places=12)
 
+    def test_negative_uber_curve_and_nonnegative_inverse(self):
+        # Independent float32 shader-model check; the inverse still selects the
+        # nonnegative branch, not a negative solution of this non-monotone curve.
+        for x in (-0.2, -0.06, -0.001, 0.18, 1.0):
+            self.assertAlmostEqual(f.curve(x), f.g.aces_curve((x,))[0], places=5)
+        self.assertGreater(f.curve(-0.2), f.FLOOR)
+        self.assertAlmostEqual(f.inverse_tone(f.curve(-0.2)),
+                               f.inverse_tone(f.g.aces_curve((-0.2,))[0]), places=5)
+        self.assertGreater(f.inverse_tone(f.curve(-0.2)), 0)
+
+    def test_legal_saturation_can_bounce_negative_lanes(self):
+        vals = f.code_values(N)
+        vals[9] = 2000  # Simple saturation 100 on the panel
+        im = Image.new('RGBA', (1, 1), (200, 30, 30, 42))
+        self.assertEqual(f.transform(im, vals).getpixel((0, 0)), (224, 73, 80, 42))
+
     def test_validation(self):
         for bad in ('1_2', N.replace('_30_', '_3.0_'), N.replace('_30_', '_3000000000_')):
             with self.assertRaises(ValueError): f.code_values(bad)

@@ -48,7 +48,11 @@ colour conversion. Untagged images are assumed to have the selected transfer/pri
    replacement-grade shortcut, not proof that the underlying game neutral grade is identity.
 4. Build the code's BCGS uniforms, evaluate Rec.709 luma and both zone ramps **per pixel**,
    apply saturation, colour and target exposure, run the common ACES curve, encode with the
-   selected output transfer and clamp/round to 8-bit. Only the separable inverse is cached in
+   selected output transfer and clamp/round to 8-bit. Like the documented Uber path, the
+   forward curve does not clamp negative grade lanes before ACES; these can bounce positive
+   at high saturation (E-0454, E-0409). This is not the lower-clamped Low-tier path. The inverse
+   remains the nonnegative branch and cannot recover negative or clipped source values.
+   Only the separable inverse is cached in
    a 256-entry LUT; the luma-coupled grade is not a per-channel LUT. The CPU grade uses the
    repo's reference, with A-2-derived lower-clamp inference for A-1. The ACES stage here uses
    the corrected convention (E-0323), as `scripts/grade_reference.py` now does. Preset index
