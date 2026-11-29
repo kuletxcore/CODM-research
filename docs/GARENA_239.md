@@ -44,6 +44,7 @@ gh api "repos/$repo/git/blobs/41fea8e1c8b761dc5f614b3482d9c014b989a3d3" --jq .co
 gh api "repos/$repo/git/blobs/95114bdb50a7b2cb149a06cb4f0ee137491672f3" --jq .content | base64 -d > workspace/t102/lib/main.ts
 npm install --prefix workspace/t102/tools --ignore-scripts --no-audit --no-fund esbuild@0.25.12
 node tools/webapp/garena239/build.mjs workspace/t102/lib/codm.ts workspace/t102/lib/main.ts workspace/t102/tools/node_modules/.bin/esbuild
+sha256sum --strict -c tools/webapp/garena239/offline.sha256
 node --no-warnings --experimental-strip-types tools/webapp/garena239/check.mjs workspace/t102/lib/codm.ts workspace/t102/lib/main.ts
 ```
 

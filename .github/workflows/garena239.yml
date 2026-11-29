@@ -38,6 +38,8 @@ jobs:
           set -euo pipefail
           npm install --prefix workspace/t102/tools --ignore-scripts --no-audit --no-fund esbuild@0.25.12
           node tools/webapp/garena239/build.mjs workspace/t102/lib/{codm,main}.ts workspace/t102/tools/node_modules/.bin/esbuild
+          # Bind the downloadable artifact to the exact HTML tested in the offline browser.
+          sha256sum --strict -c tools/webapp/garena239/offline.sha256
           node --experimental-strip-types tools/webapp/garena239/check.mjs workspace/t102/lib/{codm,main}.ts
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
