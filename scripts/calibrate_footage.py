@@ -23,9 +23,16 @@ The OFF frame's exposure and any scene change between the two moments are not mo
 these numbers measure model + footage mismatch together. This is a calibration harness, not
 an L4 match.
 
+--model webapp predicts ON with the Filter Lab web app's own applyGrade instead. The web app takes
+the OFF still as a neutral-code screenshot and handles the baseline itself, so --baseline does not
+apply. Its code stays outside this repo: point CODM_WEBAPP_HARNESS at a small Node script that reads
+<codm.ts> <code> <in.rgb> <out.rgb> (raw 8-bit RGB), runs decode() and applyGrade() from the
+generator's src/lib/codm.ts on it (RGBA, alpha 255) and writes the result, and CODM_WEBAPP_CODM at that
+codm.ts. It runs with `node --experimental-strip-types` (Node 22.18+).
+
 Usage:
   python3 scripts/calibrate_footage.py --code CODE --off off.png --on on.png \\
-      [--crop x0,y0,x1,y1] [--baseline CODE] [--align] [--step N]
+      [--crop x0,y0,x1,y1] [--baseline CODE] [--align] [--step N] [--model reference|webapp|both] [--json]
   python3 scripts/calibrate_footage.py --selftest
 Frames stay in workspace/ or a scratch directory; nothing here writes images.
 """
@@ -156,6 +163,20 @@ def errors(pred8, on8, off8):
     return rows
 
 
+def predict_webapp(off8, code):
+    import subprocess
+    import tempfile
+    harness, codm = os.environ.get("CODM_WEBAPP_HARNESS"), os.environ.get("CODM_WEBAPP_CODM")
+    if not (harness and codm):
+        raise SystemExit("--model webapp needs CODM_WEBAPP_HARNESS and CODM_WEBAPP_CODM (see the docstring)")
+    with tempfile.TemporaryDirectory() as d:
+        src, dst = os.path.join(d, "in.rgb"), os.path.join(d, "out.rgb")
+        np.ascontiguousarray(off8, dtype=np.uint8).tofile(src)
+        subprocess.run(["node", "--no-warnings", "--experimental-strip-types", harness, codm, code, src, dst],
+                       check=True)
+        return np.fromfile(dst, dtype=np.uint8).reshape(off8.shape)
+
+
 def load(path, crop, step):
     from PIL import Image
     a = np.asarray(Image.open(path).convert("RGB"))
@@ -169,15 +190,27 @@ def load(path, crop, step):
     return a
 
 
-def report(code, off8, on8, baseline, align):
-    vals = gr.parse_code(code)
-    base = gr.parse_code(baseline) if baseline else None
-    pred = predict(off8, vals, base)
+def report(code, off8, on8, baseline, align, model="reference", as_json=False):
+    if model == "both":
+        return [report(code, off8, on8, baseline, align, m, as_json) for m in ("reference", "webapp")]
+    if model == "webapp":
+        pred = predict_webapp(off8, code)
+    else:
+        pred = predict(off8, gr.parse_code(code), gr.parse_code(baseline) if baseline else None)
     dy = dx = 0
     if align:
         dy, dx = phase_shift(off8, on8)
     p, o = overlap(pred, on8, dy, dx)
     f, _ = overlap(off8, on8, dy, dx)
+    if as_json:
+        import json
+        rows = {name: None if st is None else {"n": int(n), "signed": [round(float(v), 2) for v in st[0]],
+                                               "abs": [round(float(v), 2) for v in st[1]],
+                                               "p95": [round(float(v), 1) for v in st[2]]}
+                for name, n, st in errors(p, o, f)}
+        print(json.dumps({"model": model, "code": code, "shift": [dy, dx], "bands": rows}))
+        return rows
+    print(f"model     {model}")
     print(f"code      {code}")
     print(f"baseline  {baseline or '(none: OFF treated as ungraded)'}")
     print(f"shift     dy={dy} dx={dx}  overlap {p.shape[1]}x{p.shape[0]}")
@@ -244,6 +277,8 @@ def main():
     ap.add_argument("--crop", type=lambda s: tuple(int(v) for v in s.split(",")))
     ap.add_argument("--step", type=int, default=1, help="box-average by N before modelling")
     ap.add_argument("--align", action="store_true")
+    ap.add_argument("--model", choices=["reference", "webapp", "both"], default="reference")
+    ap.add_argument("--json", action="store_true", help="one JSON line per model instead of the table")
     ap.add_argument("--selftest", action="store_true")
     a = ap.parse_args()
     if a.selftest:
@@ -251,7 +286,7 @@ def main():
     if not (a.code and a.off and a.on):
         ap.error("--code, --off and --on are required")
     base = None if a.baseline.lower() == "none" else a.baseline
-    report(a.code, load(a.off, a.crop, a.step), load(a.on, a.crop, a.step), base, a.align)
+    report(a.code, load(a.off, a.crop, a.step), load(a.on, a.crop, a.step), base, a.align, a.model, a.json)
     return 0
 
 
