@@ -7848,3 +7848,37 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Location**: N-lKP61yytc t = 558 s and 590 s; crop `300,200,1000,560`
 - **Interpretation**: Dark pixels match within the noise floor, so the inverse curve and baseline hold there; the gap opens with luma. The model darkens mid and bright pixels more than the game. Candidate causes, none tested here: the game's Midtones weight falls off sooner above the Midtones range than `key_lerp` at Range 30/300/1000/1500 gives; the luma used for the band weights differs from the model's; or the OFF still is not graded by a neutral code. E-0419 saw the red fall in patches rather than evenly, which also points at band membership. Kith's cranked Midtones demo (E-0406) went the other way (game darker than model, about 2×), so the two disagree on direction; E-0406 used a different code, Range and scene, and a delta method. Neither is an L4 result.
 - **Relates to**: Q-2; Q-3; T-34; E-0050, E-0406, E-0419; E-0422
+
+### E-0429: In Kith's video, a same-view Highlights-only Brightness ramp (40 → 50) changes only the bright pixels: sky +5.1 and the 230–245 band +3.5 codes of `Y'`, mids −0.6, in step with the slider; the model predicts +2.2, +3.2 and 0
+- **Date**: 2026-11-29
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-3, Q-6
+- **Artifact**: as E-0403 (third-party video FpxFdjQg5bg, joined `.mp4` SHA-256 `46e84031a7b7bd8cc8e9fa983271b1ba5685e1d2f47b7e30b22b5a6b4c29ddcc`, verified)
+- **Method**: Every decoded frame (59.94 fps) over t = 112.15–114.30 s; scene crop `100,150,1250,900` (left of the panel). Band masks fixed once from the frame at t ≈ 113.8 s (source-anchored, so pixels cannot leave their band): sky `Y'` > 245, 230–245, 90–170, < 60 (`Y'` Rec.601 on 8-bit values). The Brightness knob's x position was tracked in row y 842–858, x 1300–1800, and the panel value read on stills. Frame-to-frame mean absolute difference marks cuts. Model: `grade_reference.grade_code` on the first post-cut frame (every 10th pixel), Highlights `125_10_-200_600` vs `125_10_0_600`, rest of the code as E-0403 (Range and Master default).
+- **Observation**: The panel shows VIEW DETAILS with only HIGHLIGHTS ticked, orange swatch, Hue 0, Tint 1, Saturation 30. t = 112.200 s is a cut (mean |Δ| 36.1; knob jumps from the 50 position to 40 in the same frame). From 112.217 s to 114.30 s the view is static (mean |Δ| ≤ 1.1) while the knob moves 40 → 50, reaching 50 at about 113.25 s. Measured `Y'` from 112.217 s to 113.25 s:
+  ```
+  band       measured           model (start frame)
+  sky>245    245.3 -> 250.2 (+4.9..+5.1)   +2.20
+  230-245    237.2 -> 240.1 (+2.9..+3.5)   +3.19
+  90-170     136.1 -> 134.6 (-0.6 during ramp, then drifts)   +0.02
+  <60         49.9 -> 47.3 (flat during ramp, then drifts)    +0.00
+  ```
+  Sky and 230–245 rise frame by frame with the knob and stop when it stops (sky 250.2–250.4 from 113.25 s). Mids and darks keep moving after 113.25 s with the knob still (darks 48.7 → 43.9 over 113.05–113.65 s), so that drift is not the slider. The panel bottom-left label reads "GRAPHIC QUALITY: MEDIUM".
+- **Location**: FpxFdjQg5bg t = 112.20–114.30 s
+- **Interpretation**: A Highlights-only change at the default Range is visible in game, and only on bright pixels: the brightest masked regions follow the slider, while mids and shadows stay inside the scene's own drift. This is the controlled same-view pair that E-0137 lacked (E-0137 had no off/on pair and no verified Range). It fits E-0071 (bloom and scene added before the grade, no clamp) and E-0298 (float scene target), since the default Highlights band needs linear luma above the Midtones handle. The model gets the band confinement and the 230–245 size right; the sky (near clip) moves about twice the model, which may be encoder or clipping behaviour, or the same gap seen for Midtones red in E-0406/E-0423. Limits: third-party, re-encoded video that the creator edited (cuts at 112.20 and 114.40 s); one ramp of 10 slider steps; bloom state not shown; Medium tier, not tied to a device level. No L3/L4 claim.
+- **Relates to**: Q-3, Q-6; H-8; E-0050, E-0054, E-0071, E-0137, E-0168, E-0179, E-0298, E-0403, E-0406, E-0423; issue #51
+
+### E-0430: No same-view pair exists for the other Highlights edits in the available footage: Kith's Highlights Saturation 50 → 32 lands on a cross-dissolve, and every code in the owner clips has neutral Highlights
+- **Date**: 2026-11-29
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-3
+- **Artifact**: as E-0403; codes recorded in E-0388 to E-0420 (owner clips G4Xz7VuuHNI, ga0q-ObB-NQ, N-lKP61yytc)
+- **Method**: Panel value read on 10 fps stills over t = 104.9–113.9 s; scene stills and frame-difference as E-0429. Every 22-field code quoted in Evidence.md was parsed and fields 18–21 (Highlights hue, tint, brightness, saturation) tested against neutral `x_0_0_1000`.
+- **Observation**: Kith: Highlights Saturation reads 50 at 107.7 s, 32 at 107.9 s and 30 from 108.9 s. Over 107.5–108.0 s the picture cross-dissolves from a tyre-stack view to a rooftop view (mean |Δ| 16–17 per 0.1 s), so the 50 → 32 step has no same-view frames. Over 108.9–112.0 s (Saturation 32 → 30, same view) every band's `Y'`, saturation, R−G and B−G stay flat to ±0.2. Owner clips: no imported or exported code in E-0388 to E-0420 has a non-neutral Highlights group. The only codes in Evidence.md with one are E-0329 and E-0371 (synthetic) and Kith's E-0403/E-0404.
+- **Location**: FpxFdjQg5bg t = 104.9–112.0 s; Evidence.md codes
+- **Interpretation**: Highlights saturation and tint in game remain untested on footage; the 32 → 30 step is too small to see. To settle issue #51 a capture needs: one still view with bright sky or a lamp, a code whose only non-neutral group is Highlights (for example strong tint `125_1000_0_1000`, then `0_0_0_1000`), Range at default, toggled with bloom on and then off. That is added to the T-50 checklist.
+- **Relates to**: Q-3; E-0137, E-0403, E-0429; T-50; issue #51
