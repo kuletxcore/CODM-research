@@ -7976,3 +7976,38 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Location**: FpxFdjQg5bg t = 104.9–112.0 s; Evidence.md codes
 - **Interpretation**: Highlights saturation and tint in game remain untested on footage; the 32 → 30 step is too small to see. To settle issue #51 a capture needs: one still view with bright sky or a lamp, a code whose only non-neutral group is Highlights (for example strong tint `125_1000_0_1000`, then `0_0_0_1000`), Range at default, toggled with bloom on and then off. That is added to the T-50 checklist.
 - **Relates to**: Q-3; E-0137, E-0403, E-0429; T-50; issue #51
+
+### E-0431: Customize Color slider labels round the stored value to the nearest integer: Simple tint 232 shows 23, saturation 1531 shows 77, brightness 403 shows 70; Midtones hue 131 shows 5
+- **Date**: 2026-11-29
+- **Contributor**: Claude Code, 2026-11-29 (owner's session, delegated agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-5
+- **Artifact**: owner videos G4Xz7VuuHNI (Part 1, joined `.mp4` SHA-256 `06da1b24…7d99d5`) and ga0q-ObB-NQ (Part 2, `6cd2617d…1500c`), both matching `SHA256SUMS`; A-1 global 1.0.60
+- **Method**: Panel sessions found by a 2 fps scan of the panel area (black header and red swatch present), then full-resolution crops of the label column at the times below. Codes are the ones the clips import (E-0388, E-0399). Display values use the README mapping: brightness raw/20 + 50, saturation raw/20, tint raw/10, hue = swatch × 125 + slider × 1.25. No frames committed.
+- **Observation**: Part 2 t ≈ 472–476 s, `Config #2` / `Preset #1` (CUSTOM 2, holding candidate code `…_0_232_403_1531_250_169_552_1175_…`): hue 0, tint 23, saturation 77, brightness 70. t ≈ 477–479 s, Shadows tab of the same slot: hue 0 on the lime swatch, tint 17, saturation 59, brightness 78. t ≈ 17, 162, 358, 428 s, Shadows tab of base code B (`190_130_-40_980`): hue 52, tint 13, saturation 49, brightness 48. t ≈ 160, 170.5, 224, 261 s, Midtones tab of B (`131_310_220_1020`): hue 5, tint 31, saturation 51, brightness 61. Neutral groups (`0_0_0_1000`) read hue 0, tint 1, saturation 50, brightness 50 (Part 1 t ≈ 69–71 s; Part 2 Highlights tab).
+  ```
+  raw    exact   label
+  232    23.2    23
+  1531   76.55   77
+  403    70.15   70
+  169    16.9    17
+  1175   58.75   59
+  552    77.6    78
+  131    4.8     5   (hue slider, swatch 1)
+  0      0.0     1   (tint)
+  ```
+- **Interpretation**: The labels fit round-to-nearest and nothing simpler: 76.55 → 77 rules out truncation, 23.2 → 23 rules out rounding up. Exact `.5` ties are not covered. E-0161 reads two label paths in `OnDigitChange`: truncation (`fcvtzs`) when `mRoundDown` is set, which `OnStart` does only if `DigitValueStep == 1`, and `floorf(x + 0.5f)` otherwise. The labels seen here take the second path on the Simple and Shadows tint, saturation and brightness sliders and the Midtones hue slider, so on those sliders `mRoundDown` is false and the shipped `DigitValueStep` is not 1 (still L1 for the prefab value itself). The stored value stays continuous (E-0415). For the test-12 export (E-0415), Shadows brightness 337 (66.85) and saturation 669 (33.45) would read 67 and 33. Tint 0 reads 1 because of the `TintBar` 1% floor (E-0159), so a "1" tint label does not tell 0 from 10. The hue-100 wrap (issue #53) is not exercised in these clips.
+- **Relates to**: Q-5; H-2; issue #53; E-0136, E-0159, E-0161, E-0388, E-0399, E-0415, E-0418
+
+### E-0432: A real imported code read back field by field from the panel confirms the field order Simple 6–9 and Shadows 10–13 as hue, tint, brightness, saturation; T-20b's remaining items are covered by E-0416 and E-0419 except a slider-made export checked against its own panel
+- **Date**: 2026-11-29
+- **Contributor**: Claude Code, 2026-11-29 (owner's session, delegated agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: as E-0431; owner video N-lKP61yytc entries E-0416, E-0419
+- **Method**: E-0431's labels compared with the candidate code's fields under the README mapping, then E-0416/E-0419 checked against the T-20b list (issue #72).
+- **Observation**: Candidate fields 6–9 `0_232_403_1531` and the panel's Simple values hue 0, tint 23, brightness 70, saturation 77 agree. Fields 10–13 `250_169_552_1175` and the Shadows tab (lime swatch, slider 0, tint 17, brightness 78, saturation 59) agree. With brightness and saturation swapped the Simple panel would show saturation 20 and brightness 127, past the 0–100 scale. E-0416 has a code with a space after the second `_` accepted, and a Simple saturation of −500 (field 9, a non-brightness field) accepted. E-0419 has that −500 drawn as inverted chroma. The test-12 export of E-0415 was pasted in chat; no clip shows its panel.
+- **Interpretation**: The 22-field order in the README holds in game for Simple and Shadows. Midtones and Highlights fields of the candidate were neutral, so their order is not tested here. T-20b items now answered in game: bad field, `2001`, `5001`, leading zeros, trailing `_` (E-0397 to E-0399), leading `+`, a space, a negative non-brightness field, field 0 = 5 (E-0416, E-0419), and the field order (this entry). Open: a slider-made export checked against its own panel, and a space proven to be drawn (E-0419 only shows it accepted).
+- **Relates to**: Q-1; H-1; T-20b; issue #72; E-0388, E-0397 to E-0399, E-0415, E-0416, E-0419, E-0431
