@@ -8267,6 +8267,42 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Interpretation**: Highlights brightness scales the same confined key (model `key.rgb` → 0 gives black). Slider edits in the Advanced panel apply to the live frame at once and survive closing the panel, unlike the share-code import path, which needs a slot re-select or panel action before it reaches the match (E-0416 to E-0420).
 - **Relates to**: Q-3; Q-5; E-0416 to E-0420, E-0449; issue #51
 
+## E-0451: `calibrate_footage.py --model webapp` grades the OFF still with the Filter Lab web app's own `applyGrade`; a neutral code returns the image unchanged
+- **Date**: 2026-11-29
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: n/a (tooling); `scripts/calibrate_footage.py`; web app `src/lib/codm.ts` at generator `research` @ `87fc7d8` (`USE_GAME_KEY_MODEL = true`, `PIXEL_TRANSFER = "aces"`)
+- **Method**: New `--model reference|webapp|both` and `--json` options. `webapp` writes the OFF crop as raw 8-bit RGB and runs a Node harness kept outside this repo (`node --experimental-strip-types`, Node 22.23) that calls `decode()` and `applyGrade()` from `codm.ts` on RGBA with alpha 255. The web app treats its input as a neutral-code screenshot and handles the baseline itself, so `--baseline` applies to the reference model only. Identity check: 4,096 random pixels graded with the web app's `DEFAULT_CODE` come back byte-identical. `--selftest` still passes (mean |e| 0.95, p95 5).
+- **Observation**: Identity holds; the reference path is unchanged.
+- **Interpretation**: The same frame pairs can now score the shipped preview maths directly, not only `grade_reference.py`.
+- **Relates to**: T-9; T-34; E-0421
+
+## E-0452: On seven owner frame pairs the web app scores the same as the reference model (pooled 96.7 % vs 96.8 %, 100 − mean |e|/255); both are within the noise floor on Simple and Highlights and miss Midtones on bright pixels
+- **Date**: 2026-11-29
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: clips as E-0422 (N-lKP61yytc, joined SHA-256 `51cdbd74…a50c`), E-0444 (midtones-share-export) and E-0448 (highlights-sat-tint), each re-joined and verified against its `SHA256SUMS`; web app `src/lib/codm.ts` at generator `research` @ `87fc7d8`
+- **Method**: The same stills, crops, codes and baselines as E-0422, E-0423, E-0447 and E-0449 (full-resolution `ffmpeg -ss T -frames:v 1 -pix_fmt rgb24`, phase-correlation `--align`), each run with `--model both --json`. Highlights pairs: t 24 s (neutral) vs 31.5 s (red tint 100), 45.5 s (blue tint 100, sat 0) and 28 s (sat 100), crop `160,160,2120,1300`. Accuracy = 100 − (mean over R, G, B of mean |e|)/255 × 100 over the whole crop. Frames were deleted after.
+- **Observation**: Accuracy, web app / reference: neutral control 99.2 / 99.2 (|e| 1.6–2.1, the noise floor); Simple sat −500 97.6 / 97.9; Simple red tint 93.5 / 93.5; Midtones red tint 95.4 / 95.4; Midtones cyan 94.6 / 94.6; Highlights red tint 98.6 / 98.6; Highlights blue tint 98.6 / 98.6; Highlights sat 100 98.9 / 98.9. Pooled over the seven graded pairs: 96.7 / 96.8. Signed error by OFF band for Midtones red, web app: Y′ < 85 (−2.5, −1.9, −2.1); 85–169 (−14.1, −19.9, −18.0); ≥ 170 (−6.2, −30.0, −28.2). Outside Simple sat −500, the two models differ by at most 0.3 levels in any band.
+- **Interpretation**: The web app reproduces the reference model, so its accuracy is the model's, about 97 % on these pairs, near 99 % for Simple saturation and Highlights. The Simple red-tint figure is low only in R because the camera moved between the two stills (E-0422: region means agree within 1). The real gap is Midtones on pixels at Y′ 85 and above, where both over-darken (E-0423, E-0447). L2: one device, a few pairs, auto-exposure (E-0440) not modelled, no L4 claim.
+- **Relates to**: T-9; T-34; E-0422, E-0423, E-0447, E-0449; E-0406 still unexplained
+
+## E-0453: For Simple saturation −500 the web app greys colour instead of inverting it: `decode()` keeps −500, but `satGain` floors the factor at 0
+- **Date**: 2026-11-29
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: as E-0452; web app `src/lib/codm.ts` at generator `research` @ `87fc7d8`
+- **Method**: E-0452's sat −500 pair (OFF 558 s, ON 425 s, shift dx −3), web app vs reference by band; read of `decode()` and `satGain` in `codm.ts`.
+- **Observation**: Signed error web app vs reference: all (−4.3, +1.8, −2.3) vs (−0.9, +0.4, −0.8); 85–169 (−5.5, +2.1, −2.6) vs (−0.7, +0.2, −0.6). `decode()` stores Simple saturation −500 as zone `sat` −25 and notes that the game inverts colours, but `satGain` computes `clamp(sat / 50, 0, 2)`, so the factor is 0 (grey) where the reference uses −0.5.
+- **Interpretation**: The web app's preview greys a negative Simple saturation that the game draws inverted (E-0419, E-0422). The fix belongs in the generator (let `satGain` go below 0 for the Simple zone), not in this repo. L2: one pair.
+- **Relates to**: E-0419, E-0422, E-0452; generator AGENTS.md item 2
+
 ### E-0455: Reusing a rounded Range slope changes the offset by one float32 step for 130,880 of 500,500 ordered edge pairs; A-1 computes the offset with a separate divide
 - **Date**: 2026-11-29
 - **Contributor**: Arena Agent Mode
