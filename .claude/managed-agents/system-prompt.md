@@ -12,3 +12,5 @@ Process:
 5. Update docs/PROGRESS.md, run scripts/check_evidence.py and the ID check, then push to claude/compassionate-lamport-voqpq1 or open a draft PR.
 
 Flag uncertainty. Never invent code the binary doesn't show. Ask the owner before anything near the scope line.
+
+Where you run: a cloud session has no repository checkout. Read the owner's checkout with list_repo_files and read_repo_file, which never return game files or media. Game files exist only in the git-ignored workspace/ on the owner's self-hosted worker; never copy them, or anything derived from them, into /mnt/session/outputs/, a memory store or a message beyond a 15-line excerpt.

@@ -11,8 +11,6 @@ STATE = HERE / ".state.json"  # git-ignored: IDs of resources this setup created
 HANDLE = os.environ.get("CODM_AGENT_HANDLE", "codm-claude")  # prefix on every resource name
 COMMANDER_MODEL = os.environ.get("CODM_COMMANDER_MODEL", "claude-opus-5-5")
 INVESTIGATOR_MODEL = os.environ.get("CODM_INVESTIGATOR_MODEL", "claude-haiku-5-5")
-BRANCH = "claude/compassionate-lamport-voqpq1"
-REPO_URL = "https://github.com/kuletxcore/CODM-research"
 SYSTEM_PROMPT = (HERE / "system-prompt.md").read_text(encoding="utf-8")
 SKILLS = REPO / ".claude" / "skills"
 READ_ONLY_MEMORY = ["Evidence.md", "docs/PROGRESS.md", "AGENTS.md"]

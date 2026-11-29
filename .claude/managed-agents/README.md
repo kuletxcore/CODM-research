@@ -10,7 +10,7 @@ Nothing here holds keys or game files. API keys never go in this repo (AGENTS.md
 | --- | --- |
 | Agent: system prompt | [system-prompt.md](system-prompt.md) |
 | Agent: skills | `.claude/skills/`: `research-task`, `owner-clip-analysis`, `evidence-entry`, `arena-port`, `arena-slim-sync` |
-| Memory store, read-only | `Evidence.md`, `docs/PROGRESS.md`, `AGENTS.md` |
+| Memory store, read-only | `Evidence.md`, `docs/PROGRESS.md`, `AGENTS.md` (text only; Evidence.md excerpts stay within 15 lines) |
 | Memory store, read-write | the agent's notebook: drafts and open questions, never game bytes |
 | Output | Evidence.md entries, `scripts/` reproducers, a draft PR or a push to this branch |
 | Commander and investigators | one commander reads PROGRESS.md and the open issues and gives each investigator one claimed task; only the commander allocates entry IDs and commits |
@@ -20,9 +20,9 @@ Nothing here holds keys or game files. API keys never go in this repo (AGENTS.md
 | Work | Environment | Why |
 | --- | --- | --- |
 | Binary, metadata, asset packs (`research-task`) | Self-hosted sandbox on the owner's machine | Game files stay on the worker. Only tool inputs and outputs reach Anthropic, kept within rule 2's 15-line excerpt limit. The repo-clone resource isn't available there, so stage `workspace/` with `scripts/assemble_apk.sh` first. |
-| Footage, Evidence.md, Arena ports | Cloud environment, cloning this branch | Owner footage and text only. Sandbox state is stored by Anthropic until deleted, and Managed Agents isn't eligible for zero data retention. |
+| Evidence.md, docs, scripts, Arena ports | Cloud environment, no repository mount | Reads tracked text through the local `read_repo_file` tool. Sandbox state is stored by Anthropic until deleted, and Managed Agents isn't eligible for zero data retention. |
 
-Before any game-derived file goes into a cloud sandbox, the owner approves it as a new row in AGENTS.md's tool exceptions. Delete sessions and uploaded files when a run ends.
+Rule 2 stays intact: game files live only in the git-ignored `workspace/` on the owner's machine. Cloud sessions never mount the repository, because a `github_repository` resource clones the whole branch, `apk/` chunks included. `read_repo_file` and `list_repo_files` refuse `apk/`, `workspace/`, `evidence/media/`, binaries and media. Footage analysis therefore runs on the self-hosted worker too. Delete sessions when a run ends.
 
 ## Scheduling
 
@@ -35,7 +35,7 @@ Laid out in the workshop's four parts. Our own code; every call was checked agai
 | File | What it does |
 | --- | --- |
 | `config.py` | handle, models (Opus commander, Haiku investigators), branch, session budget, toolset with web tools off; IDs saved to the git-ignored `.state.json` |
-| `tools.py` | local custom tools: `check_evidence`, `check_ids`, `next_entry_id` (`python3 tools.py` runs all three) |
+| `tools.py` | local custom tools: `list_repo_files` and `read_repo_file` (tracked text only, rule-2 guarded), `check_evidence`, `check_ids`, `next_entry_id` |
 | `part1_agent.py` | `setup --env cloud\|self_hosted`: environment, uploads four skills, research agent. `run "<task>"`: session with a budget, stream-first event loop answering custom tools locally |
 | `part2_commander.py` | `setup`: investigator (no `next_entry_id`) plus commander with a roster of investigator and self, workflows off. `run "<task>"`: commander session with both memory stores |
 | `part3_memory.py` | `setup`: read-only reference store seeded from Evidence.md, PROGRESS.md and AGENTS.md, plus a read-write notebook. `refresh`: re-seed after the branch moves |
@@ -45,7 +45,7 @@ Laid out in the workshop's four parts. Our own code; every call was checked agai
 
 ## Running it
 
-Needs `pip install anthropic`, an API key in a workspace with a spend limit, and `GITHUB_TOKEN` for cloud sessions (they clone this branch).
+Needs `pip install anthropic` and an API key in a workspace with a spend limit. Run from your checkout of the Claude branch: the custom tools read it locally.
 
 ```bash
 python3 part3_memory.py setup
@@ -55,4 +55,4 @@ python3 part2_commander.py run "Pick up the open footage tasks in docs/PROGRESS.
 python3 part4_outputs.py
 ```
 
-For binary work, run `part1_agent.py setup --env self_hosted`, create the environment key in the Console, then start `worker.py` before running sessions with `--env self_hosted`.
+For binary or footage work, run `scripts/assemble_apk.sh` (game files land in `workspace/`) and `part1_agent.py setup --env self_hosted`, create the environment key in the Console, then start `worker.py` before running sessions with `--env self_hosted`.

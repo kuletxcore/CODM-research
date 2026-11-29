@@ -1,4 +1,7 @@
-"""Self-hosted sandbox worker for binary work: tools run here, on the owner's machine, against workspace/.
+"""Self-hosted sandbox worker for binary work: tools run here, on the owner's machine, in this checkout.
+
+Game files stay in the git-ignored workspace/ (scripts/assemble_apk.sh puts them there). Only tool inputs and outputs
+reach Anthropic, so quote at most 15 lines from them (AGENTS.md rule 2).
 
 Needs ANTHROPIC_ENVIRONMENT_KEY (from the Console, on the self-hosted environment's page) and
 ANTHROPIC_ENVIRONMENT_ID (env_self_hosted in .state.json). Ctrl-C stops it cleanly.
