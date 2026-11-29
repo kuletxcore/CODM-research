@@ -26,16 +26,25 @@ def next_entry_id():
 
 
 TOOLS = {
-    "check_evidence": (check_evidence, "Run scripts/check_evidence.py on the working tree."),
-    "check_ids": (check_ids, "Fail on duplicate Evidence.md IDs or references to missing entries."),
-    "next_entry_id": (next_entry_id, "Return the next free Evidence.md entry ID. Commander only."),
+    "check_evidence": (check_evidence, "Run scripts/check_evidence.py on the owner's checkout. Call before every commit."),
+    "check_ids": (check_ids, "Fail on duplicate Evidence.md IDs or references to missing entries. Call before every commit."),
+    "next_entry_id": (next_entry_id, "Return the next free Evidence.md entry ID from the owner's checkout. Commander only."),
 }
+
+TOOL_DEFS = [
+    {"type": "custom", "name": n, "description": d,
+     "input_schema": {"type": "object", "properties": {}, "additionalProperties": False}}
+    for n, (_, d) in TOOLS.items()
+]
 
 
 def dispatch(name, args):
     if name not in TOOLS:
         return {"ok": False, "output": f"unknown tool {name}"}
-    return TOOLS[name][0](**(args or {}))
+    try:
+        return TOOLS[name][0](**(args or {}))
+    except Exception as e:  # tool failures go back to the model, not up the stack
+        return {"ok": False, "output": f"{type(e).__name__}: {e}"}
 
 
 if __name__ == "__main__":

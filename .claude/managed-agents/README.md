@@ -30,14 +30,29 @@ A scheduled deployment (cron with an IANA time zone, with a per-run budget) can 
 
 ## Files
 
-Laid out in the workshop's four parts. Our own code; the Managed Agents calls are stubs to fill in on Thursday.
+Laid out in the workshop's four parts. Our own code; every call was checked against the `anthropic` 2.14.0 Python SDK's signatures. None has been run against the API yet.
 
-| File | Part |
+| File | What it does |
 | --- | --- |
-| `config.py` | handle, models, beta header, prompt, memory paths; keys only from the environment |
-| `tools.py` | working local custom tools: `check_evidence`, `check_ids`, `next_entry_id` (`python3 tools.py` runs all three) |
-| `part1_agent.py` | environment, research agent, skill, custom tools, session event loop |
-| `part2_commander.py` | commander and investigators; only the commander allocates IDs and commits |
-| `part3_memory.py` | read-only and read-write memory stores |
-| `part4_outputs.py` | fetch draft entries, check them locally, commit |
-| `cleanup.py` | delete only resources named with the handle |
+| `config.py` | handle, models (Opus commander, Haiku investigators), branch, session budget, toolset with web tools off; IDs saved to the git-ignored `.state.json` |
+| `tools.py` | local custom tools: `check_evidence`, `check_ids`, `next_entry_id` (`python3 tools.py` runs all three) |
+| `part1_agent.py` | `setup --env cloud\|self_hosted`: environment, uploads four skills, research agent. `run "<task>"`: session with a budget, stream-first event loop answering custom tools locally |
+| `part2_commander.py` | `setup`: investigator (no `next_entry_id`) plus commander with a roster of investigator and self, workflows off. `run "<task>"`: commander session with both memory stores |
+| `part3_memory.py` | `setup`: read-only reference store seeded from Evidence.md, PROGRESS.md and AGENTS.md, plus a read-write notebook. `refresh`: re-seed after the branch moves |
+| `part4_outputs.py` | downloads a session's `/mnt/session/outputs/` files to the git-ignored `outputs/`, then runs both checks |
+| `worker.py` | self-hosted worker for binary work: tools run on your machine in this checkout |
+| `cleanup.py` | lists, then deletes or archives only resources named with the handle |
+
+## Running it
+
+Needs `pip install anthropic`, an API key in a workspace with a spend limit, and `GITHUB_TOKEN` for cloud sessions (they clone this branch).
+
+```bash
+python3 part3_memory.py setup
+python3 part1_agent.py setup --env cloud
+python3 part2_commander.py setup
+python3 part2_commander.py run "Pick up the open footage tasks in docs/PROGRESS.md"
+python3 part4_outputs.py
+```
+
+For binary work, run `part1_agent.py setup --env self_hosted`, create the environment key in the Console, then start `worker.py` before running sessions with `--env self_hosted`.
