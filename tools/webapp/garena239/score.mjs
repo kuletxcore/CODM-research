@@ -123,6 +123,8 @@ function ceiling(pairs) {
   return { exact_upper_count: total + Math.max(best, run), distinct_source_rgb: unique };
 }
 const endpoint = (p, i) => p[i] === 0 || p[i] === 255 || p[i + 1] === 0 || p[i + 1] === 255 || p[i + 2] === 0 || p[i + 2] === 255;
+// Also used by the two-file replay. Additional exports don't change the issued v1 bundle.
+export { accumulator, add, ceiling, endpoint, finish, regions, rgb, y709 };
 
 export function score(painters, frames, w, h, align = true) {
   if (![w, h].every(n => Number.isInteger(n) && n >= 48) || w * h > MAX_PIXELS) throw Error('Invalid crop size');

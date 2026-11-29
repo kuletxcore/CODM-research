@@ -1,6 +1,6 @@
 # #239 · Score the four Garena screenshots without uploading them
 
-**The first comparison is complete; this guide is for reproduction.** The owner [posted both codes and four attachments](https://github.com/kuletxcore/CODM-research/issues/239#issuecomment-7256123645) and confirmed this order in Arena:
+**For the corrected 23:32 pictures, use the [two-file comparison](GARENA_239_CORRECTED.md).** This four-file v1 guide is for reproducing the first run only; its exported settings and time labels are fixed. The owner [posted both codes and four attachments](https://github.com/kuletxcore/CODM-research/issues/239#issuecomment-7256123645) and confirmed this order in Arena:
 
 | Capture | Local time in filename | Look actually live (owner report) |
 |---|---|---|
