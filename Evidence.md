@@ -7848,3 +7848,98 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Location**: N-lKP61yytc t = 558 s and 590 s; crop `300,200,1000,560`
 - **Interpretation**: Dark pixels match within the noise floor, so the inverse curve and baseline hold there; the gap opens with luma. The model darkens mid and bright pixels more than the game. Candidate causes, none tested here: the game's Midtones weight falls off sooner above the Midtones range than `key_lerp` at Range 30/300/1000/1500 gives; the luma used for the band weights differs from the model's; or the OFF still is not graded by a neutral code. E-0419 saw the red fall in patches rather than evenly, which also points at band membership. Kith's cranked Midtones demo (E-0406) went the other way (game darker than model, about 2×), so the two disagree on direction; E-0406 used a different code, Range and scene, and a delta method. Neither is an L4 result.
 - **Relates to**: Q-2; Q-3; T-34; E-0050, E-0406, E-0419; E-0422
+
+
+### E-0424: `RuntimeData..ctor`/`Set` bodies live in the transformed merged-stub pool: readable only at file VA + 0x10000 under XOR `0x9E`; `Set` tail-calls the shared five-float writer at `0x998ad7c`
+- **Date**: 2026-11-27
+- **Contributor**: Arena Agent Mode (Arena coding agent); ported to PR #109 from arena/5e74aca4 by Claude Code on 2026-11-29 (renumbered)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2 / Q-4
+- **Artifact**: A-1.2 `libunity.so` (`workspace/apk/x/`); A-2.6 cross-check (`workspace/apk/a2/x/`)
+- **Method**: Method rows 161570/161571 (E-0086's row→pointer-table route) give VAs `0x43eb258` (`.ctor`) and `0x43eb270` (`Set`); reproducer `scripts/aces_writer_repro.py`. Both sit in the merged-stub pool `0x43e0000–0x43f0000`, whose bytes are garbage at VA == file offset and at all `k·0x10000` shifts `k ∈ 0, ±1..±8` without a key (E-0383 item 17 style). Byte-scanned the page at file `VA + k·0x10000`, `k ∈ 0, ±1..±16`, under XOR `0x9E` and plain, scoring decode coherence; at `+0x10000` under XOR `0x9E` the neighbouring stubs and both target bodies decode coherently (the parameterised stores below match `Set`'s five named parameters `_aces_a.._aces_d, _whitePoint`, method row 161571, paramStart 134547).
+- **Observation**: At file `0x43eb258 + 0x10000`, XOR `0x9E`:
+  ```
+  43eb258: stp s0, s1, [x0, #0x10]
+  43eb25c: stp s2, s3, [x0, #0x18]
+  43eb260: stp s0, s1, [x0, #0x20]
+  43eb264: stp s2, s3, [x0, #0x28]
+  43eb268: str s4, [x0, #0x30]
+  43eb26c: ret
+  43eb270: add x0, x0, #0x10
+  43eb274: b   #0x998ad7c
+  ```
+  The `Set` tail-call target is readable at VA == file: `0x998ad7c` begins the per-method guard (`0x1083c010` vs `0xd9ce`, E-0049) and its fast path stores `stp s0,s1,[x0]; stp s2,s3,[x0,#8]; stp s0,s1,[x0,#0x10]; stp s2,s3,[x0,#0x18]; str s4,[x0,#0x20]; ret` — the two Vector4 copies plus trailing float of the value form `Default` fills (E-0189). A-2 carries the same trio (typedef 19442, rows 160444–160446, VAs `0x3323e64` / `0x3323eac` / `0x9bd1770`).
+- **Location**: A-1.2 `0x43eb258–0x43eb27c` stored at file `+0x10000` under XOR `0x9E`; helper `0x998ad7c`
+- **Interpretation**: `RuntimeData.Set(_aces_a, _aces_b, _aces_c, _aces_d, _whitePoint)` is a plain five-float setter that forwards to one shared writer (itself under the E-0049 guard), and the parameterised constructor is the same store unrolled — the two entries are the only rows mapping to those pool VAs, so nothing else shares the bodies. The pool region's transform is a per-page placement (`+0x10000`) plus XOR `0x9E`, outside E-0061's il2cpp-section class rule; anything scanning code below `0x450d0dc` must probe placements rather than trust VA == file. The writer census that decides the open question is recorded separately (E-0425).
+- **Relates to**: E-0189, E-0086, E-0383 (item 17); Q-2; T-18; issue #226
+
+### E-0425: Writer census of the ACES values: `RuntimeData.Set` and `ConstrainParameter` have zero call sites, `Default` six, `Lerp` four, `CopyFrom` one tail-call — no managed code assigns the coefficients from a config table at runtime
+- **Date**: 2026-11-27
+- **Contributor**: Arena Agent Mode (Arena coding agent); ported to PR #109 from arena/5e74aca4 by Claude Code on 2026-11-29 (renumbered)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2 / Q-4
+- **Artifact**: A-1.2 `libunity.so` (`workspace/apk/x/`)
+- **Method**: Byte-exact caller scan `scripts/il2cpp_sweep_audit.py --bl --va <targets>` over the whole `il2cpp` section (5,156,347 `bl` and 1,430,385 `b` sites, E-0374's rules), plus the A-2 method-row cross-check of the same type (E-0424). Targets: every method that can write `SimpleACESSetting`/`RuntimeData` fields (typedefs 19540/19543).
+- **Observation**: `RuntimeData.Set` (`0x43eb270`): 0 `bl`, 0 `b`. `RuntimeData..ctor` (`0x43eb258`): 0 `bl`, 0 `b`. `SimpleACESSetting.ConstrainParameter` (`0x998af08`): 0 `bl`, 0 `b`. `RuntimeData.Default` (`0x998ae40`): 6 `bl` — `0x73b0ed4` `.ctor`, `0x998aee4` `.ctor` (`SimpleACESSetting`, E-0189's caller), `0x998b758` `.ctor` (`CODPostEffectProfile`, the inlined copy), `0x998d770` `<CopyFrom>m__4`, `0xc0abcd4` and `0xc208c28` `.ctor` (the second post-effect chain's settings, E-0055's `UpdatePostProcessParams` group). `SimpleACESSetting.Lerp` (`0x998b108`): 4 `bl` — `DoLerp` at `0x73b24e4` and `0x9906548`, `UpdatePostProcessParams` at `0xc0ac5f4` and `0xc20a96c`. `SimpleACESSetting.CopyFrom` (`0x998b2b4`): 1 tail-call `b` from `<CopyFrom>m__5` at `0x998d7b4`.
+- **Location**: caller VAs as listed, all in A-1.2's `il2cpp` section
+- **Interpretation**: The five ACES values reach the shader (E-0055, E-0056) from exactly four write paths: Unity's native asset deserialization when a `CODPostEffectProfile` loads (the bundle-data route, E-0190/E-0221), `RuntimeData.Default`'s `.rodata` group at construction (E-0189), `SimpleACESSetting.Lerp` during profile blending, and `CopyFrom` during profile deep-copy. No runtime config or hot-fix table assigns them at game start — the half E-0094 left open is answered: a config-table override does not exist in the managed corpus. `Set` and `ConstrainParameter` are present but uncalled in the readable corpus (zero-caller methods are usually inlined, E-0378; callers stored relocated could hide at one placement, E-0383 item 17 — bounded as usual). The download-route half is answered in E-0427.
+- **Relates to**: E-0055, E-0056, E-0094 (open half), E-0189, E-0190, E-0378, E-0383; Q-2; T-18; issue #226
+
+### E-0426: `SimpleACESSetting.Lerp` interpolates only the uploaded pair — `aces_pack` at `+0x50` and `whitePoint` at `+0x60` — and never touches the stored `aces_a..d` copy at `+0x40`
+- **Date**: 2026-11-27
+- **Contributor**: Arena Agent Mode (Arena coding agent); ported to PR #109 from arena/5e74aca4 by Claude Code on 2026-11-29 (renumbered)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2 / Q-4
+- **Artifact**: A-1.2 `libunity.so` (`workspace/apk/x/`)
+- **Method**: Disassembly of `SimpleACESSetting.Lerp` (`0x998b108`, VA == file, readable) with `tools/coi/elf_meta.py disasm` and `scripts/aces_writer_repro.py`; field offsets cross-read against E-0055's `SetACESParam` loads (`+0x50`, `+0x58`, `+0x60`) and E-0189's value form.
+- **Observation**: The blend reads exactly the fields `SetACESParam` uploads:
+  ```
+  998b154: ldp s0, s1, [x21, #0x50]   ; from.aces_pack
+  998b15c: ldp s2, s3, [x21, #0x58]
+  998b164: ldp s4, s5, [x20, #0x50]   ; to.aces_pack
+  998b168: ldp s6, s7, [x20, #0x58]
+  998b170: bl  #0xaac0708             ; 8-float Lerp by percent
+  998b178: stp s0, s1, [x19, #0x50]   ; this.aces_pack
+  998b180: stp s2, s3, [x19, #0x58]
+  998b184: ldr s0, [x21, #0x60]       ; from.whitePoint
+  998b188: ldr s1, [x20, #0x60]       ; to.whitePoint
+  ```
+  The epilogue (`0x998b1e0–0x998b1f4`) returns without any store to `+0x40..+0x4f`. The method carries the E-0049 guard (`0x1083c010` vs `0xd9d8`; divert tail-call `b #0xd0f1064` at `0x998b260`).
+- **Location**: A-1.2 `0x998b108–0x998b2b4`
+- **Interpretation**: During the runtime profile blend (`DoLerp`, `UpdatePostProcessParams` — the four callers in E-0425), only the uploaded fields `SetACESParam` reads are interpolated; the stored `aces_a..d` copy keeps its deserialized value. Since the two copies are identical by construction (E-0093) the behaviour is a straight interpolation of the two source profiles' coefficient groups plus white point — a blended profile cannot introduce a coefficient pair that no source held. The guard's divert shows this method is individually replaceable by a hot fix (E-0049's caveat).
+- **Relates to**: E-0055, E-0093, E-0189, E-0237, E-0049; Q-2; T-18; issue #226
+
+### E-0427: Bundle path resolution consults the dynamic (downloaded) location and downloads land in `PufferQts/AssetBundle/`, so a later download can replace a profile asset's bytes; nothing at runtime overrides the values and the code default is fixed in `libunity.so`
+- **Date**: 2026-11-27
+- **Contributor**: Arena Agent Mode (Arena coding agent); ported to PR #109 from arena/5e74aca4 by Claude Code on 2026-11-29 (renumbered)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2 / Q-4
+- **Artifact**: A-1.2 `libunity.so` (code); A-1.6 `0db.bytes` names and A-1.5 Patch1 records as in E-0092/E-0094
+- **Method**: Disassembly of `GameEngine.AssetV2.AssetBundleLoader.GetBundlePathFromIndex` (`0x684eb7c`, typedef 20002) and `AssetBundleLocation.IsDynamic` (`0x5d99054`/`0x5d991bc`, typedef 15747) at VA == file; literal census for the download roots; metadata method names for the download entry points; synthesis with the E-0425 writer census.
+- **Observation**: `GetBundlePathFromIndex` resolves a bundle index through the location catalog and branches on the dynamic flag:
+  ```
+  684ec7c: mov w1, w22
+  684ec80: bl  #0x5d991bc          ; AssetBundleLocation.IsDynamic
+  684ec84: tbz w0, #0, #0x684ee80
+  ```
+  `IsDynamic` reads per-location state flags and returns a bool (guard-divert `0x5d99128` as in E-0049). Literal 41761 is the downloaded-bundle root `'{0}/PufferQts/AssetBundle/'`, alongside `PufferDownloader` init/repair logs and `'{0}/PufferQts/puffer_temp'`; the loader also exposes `NotifyAssetBundleVersionChanged` (`0x684b46c`) and `AssetBundleEx.GetBundleVersion`/`SetBundleVersion` (rows 166615/166616), and `DownloadBeforeLoginHelper.AddResourceForDailyBuildHotfix` / `AddFullPufferAssetBundleFiles` add downloadable resource sets (L2 names). E-0092's Config tables include asset-bundle location and dynamic-download tables; E-0094's Patch1 channel already ships this subsystem's shader property tables.
+- **Location**: A-1.2 `0x684eb7c`, `0x5d99054`, `0x5d991bc`; literal 41761
+- **Interpretation**: **Answer to the open question — yes by mechanism, no as shipped.** A later download can replace the ACES coefficients stored in Main's profiles by delivering a replacement scene/profile asset through the dynamic-asset pipeline: the profiles are ordinary bundle content (E-0190, E-0221), bundle resolution consults downloaded locations, bundles are versioned, and the channels that carry this content (Puffer/QTS download root, Patch1 `.cpak`, map download) already exist and already carry post-effect-subsystem data (E-0092, E-0094). A config-table override at game start does **not** exist (E-0425's writer census). The `.rodata` default group (E-0189) can only change with an app/code update, although E-0049's per-method guard lets a downloaded hot fix replace the methods themselves (observed in `Lerp`, E-0426). As shipped, nothing replaces the values: the 1.0.60 Patch1 re-ships no profile asset (E-0094) and Main's values equal A-2's (E-0221). Whether the game ever re-fetches a given scene bundle is a content-server decision this corpus cannot see.
+- **Relates to**: E-0049, E-0092, E-0094, E-0189, E-0190, E-0221, E-0425; Q-2; T-18, T-22; issue #226
+
+### E-0428: Review of the ported ACES-writer entries (E-0424 to E-0427): a shifted-placement re-scan keeps `Set`, `.ctor` and `ConstrainParameter` at zero callers but finds two more `Default` and two more `Lerp` call sites; E-0427's download-route answer rests on L2 names
+- **Date**: 2026-11-29
+- **Contributor**: Claude Code (review of the arena/5e74aca4 port; the ported entries are left unedited)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2 / Q-4
+- **Artifact**: A-1.2 `libunity.so` (`workspace/apk/x/lib/arm64-v8a/`)
+- **Method**: `scripts/aces_writer_shiftscan.py`: every 4-aligned word of the whole file decoded as `bl`/`b` at placements `0`, `±0x10000`, `±0x20000`, `−0x60000`, plain and XOR `0x9E`, targets the six writers in E-0425; each hit kept only if the ±4 words around it disassemble coherently at the same placement (Capstone). Placements follow E-0383 item 17, which showed the VA == file sweep E-0425 used misses relocated callers.
+- **Observation**: At placement `0` the scan reproduces E-0425's counts exactly (`Default` 6, `Lerp` 4, `CopyFrom` 1 tail-call). Extra coherent sites: `Default` from `0x9ad12f0` (`+0x10000`) and `0xc1ffcdc` (`−0x60000`); `Lerp` from `0x9ad27e8` (`+0x10000`) and `0xc200ba4` (`−0x60000`). Two further hits (`ConstrainParameter` from `0x22fadf8` at `+0x20000`, `CopyFrom` from `0x22fb188` at `+0x10000`) do not decode coherently and are chance matches. `RuntimeData.Set`, `RuntimeData..ctor` and `ConstrainParameter`: 0 coherent sites at every placement.
+- **Location**: caller VAs as listed
+- **Interpretation**: E-0425's conclusion survives: the coefficients are written only by asset deserialization, `Default`, `Lerp` and `CopyFrom`, and `Set`/`.ctor`/`ConstrainParameter` stay uncalled under the relocated placements too. Its `Default`/`Lerp` totals are undercounts (8 and 6, not 6 and 4). The four new sites repeat the instruction pattern of the `0xc0abcd4`/`0xc0ac5f4` pair (same stores before `Default`, same `fmov s0,s8; mov x3,xzr` before `Lerp`), so they look like further copies of the same settings code; they were not attributed to methods. E-0427 is marked L3, but only the `IsDynamic` branch in `GetBundlePathFromIndex` is read as code; that a later download replaces a profile asset's bytes rests on literal and method names (L2) and on E-0092 (L2), so the "yes by mechanism" half is L2 (this entry's L3 covers the caller counts only). Scope: E-0427 reads downloader names only and no download or network code; this review keeps to that and goes no further.
+- **Relates to**: E-0424, E-0425, E-0426, E-0427; E-0092, E-0383 (item 17); T-18; issue #226
