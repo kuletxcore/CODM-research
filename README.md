@@ -33,7 +33,7 @@ Groundwork is in place: REA 6.10.1 is installed, the global 1.0.60 build (artifa
 
 **The asset packs.** The Main and Patch1 `.pak` files are long runs of small records with Oodle Leviathan framing. Many Main records carry a plaintext `UnityFS` label, so the packs look like Unity asset bundles split into 16 KiB compressed chunks (E-0010 to E-0013). Arena's draft added that the indexes carry more `QTSF` tags than hashed names, and that `libunity.so` has a Leviathan-specific decoder string (E-0015, E-0016). Its lower record counts came from a regex that skipped length bytes equal to `0x0A`, so the original counts stand (E-0017). The Config pack is a data-table store, not a bundle container, and is probably not where the filter lives.
 
-The owner approved a narrow decompressor exception in [AGENTS.md](AGENTS.md) for `pyooz==0.0.8` (later joined by two cross-check decoders). `pyooz` could not unpack any of the records, even though their Oodle framing is self-consistent, so the packs are recorded as **present but not readable** (E-0014). That also makes E-0010's earlier "no sign of encryption" note less certain. Two further Oodle-compatible decoders are approved and are being tested, in case `ooz` simply doesn't match this Oodle build.
+The owner approved a narrow decompressor exception in [AGENTS.md](AGENTS.md) for `pyooz==0.0.8` (later joined by two cross-check decoders). `pyooz` could not unpack any of the records, even though their Oodle framing is self-consistent, so the packs are recorded as **present but not readable** (E-0014). That also makes E-0010's earlier "no sign of encryption" note less certain. Two further Oodle-compatible decoders are approved and are being tested, in case `ooz` simply doesn't match this Oodle build. If the payloads turn out to be more than plain compression, AGENTS.md (updated in PR #26) allows breaking encryption only as a last resort, and only when it is blocking colour-filter research.
 
 **The Graphic Style UI and the grade.** The metadata names the Graphic Style screen: five built-in styles (Realistic, Black Ops, Modern Warfare, Soft, Warzone), five custom plan slots, a share-code input, and one stored value per mode (MP, BR, DMZ, PvE) (E-0018). The obvious parser names (`ParseShareCodeSegments`, `BuildShareCodeString`) belong to a vehicle settings screen, so the real 22-number parser is still unidentified (E-0019).
 
@@ -70,7 +70,7 @@ In scope:
 Out of scope, and not accepted here:
 
 - Cheats, ESP, aim assistance, wallhacks, or anything that gives a gameplay advantage.
-- Bypassing, studying or disabling anti-cheat, integrity checks, encryption keys or DRM.
+- Bypassing, studying or disabling anti-cheat, integrity checks, encryption keys or DRM. The one exception is rule 1's last-resort clause in [AGENTS.md](AGENTS.md): encryption may be broken only as a last resort when it is blocking the required colour-filter files and values, and only for those.
 - Patching, repackaging, injecting into, or running modified builds of the game, and using anything here online.
 - Account, server, network-protocol or monetisation (store, currency, gacha) research.
 - Publishing the game's binaries, assets, shaders or decompiled source anywhere public. Findings are written up as behaviour and maths, with short excerpts only where a claim needs one.
