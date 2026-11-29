@@ -8095,3 +8095,48 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
   - Combine's interiors are mostly bright; the other dark-to-bright candidates (36.4 s, 84.4 s, 167.7 s) are a killcam cut, a respawn cut and a weapon raise.
 - **Interpretation**: A brightening of roughly the same size and duration as E-0437's darkening appears on Low, in the opposite direction (bright-to-dark entry), which is what adaptation would do. Because both events are motion-confounded and on different maps (E-0436), neither clip proves adaptation, and the pair does not support E-0217's `isCSAE` quality gate (index > 4) as the only path: if both are real, some exposure adaptation runs on Low too, for example the CPU auto-exposure path (`EnableAutoExposureInCurrentScene`, T-44). A same-map, same-spot Low vs MAX tunnel exit with the camera held still would settle it.
 - **Relates to**: Q-6; T-33; T-44 (issue #163); T-50; issue #229; E-0217, E-0221, E-0233, E-0384, E-0435, E-0436, E-0437
+
+### E-0439: Owner settling test: same tunnel exit recorded on Low and on MAX, camera held still after stepping out
+- **Date**: 2026-11-29
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L0
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: `evidence/media/owner-video-gt50-settling-max-tunnel-exit-3152x1440p60/` (SHA-256 `09111e50b626518203c54eaad3c11ab613848e9c22f1ea0eacdba416508f84f6`, 18.676 s) and `evidence/media/owner-video-gt50-settling-low-tunnel-exit-3152x1440p60/` (SHA-256 `0a62a758ca1083f0ba822cb21ca372d802f79ed18f4b2057c06d20640e8c6742`, 18.373 s); PR #109 comment 7248855288; commit `3262bf1`
+- **Method**: Read the owner's upload note; joined each single-part file and checked it against `SHA256SUMS` (both match); viewed the settings frames at 1 fps.
+- **Observation**: The owner states both clips are the same tunnel exit on one map, recorded on an Infinix GT50 Pro (file tags name only Android 16), with the camera held still after stepping out. The in-clip Audio and Graphics screen shows Graphic Quality MAX, Frame Rate MAX, Anti-Aliasing, Real-Time Shadows, Bloom and Ragdoll ON in one clip; Graphic Quality LOW, Frame Rate MAX, Anti-Aliasing ON and Real-Time Shadows, Bloom and Ragdoll greyed out in the other, whose gameplay also shows "GRAPHIC QUALITY: LOW". Both start at "WAREHOUSE No. 4"; the exit runs through "TRAIL AT CONTAINER" to "CLEARING AREA" (minimap labels) in daylight. The map name is not shown. Neither clip opens Customize Color, so the active colour plan is unknown but not changed on screen between clips.
+- **Interpretation**: Same spot, same device, daytime, one variable (quality tier) as far as the screens show. Not a night mode, so E-0103's night-mode cap to High does not apply. That the same Customize Color plan was active in both is assumed, not shown.
+- **Relates to**: Q-6; T-33; issue #229; E-0103, E-0436, E-0437, E-0438
+
+### E-0440: Held still after the tunnel exit, both Low and MAX darken by about 30 % with a ~0.6–0.7 s time constant: exposure adaptation runs on both tiers
+- **Date**: 2026-11-29
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: as E-0439
+- **Method**: Every frame decoded at native rate (60.0 fps container rate; 1,121 MAX and 1,103 Low frames), downscaled to 394×180 RGB. Per frame: full-frame Rec.709 luma, luma and RGB means over a fixed central region (rows 25–70 %, columns 25–75 %, clear of the HUD clusters), and mean absolute frame difference in that region as a motion score (static menu frames score 0.0; hand-held still play 0.3–1.0). Exponential fit `y = y∞ + A·e^(−t/τ)` from the peak to the end of the still window. Per-pixel ratio (end frame ÷ frame 0.2 s after peak) binned by starting brightness. Filmstrips at 4–5 fps across the exit, viewed.
+- **Observation**: Results per tier:
+
+  | Tier | Peak (central luma) | After settling | Drop | τ | Motion (median) |
+  |---|---|---|---|---|---|
+  | MAX | 145.5 at 16.10 s | 99.4 | 31.7 % | 0.60 s | 0.92 |
+  | Low | 147.4 at 14.40 s | 106.8 | 27.5 % | 0.69 s | 0.35 |
+
+  - Filmstrips: from the peak to the end, the same view (car, red shed, palm, buildings) holds while sky, sand and walls visibly darken; no camera turn, weapon swap or cut.
+  - Per-pixel ratios within each brightness band are tight (IQR 0.04–0.08) and rise with brightness: MAX 0.63 (30–80), 0.65, 0.71, 0.84 (180–235); Low 0.64, 0.71, 0.77, 0.88.
+  - RGB end/peak ratios: MAX R 0.70, G 0.67, B 0.66; Low R 0.75, G 0.72, B 0.72.
+- **Interpretation**: With the camera still and the scene unchanged, a smooth exponential darkening of ~30 % over ~2 s is exposure adaptation, not content. The ratio is near-uniform per brightness band and compresses toward the top, as a global gain applied before a tone-map shoulder would; the slight warm shift (R falls least) is consistent with the same shoulder acting on an already-warm frame. This removes the motion and cross-map caveats of E-0437 and E-0438 and supports both. Adaptation running on Low contradicts E-0217's `isCSAE` gate (quality index > 4) being the only adaptation path: on Low, some other path adapts, most likely the CPU auto-exposure (`EnableAutoExposureInCurrentScene`, T-44, E-0226, E-0233), or the tier index on this device is not what Low implies. Which path runs, and its uniform, stays at L1 until code or a capture shows it.
+- **Relates to**: Q-6; T-33; T-44 (issue #163); issue #229; E-0208, E-0217, E-0221, E-0226, E-0233, E-0437, E-0438, E-0439
+
+### E-0441: Low and MAX settle to similar exposure with the same tone shape; MAX ends ~7 luma darker, a tier difference too small to separate from framing
+- **Date**: 2026-11-29
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: as E-0439
+- **Method**: As E-0440, comparing the settled end of each still window and the brightness-band ratios.
+- **Observation**: Settled central luma MAX 99.4, Low 106.8; RGB MAX (110.7, 96.5, 83.1), Low (119.4, 105.1, 92.2), a similar warm balance (R−B 27.6 vs 27.2). Peaks before adaptation differ by under 2 luma. The highlight band compresses on both (ratio 0.84 MAX, 0.88 Low). No visible bloom halo on sky edges in either at this scale; MAX has Bloom ON, Low greyed out. The two still views differ slightly in framing (gun position, a few degrees of yaw).
+- **Interpretation**: Low and MAX apply the same kind of adaptation with similar strength and a similar tone curve and colour balance; MAX adapts slightly further (31.7 % vs 27.5 %, τ 0.60 vs 0.69 s). That gap is within what the framing difference and the unknown colour plan allow, so no tier difference in exposure, tone map or colour is claimed. E-0102's one-pass/bloom path is not distinguishable at this scale.
+- **Relates to**: Q-6; T-33; T-19 (issue #59); issue #229; E-0102, E-0217, E-0384, E-0393, E-0440
