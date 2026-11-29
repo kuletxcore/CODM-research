@@ -10,8 +10,7 @@ seen, dups = set(), set()
 for h in heads:
     (dups if h in seen else seen).add(h)
 # E-0000 is the template's placeholder; these ranges are reserved by open PRs #71 and #84 (docs/PROGRESS.md).
-# 0491-0502: reserved for the #251, #253, #249 and #252 handoffs (owner coordination comment on PR #109, 2026-11-29).
-RESERVED = {f"{n:04d}" for n in [*range(104, 118), *range(125, 133), *range(491, 503)]} | {"0000"}
+RESERVED = {f"{n:04d}" for n in [*range(104, 118), *range(125, 133)]} | {"0000"}
 refs = set(re.findall(r"\bE-(\d{4})\b", text)) - RESERVED
 missing = sorted(refs - seen)
 for d in sorted(dups):
