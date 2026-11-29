@@ -8164,3 +8164,51 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Observation**: `score_filter_crop.py` takes a registered pair of 8-bit PNG crops (neutral and graded) plus a share code and reports per-channel MAE and max error for no change, code model A and Filter Lab model B from `compare_models.py`; its results (E-0254, E-0255) are synthetic only. `calibrate_footage.py` predicts a code-on still from a code-off still with `grade_reference.py` and reports per-channel, per-luma-band error; it is the only one of the two measured on owner footage (E-0422, E-0423). PR #126 records no footage result, so nothing in it bears on E-0422's Simple sat −500 match or E-0423's Midtones red gap above `Y'` 85.
 - **Interpretation**: Two complementary tools: the crop scorer for strict two-model scoring of pre-cropped pairs, the footage harness for per-band error on owner stills. E-0421 to E-0423 do not cite E-0254/E-0255; this entry links them. Neither entry set is superseded.
 - **Relates to**: Q-2; T-34 (issue #230); T-9; E-0254, E-0255, E-0281, E-0421 to E-0423
+
+### E-0444: Owner states the Midtones/share-export recording should hold code `0_1_50_150_1000_1100_0_23_0_1000_0_9_0_1000_578_1000_667_1343_0_0_0_1000`
+- **Date**: 2026-11-29
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L0
+- **Status**: open
+- **Question**: Q-1, Q-5
+- **Artifact**: owner recording `evidence/media/owner-video-gt50-midtones-share-export-3152x1440p60/` (joined SHA-256 `7d7e72a064a8778ee31b3a1e8d72e832375d02db7841da45abb7f310d919d2ff`, 0:57, 3152×1440, 60 fps nominal / 59.05 average); owner statement relayed in PR #109 comment 7251571432 and the folder README
+- **Method**: Recorded as stated; decoded with the field order in E-0063/E-0064.
+- **Observation**: The owner says one of the two 2026-11-29 recordings "should have" the code above. Decoded: preset 0, marker 1, Range `50/150/1000/1100`, Simple `(hue 0, tint 23, bri 0, sat 1000)`, Shadows `(0, 9, 0, 1000)`, Midtones `(578, 1000, 667, 1343)`, Highlights `(0, 0, 0, 1000)`. The recording ends on Generate Share Code / "Copied to Clipboard" for CUSTOM 1; the 22-int string itself is never shown on screen.
+- **Interpretation**: The statement is the only source of the exported digits. E-0445 checks it against the panel shown just before the export.
+- **Relates to**: Q-1; Q-5; T-20b (issue #72); E-0063, E-0064, E-0415, E-0431, E-0432
+
+### E-0445: The panel saved just before Share matches the owner-stated code on every readable field, including Midtones hue 578 = cyan swatch + slider 62
+- **Date**: 2026-11-29
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-1, Q-5
+- **Artifact**: as E-0444
+- **Method**: Right-side panel crops (x 2180–3080) at 1 fps from t = 6–42 s and at 1 s steps around the SAVE toast (t ≈ 40–42 s), read by eye; labels predicted from E-0444's code with E-0431's round-to-nearest rule (bri raw/20 + 50, sat raw/20, tint raw/10, hue = swatch × 125 + slider × 1.25).
+- **Observation**: Basic view (t ≈ 7–9 s, CUSTOM 1, Config #1): HUE 0, TINT 2, SATURATION 50, BRIGHTNESS 50 — predicted from Simple (0, 23, 0, 1000): 0, 2 (2.3), 50, 50. Shadows (t ≈ 10–11 s): red swatch, HUE 0, TINT 1, SATURATION 50, BRIGHTNESS 50 — predicted 0, 1 (0.9; also the 1 % floor), 50, 50. Midtones at the SAVED toast (t ≈ 40–41 s): cyan swatch (fifth, index 4), HUE 62, TINT 100, SATURATION 67, BRIGHTNESS 83 — predicted from (578, 1000, 667, 1343): (578 − 500)/1.25 = 62.4 → 62, 100, 67.15 → 67, 83.35 → 83. Highlights is never opened. Range shows only handle positions (both handles near the ends), no numbers. Preset and marker are not displayed. The earlier Midtones "red" pass (t ≈ 12–13 s) is the untouched default (red, HUE 0, TINT 1, SAT 50, BRI 50), so no red Midtones grade is recorded in this clip.
+- **Interpretation**: Every field that the panel displays agrees with the owner-stated export, so this is the first case of a slider-made, exported code checked against its own panel (T-20b), at L2 because the digits come from the owner, not the screen. The cyan hue confirms the swatch × 125 + slider × 1.25 mapping for a non-red swatch. None of these labels separates rounding from truncation (all fractional parts are below .5 except 0.9, which the tint floor also explains), so E-0431 stays the discriminating evidence. Range `1100` exceeds the panel's `[0, 1000]` handle range (E-0161) but is legal for the import cap (E-0158); how the game drew it is not visible here. Highlights fields are unchecked.
+- **Relates to**: Q-1; Q-5; T-20b (issue #72); issue #53; E-0158, E-0161, E-0415, E-0431, E-0432, E-0444
+
+### E-0446: A cyan Midtones grade drops brights far more than darks and does not trigger visible exposure adaptation
+- **Date**: 2026-11-29
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-2, Q-6
+- **Artifact**: as E-0444
+- **Method**: Every frame (60.03 fps measured) from t = 10–44 s, crop x 400–2100, y 150–1100 (world only, left of the panel), downscaled to 170×95, mean Rec.709 luma and R. Full-resolution stills at t = 12.5 s (Midtones default) and t = 41.0 s (cyan saved), same crop, binned by the default frame's luma.
+- **Observation**: The camera stays on one warehouse view throughout (a few pixels of aim drift). Mean luma is flat at 76.4–77.0 from t = 10–19 s, falls to 56.5 while TINT is dragged to 100 (t ≈ 19–21.5 s), moves with saturation and brightness drags (t ≈ 30–35 s), then holds at 61.0 ± 0.1 from t = 35–44 s through SAVE and panel close. Default vs cyan by luma band (fraction of crop, RGB default to cyan): Y′ < 40 (26 %) (33, 29, 31) to (38, 45, 52); 40–85 (46 %) (62, 56, 60) to (55, 57, 63); 85–130 (9 %) (113, 105, 104) to (52, 77, 90); 130–170 (9 %) (158, 152, 142) to (36, 84, 98); ≥ 170 (11 %) (190, 193, 198) to (60, 118, 144).
+- **Interpretation**: The largest change sits in the top half of the luma range: red collapses there and G/B drop too, while darks gain cyan and lift. Within this clip, the game's Midtones key therefore weighs bright pixels heavily, not only middle greys. Luma steps with each slider drag and stays flat within 0.1 for 9 s after the last one, with no 0.6 s drift of the kind E-0440 measured after a tunnel exit, so this grade-driven darkening does not visibly drive the exposure adaptation. One reading is that exposure is metered before the colour grade; that stays a lead.
+- **Relates to**: Q-2; Q-6; T-33 (issue #229); T-34 (issue #230); E-0050, E-0406, E-0423, E-0440
+
+### E-0447: Harness on the cyan Midtones pair: model over-darkens red above Y′ 85, and its error has the same sign as E-0423's red case
+- **Date**: 2026-11-29
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: as E-0444; `scripts/calibrate_footage.py`
+- **Method**: `calibrate_footage.py --code <E-0444 code> --baseline 0_1_50_150_1000_1100_0_23_0_1000_0_0_0_1000_0_0_0_1000_0_0_0_1000 --off t12.5 --on t41.0 --crop 400,150,2100,1100 --align`. The true baseline (Shadows tint 9) is refused as not a pure per-channel gain, so its 0.9 % red Shadows tint is left unmodelled. Alignment shift dy −9, dx −7.
+- **Observation**: Region means (alignment-free) on vs predicted: R 49.1 vs 41.7, G 64.2 vs 59.9, B 74.0 vs 71.7, Y′ 61.7 vs 56.9. Signed error (pred − on) by default-frame band: Y′ < 85 (−0.6, −4.3, −5.5); 85–169 (−18.8, −8.9, −1.4); ≥ 170 (−35.3, +2.8, +18.2). Mean |e| ≥ 170 is 31–49 with p95 106–182, inflated by aim drift.
+- **Interpretation**: As in E-0423 (red Midtones, model 20–30 codes too dark in G/B above Y′ 85), the model suppresses the channels opposite the tint more than the game does in bright pixels: here R, the channel cyan removes. Below Y′ 85 the model is close. Two clips now agree that the model's Midtones influence on bright pixels is too strong, i.e. the game's Midtones weight falls off faster towards the top of the range than `grade_reference.py` assumes (or the Highlights key takes over earlier); E-0406's opposite sign in Kith's video stays unexplained. No exposure correction is needed for this pair (E-0446). No L4 claim; no change to Filter Lab maths without a code-side reading of the band weights.
+- **Relates to**: Q-2; T-34 (issue #230); T-9; E-0050, E-0406, E-0421 to E-0423, E-0446
