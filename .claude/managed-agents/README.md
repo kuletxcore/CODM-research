@@ -27,3 +27,17 @@ Before any game-derived file goes into a cloud sandbox, the owner approves it as
 ## Scheduling
 
 A scheduled deployment (cron with an IANA time zone, with a per-run budget) can run `arena-port` and `arena-slim-sync` nightly. Requests need the `managed-agents-2026-04-01` beta header. Choose the model per agent; a cheaper model is enough for investigators doing footage reads.
+
+## Files
+
+Laid out in the workshop's four parts. Our own code; the Managed Agents calls are stubs to fill in on Thursday.
+
+| File | Part |
+| --- | --- |
+| `config.py` | handle, models, beta header, prompt, memory paths; keys only from the environment |
+| `tools.py` | working local custom tools: `check_evidence`, `check_ids`, `next_entry_id` (`python3 tools.py` runs all three) |
+| `part1_agent.py` | environment, research agent, skill, custom tools, session event loop |
+| `part2_commander.py` | commander and investigators; only the commander allocates IDs and commits |
+| `part3_memory.py` | read-only and read-write memory stores |
+| `part4_outputs.py` | fetch draft entries, check them locally, commit |
+| `cleanup.py` | delete only resources named with the handle |
