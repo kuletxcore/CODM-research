@@ -5,10 +5,11 @@
 """
 import argparse
 import json
+import os
 import sys
 
-from config import (AGENT_TOOLSET, COMMANDER_MODEL, SESSION_BUDGET_USD, SKILLS, SYSTEM_PROMPT, client, load_state,
-                    name, save_state)
+from config import (AGENT_TOOLSET, BRANCH, COMMANDER_MODEL, REPO_URL, SESSION_BUDGET_USD, SKILLS, SYSTEM_PROMPT,
+                    client, load_state, name, save_state)
 from tools import TOOL_DEFS, dispatch
 
 SKILL_NAMES = ["research-task", "owner-clip-analysis", "evidence-entry", "arena-port"]
@@ -88,9 +89,13 @@ def drive(c, session_id, kickoff):
 
 def start_session(c, agent_id, env_kind, title, memory=()):
     state = load_state()
-    # Rule 2: no repository mount. A github_repository resource clones the whole branch, apk/ chunks included, into
-    # Anthropic's sandbox. Cloud sessions read text through read_repo_file; game work runs on the self-hosted worker.
     resources = list(memory)
+    if env_kind == "cloud":
+        # Clones the whole branch, apk/ and video chunks included: allowed only by AGENTS.md's
+        # "Managed Agents cloud sandbox" exception (Claude branch only). Delete sessions with cleanup.py after a run.
+        resources.append({"type": "github_repository", "url": REPO_URL, "mount_path": "/workspace/CODM-research",
+                          "authorization_token": os.environ["GITHUB_TOKEN"],
+                          "checkout": {"type": "branch", "name": BRANCH}})
     session = c.beta.sessions.create(
         agent=agent_id, environment_id=state[f"env_{env_kind}"], title=name(title), resources=resources,
         budget={"type": "limit", "max_list_cost": {"amount": SESSION_BUDGET_USD, "currency": "USD"}},

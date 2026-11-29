@@ -13,6 +13,8 @@ COMMANDER_MODEL = os.environ.get("CODM_COMMANDER_MODEL", "claude-opus-5-5")
 INVESTIGATOR_MODEL = os.environ.get("CODM_INVESTIGATOR_MODEL", "claude-haiku-5-5")
 SYSTEM_PROMPT = (HERE / "system-prompt.md").read_text(encoding="utf-8")
 SKILLS = REPO / ".claude" / "skills"
+BRANCH = "claude/compassionate-lamport-voqpq1"
+REPO_URL = "https://github.com/kuletxcore/CODM-research"
 READ_ONLY_MEMORY = ["Evidence.md", "docs/PROGRESS.md", "AGENTS.md"]
 SESSION_BUDGET_USD = os.environ.get("CODM_SESSION_BUDGET_USD", "20")
 

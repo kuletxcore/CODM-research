@@ -20,9 +20,9 @@ Nothing here holds keys or game files. API keys never go in this repo (AGENTS.md
 | Work | Environment | Why |
 | --- | --- | --- |
 | Binary, metadata, asset packs (`research-task`) | Self-hosted sandbox on the owner's machine | Game files stay on the worker. Only tool inputs and outputs reach Anthropic, kept within rule 2's 15-line excerpt limit. The repo-clone resource isn't available there, so stage `workspace/` with `scripts/assemble_apk.sh` first. |
-| Evidence.md, docs, scripts, Arena ports | Cloud environment, no repository mount | Reads tracked text through the local `read_repo_file` tool. Sandbox state is stored by Anthropic until deleted, and Managed Agents isn't eligible for zero data retention. |
+| Evidence.md, docs, scripts, footage, binary, Arena ports | Cloud environment, mounting this branch | Allowed by AGENTS.md's "Managed Agents cloud sandbox" exception (owner, 2026-11-29, Claude branch only): the mount copies the `apk/` and video chunks into the sandbox. Sandbox state is stored by Anthropic until deleted, and Managed Agents isn't eligible for zero data retention, so delete sessions with `cleanup.py` after each run. |
 
-Rule 2 stays intact: game files live only in the git-ignored `workspace/` on the owner's machine. Cloud sessions never mount the repository, because a `github_repository` resource clones the whole branch, `apk/` chunks included. `read_repo_file` and `list_repo_files` refuse `apk/`, `workspace/`, `evidence/media/`, binaries and media. Footage analysis therefore runs on the self-hosted worker too. Delete sessions when a run ends.
+The `arena-slim-sync` skill strips that exception row from `arena-slim`'s AGENTS.md, so Arena agents stay under rule 2 as written.
 
 ## Scheduling
 
@@ -45,7 +45,7 @@ Laid out in the workshop's four parts. Our own code; every call was checked agai
 
 ## Running it
 
-Needs `pip install anthropic` and an API key in a workspace with a spend limit. Run from your checkout of the Claude branch: the custom tools read it locally.
+Needs `pip install anthropic`, an API key in a workspace with a spend limit, and `GITHUB_TOKEN` for cloud sessions (they clone this branch). Run from your checkout of the Claude branch: the custom tools also read it locally.
 
 ```bash
 python3 part3_memory.py setup
