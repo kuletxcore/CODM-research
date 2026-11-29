@@ -49,7 +49,10 @@ def srgb_encode(v):
 
 
 def curve(x):
-    x = min(max(x, 0.0), WHITE)
+    # Uber clamps only the upper end before ACES; negative grade lanes can
+    # rebound to positive output (E-0409). The inverse below remains restricted
+    # to the nonnegative branch because it is not globally one-to-one.
+    x = min(x, WHITE)
     return max(x*(A*x+B)/(x*(C*x+D)+1.0), FLOOR)
 
 

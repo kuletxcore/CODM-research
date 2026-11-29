@@ -29,9 +29,9 @@ BANNED_NAMES = re.compile(r"(^|/)(global-metadata\.dat|\.env(\..*)?|[^/]*cookies
 
 
 def entries(text):
-    """Yield (id, title, body) for each '### E-NNNN: title' section under '## Entries'."""
+    """Yield entries under '## Entries'; the calibration entries use ## instead of ###."""
     _, _, tail = text.partition("\n## Entries")
-    parts = re.split(r"^### (E-\d{4}):[ \t]*(.*)$", tail, flags=re.M)
+    parts = re.split(r"^#{2,3} (E-\d{4}):[ \t]*(.*)$", tail, flags=re.M)
     for i in range(1, len(parts), 3):
         yield parts[i], parts[i + 1].strip(), parts[i + 2]
 
@@ -144,6 +144,10 @@ def check_tree(errors):
 
 def main():
     if "--selftest" in sys.argv:
+        # The duplicate-ID check must see entries at both heading depths, but not the template.
+        sample = "### E-0000: template\n## Entries\n### E-0001: first\nbody\n## E-0001: collision\nmore\n"
+        if [(i, t) for i, t, _ in entries(sample)] != [("E-0001", "first"), ("E-0001", "collision")]:
+            return 1
         return selftest_apk_chunk()
     errors = []
     check_evidence(errors)

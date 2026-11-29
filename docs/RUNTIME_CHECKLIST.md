@@ -47,16 +47,9 @@ succeeds (E-0156), and the per-mode plan index is separate for MP/BR/DMZ (E-0231
 
 ## 4. Pixel-level calibration (T-9 / T-34, E-0078)
 
-The code-only scorer in draft PR #126 (`scripts/score_filter_crop.py`, documented in that
-branch's `docs/CROP_CALIBRATION.md`) is **not** on this branch. It has five synthetic
-controls and a two-neutral-frame baseline. An L4 result needs:
+Two scorers are available: `scripts/score_filter_crop.py` compares the older fixed models ([crop protocol](CROP_CALIBRATION.md)); `scripts/calibrate_footage.py --model webapp --align --json` scores an explicitly supplied companion `codm.ts` on actual stills. Use the latter for a webapp parity claim. E-0457 includes the original owner clips from PR #109, a repeated-frame control and an exact-triplet upper bound. The 96.7% similarity in E-0452 is **not** exact pixel agreement.
 
-1. a matched neutral/graded pair from one match, same map and camera, no scoreboard or
-   gamer tag in the crop, with the exported share code and the graphics tier recorded;
-2. a flat grey or HUD-free wall patch so bloom and auto-exposure cannot dominate;
-3. scoring with `python3 scripts/bcgs_grade_model.py patch <r> <g> <b>` as the code-side
-   prediction, reporting residual levels separately for bright/bloomed pixels;
-4. a two-neutral-frame control, so a camera or compression shift is not read as a grade.
+**Next stock-device capture (#239):** hold one unobstructed view and take native lossless screenshots neutral twice → live Midtones red → neutral again with the same settings and exposure settling time. Record *both* full codes and the action that made the target live. Score the unchanged states before interpreting the graded residual; report exact RGB/total, MAE, signed and p95 by OFF luma and a separate unclipped bright region. See [the measurements and reproduction](SCREENSHOT_PARITY.md). Do not substitute video-frame PNG extractions for native screenshots. A single device/crop cannot certify all modes or an arbitrary screenshot inverse.
 
 **Audit of the footage already in the repo:** the PR #84 media set holds three night TDM
 clips (Low, Max long, Max short; see their READMEs in that branch). They are labelled by
