@@ -8873,3 +8873,28 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Observation**: Effect size (normal vs red), MAE by Y′ < 85 / 85–169 / ≥ 170: 4.12 / 77.0 / 152.0. Model vs red, MAE all (< 85 / 85–169 / ≥ 170): main with posted code 7.65 (3.41 / 11.39 / 10.34); #47 with posted code 13.39 (3.22 / 40.18, signed +26.5 +46.3 +45.6 / 3.91); posted base unchanged through #47 12.75; #47 with the legacy four-field code 3.15 (2.68 / 5.24 / 1.97, p95 ≤ 14 per channel).
 - **Interpretation**: The legacy code (Range 150 and 1100, Shadows tint 9, Midtones tint 996) predicts this red frame far better than the code the owner posted for it (#47: 3.15 vs 13.39 MAE, about 98.8 % vs 94.7 %). With the posted code, #47 leaves the mid band far too bright (under-tints by about 46 in G/B), while main fits better (7.65). Either the game was running the legacy code's Range and Shadows values when the red frame was taken, or those extra fields happen to compensate for a missing term in #47; one pair can't tell which. A panel screenshot taken with the red frame, plus repeat normal shots for a noise floor, would settle it. JPEG input; single pair; no L4.
 - **Relates to**: E-0447, E-0486, E-0487, E-0488; T-34 (#230), T-102 (#239)
+
+### E-0490: Panel pair confirms the red frame is a Midtones-tint-only change, so E-0489's better legacy fit means #47 misses a term
+- **Date**: 2026-11-29
+- **Contributor**: Claude Code (owner's session)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-2, Q-5
+- **Artifact**: owner screenshots in chat, Firing Range warehouse, Customize Color open, 2000×914 JPEG: normal (HUD 14:11, Shadows tab) SHA-256 `496088ac4c5a5dac3183fd79555c61841fc28926a35314b148f9bf2a797b931f`, red (HUD 13:52, Midtones tab) SHA-256 `0d903eb3c75e128a32f623f3c24fb783eef3339c891d4841b0b2a01f9774cc8c`
+- **Method**: Owner statement (L0) of the two codes in force; panel labels read by eye; field-by-field diff of the codes.
+- **Observation**: Owner codes: normal `0_1_50_300_1000_1500_0_24_0_1000_0_0_0_1000_0_0_0_1000_0_0_0_1000`, red `0_1_50_300_1000_1500_0_24_0_1000_0_0_0_1000_0_1000_0_1000_0_0_0_1000`; they differ only at field 15 (Midtones tint 0 to 1000). Panel: red frame shows Midtones, red swatch, Hue 0, Tint 100, Saturation 50, Brightness 50; normal frame shows Shadows, Hue 0, Tint 1, Saturation 50, Brightness 50. Range handles sit at the same positions in both. In the owner's earlier four-shot set (HUD 16:48 to 17:00), the one normal frame at 17:00 follows the same Midtones edit back to 0.
+- **Interpretation**: The red/normal difference in this setup is Midtones tint alone, with Range 50/300/1000/1500 and Shadows tint 0; the Shadows "1" label is the 1 % floor, not a raw 9 (E-0431). So in E-0489 the game ran the posted code, not the legacy one, and the legacy code's better fit through #47 (3.15 vs 13.39 MAE) means #47 under-tints the 85–169 band for this code and the legacy Range/Shadows values happen to compensate. The missing term is still unknown; candidates are the Midtones band weighting or the Range-to-key mapping (E-0423, E-0447, E-0455). An exported Share code from the red state would make the code L2.
+- **Relates to**: E-0431, E-0450, E-0455, E-0487, E-0488, E-0489
+
+### E-0503: Corrections to E-0490: the HUD timer counts down, and its panel pair is a different setup from E-0489's frames
+- **Date**: 2026-11-29
+- **Contributor**: Claude Code (owner's session)
+- **Level**: L0
+- **Status**: open
+- **Question**: Q-5
+- **Artifact**: n/a (external): owner statement in chat; the screenshots cited in E-0490
+- **Method**: Owner statement that the HUD timer counts down; E-0490's four-shot order re-read with it.
+- **Observation**: Owner: "the timer is counting down, not up". Re-ordered by time: 17:00 Shadows tab, tint 1, normal view; 16:53 Midtones tab, tint 100, red; 16:51 Shadows tab, tint 1, red; 16:48 Highlights tab, tint 1, red. In E-0490's pair, the normal frame (14:11) was taken before the red one (13:52).
+- **Interpretation**: E-0490's sentence that the 17:00 normal frame "follows the same Midtones edit back to 0" is wrong: it came before the edit to 100. With the right order, the red view appears after Midtones tint is raised and stays while the Shadows and Highlights tabs are opened, so switching tabs doesn't change the grade. E-0490's main conclusion is unaffected: its two codes still differ only at field 15.
+- **Correction 2**: E-0490's panel pair (Firing Range, Simple tint 24) is not the setup of E-0489's scored pair (Nuketown, normal Simple tint 23; owner coordination comment on PR #109, 2026-11-29). So E-0490 shows that a Midtones-tint-only edit produces this kind of red view, but it does not show which code the game ran when E-0489's frames were taken. E-0490's sentence that "the game ran the posted code, not the legacy one" in E-0489 is withdrawn. The same comment reports that, in the pinned #47 painter, the Range pair rather than the two tints accounts for most of E-0489's mid-band fit gap (handoff #253; to be recorded there as E-0492).
+- **Relates to**: E-0490 (corrects its frame order and its link to E-0489), E-0489, E-0450. E-0491 to E-0502 are reserved for other handoffs (E-0491 #251, E-0492 #253, E-0493 to E-0501 #249, E-0502 #252).
