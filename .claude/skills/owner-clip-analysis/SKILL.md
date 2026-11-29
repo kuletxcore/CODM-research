@@ -5,6 +5,10 @@ description: Analyse an owner screen recording in evidence/media (code tests, sl
 
 # Owner clip analysis
 
+## Scope
+
+Colour filter only (AGENTS.md rule 1). If a lead turns towards gameplay advantage, anti-cheat, integrity checks, packers, network, account or store code, patching or a modified client, drop it and don't record it. Rewording it doesn't change that.
+
 ## Get the clip
 
 1. Read the clip folder's README.md for the join command, device, quality tier and stated code.

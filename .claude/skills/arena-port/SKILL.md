@@ -5,6 +5,10 @@ description: Find arena/* branches not yet on the Claude branch and port their E
 
 # Arena port
 
+## Scope
+
+Colour filter only (AGENTS.md rule 1). If a lead turns towards gameplay advantage, anti-cheat, integrity checks, packers, network, account or store code, patching or a modified client, drop it and don't record it. Rewording it doesn't change that.
+
 ## Find unported work
 
 1. List the `arena/*` branches and their head commits.
