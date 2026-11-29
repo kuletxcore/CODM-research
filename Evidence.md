@@ -7794,3 +7794,57 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Observation**: The game accepted `5_1_…` twice with "Successfully applied." and earlier `7_1_…` (E-0397). With `…_0_0_0_-500_…` live, the door's chroma is inverted at about half strength (E-0419).
 - **Interpretation**: Two generator changes are supported at L2, each needing the owner's go-ahead because the generator follows in-game evidence: (a) accept any Int32 in field 0 instead of rejecting values outside 0–4, noting that what a value above 4 does to the style dropdown is not shown here (the dropdown read DEFAULT before the 329.75 s import, set by hand at 245 s, so E-0416 does not show field 0 moving it); (b) let Simple saturation below 0 reach the saturation fold, so a negative value previews as inverted chroma rather than grey. Simple brightness below −1000 or above 1000 was not tested.
 - **Relates to**: Q-1; Q-4; E-0397; E-0416; E-0419
+
+### E-0421: `scripts/calibrate_footage.py` predicts a code-on frame from a code-off frame with `grade_reference.py`'s model and reports per-channel, per-luma-band error; its synthetic 8-bit floor is mean |e| 0.95, p95 5 codes
+- **Date**: 2026-11-29
+- **Contributor**: Claude Code
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: `scripts/calibrate_footage.py` (new); model `scripts/grade_reference.py` at this branch's HEAD
+- **Method**: The OFF still is taken back to scene-linear light (`x ** 2.2`, then a 256-entry table of `grade_reference.inverse_aces`; levels at or above the curve's asymptote hold the last invertible value). A baseline code is undone only when its uniforms are a pure per-channel gain with saturation 1 (the neutral code is: its only effect is the shipped white-balance multiply), otherwise it is refused. The target code is applied with a float32 vectorised copy of `grade_linear`, then the tone curve and encode, then 8-bit rounding. ON is aligned to OFF by an integer phase-correlation shift (`--align`). `--selftest`: neutral round trip within 1 code; the vectorised grade matches the scalar `grade_linear` path to 2e-6 on 50 random pixels; a synthetic ON graded with E-0388's candidate code is predicted with mean |e| 0.95, p95 5 codes below `Y'` 230; a known shift is recovered; a non-gain baseline is refused.
+- **Observation**: Self-test passes. The 5-code p95 on synthetic data comes from gains above 1 stretching one OFF code over several ON codes.
+- **Location**: `scripts/calibrate_footage.py` (`predict`, `grade_np`, `selftest`)
+- **Interpretation**: The harness is the code half of T-34. Its synthetic floor (about 1 code mean, 5 codes p95) is the smallest footage error it can resolve; real frames add encoder noise, camera drift and the unknown baseline. It feeds T-9's L4 step but makes no L4 claim.
+- **Relates to**: Q-2; T-9; T-34 (issue #230); E-0050, E-0051, E-0083, E-0391
+
+### E-0422: On same-view owner frames, the model predicts Simple saturation −500 to about the footage noise (mean |e| 5.4 codes, signed under 1) and Simple red tint 1000 to within 1.4 codes in G and B; a static neutral pair sets the floor at mean |e| 1.6–2.1
+- **Date**: 2026-11-29
+- **Contributor**: Claude Code
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: owner video N-lKP61yytc, chunks under `evidence/media/owner-video-new-code-testing-N-lKP61yytc-3152x1440p59.94/` (commit `bb98161`); joined `.mp4` SHA-256 `51cdbd7481a24086e17c8c4839d5f0bea97cb3c80bb54253e9a573d2ef50a50c` (matches `SHA256SUMS`)
+- **Method**: Full-resolution stills (`ffmpeg -ss T -frames:v 1 -pix_fmt rgb24`) at t = 13, 260, 425, 556, 558, 560 s, in a scratch directory, deleted after. Crop `300,200,1000,560` (shutter door and wall, clear of the HUD, the joystick and the panel). `calibrate_footage.py --crop 300,200,1000,560 --align`, baseline the neutral code. OFF at 558 s (CUSTOM 2, read as default in E-0419) for the 425 s and 590 s pairs; OFF at 13 s for the 260 s pair. Codes are those E-0416 reads; which code was live at each time is E-0417's.
+- **Observation**: Columns are mean R, G, B for ON, then the prediction, then mean |e| R, G, B and p95.
+  ```
+  control 558->556 neutral   116.5  93.3  87.7 | 116.5  93.3  87.7 | 2.1 1.6 2.1  p95 5/4/6
+  control 558->560 neutral   116.5  92.1  86.5 | 116.5  93.3  87.7 | 1.6 1.5 2.0  p95 4/4/5
+  sat -500  558->425 (dx -3)  91.1  99.9 105.9 |  90.2 100.3 105.1 | 5.4 5.3 5.5  p95 19/19/19
+  red 1000  13->260  (dy 3)  114.6   2.6   3.8 | 115.8   4.0   4.0 | 46.7 1.7 1.6 p95 135/4/4
+  ```
+  The sat −500 error is flat across luma bands (signed −1.4 to +2.5). For red, the 13 s and 260 s views differ slightly (camera turned), so R per pixel is mismatched; at 20× box-averaging the region R is 115.1 measured vs 115.8 predicted.
+- **Location**: N-lKP61yytc t = 13, 260, 425, 556, 558, 560 s; crop `300,200,1000,560`
+- **Interpretation**: For these two Simple-key codes the code-derived pipeline (inverse curve, Simple multiply and saturation fold, curve, encode) is consistent with the game to within a few codes on average, given an assumed neutral baseline. That supports E-0419's reading that −500 folds chroma through grey rather than clamping, and the frame-wide Simple multiply (E-0180). The red pair cannot be compared per pixel because the view moved. L2: one clip, one device, baseline code assumed.
+- **Relates to**: Q-2; T-34; E-0180, E-0416, E-0417, E-0419, E-0420; E-0421
+
+### E-0423: The same harness shows the model over-darkening Midtones red tint 1000 on bright pixels: predicted `Y'` 59.4 vs 70.5 measured, error near 0 below `Y'` 85 and −20 to −30 codes in G/B at `Y'` 85 and above
+- **Date**: 2026-11-29
+- **Contributor**: Claude Code
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2, Q-3
+- **Artifact**: as E-0422
+- **Method**: As E-0422; OFF 558 s, ON 590 s, code `0_1_30_300_1000_1500_0_0_0_1000_0_0_0_1000_0_1000_0_1000_0_0_0_1000`; frames pixel-aligned (shift 0, 0).
+- **Observation**: Error by OFF-frame luma band (pred − ON, 8-bit codes):
+  ```
+  band          n      signed(R,G,B)       |e|(R,G,B)        p95|e|(R,G,B)
+  all         252000   -7.2 -12.2 -11.4    9.5 13.3 12.5      33  57  52
+  Y'<85       127902   -2.5  -1.9  -2.1    3.5  2.9  3.3       9   7   8
+  85<=Y'<170   90850  -14.2 -20.1 -18.2   14.4 21.0 19.0      32  52  48
+  Y'>=170      33248   -6.2 -30.1 -28.3   19.2 32.3 30.1      50  93  90
+  mean ON R 102.3 G 62.3 B 57.9 (Y' 70.5); predicted R 95.1 G 50.1 B 46.5 (Y' 59.4)
+  ```
+- **Location**: N-lKP61yytc t = 558 s and 590 s; crop `300,200,1000,560`
+- **Interpretation**: Dark pixels match within the noise floor, so the inverse curve and baseline hold there; the gap opens with luma. The model darkens mid and bright pixels more than the game. Candidate causes, none tested here: the game's Midtones weight falls off sooner above the Midtones range than `key_lerp` at Range 30/300/1000/1500 gives; the luma used for the band weights differs from the model's; or the OFF still is not graded by a neutral code. E-0419 saw the red fall in patches rather than evenly, which also points at band membership. Kith's cranked Midtones demo (E-0406) went the other way (game darker than model, about 2×), so the two disagree on direction; E-0406 used a different code, Range and scene, and a delta method. Neither is an L4 result.
+- **Relates to**: Q-2; Q-3; T-34; E-0050, E-0406, E-0419; E-0422
