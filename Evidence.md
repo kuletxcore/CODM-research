@@ -8837,3 +8837,27 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Location**: `tools/webapp/garena239/{score,check,check-browser,build}.mjs`; [owner instructions, assumptions, masks and reproduction](docs/GARENA_239.md).
 - **Interpretation**: The repeated base makes a known-source comparison possible; the four fields prevent single-slider causal attribution. The exact synthetic count validates bookkeeping, not the live painter, exposure, patch version or native capture format. Issue-only attachments remain unscored here. Await the owner's numeric crop report and unchanged controls; no ramp change or L4 promotion.
 - **Relates to**: H-3/H-8; T-102 (#239); E-0447, E-0457, E-0458. Independent exposure investigation: #237.
+
+### E-0487: Owner's garena-239 crop report: A-A controls at 0.32-0.44 MAE; the #47 painter scores 97.1 % against the red frame, but its mid band is 27 levels too dark and 5 % of bright pixels miss by over 200
+- **Date**: 2026-11-29
+- **Contributor**: Claude Code (owner's session), from the owner's local run of the arena/e3a38388 tool
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2, Q-5
+- **Artifact**: four owner JPEG screenshots (A0, A1, B, A2), SHA-256 `e1f9697b19c175bb921a14c7a44644339fb26cbf0881010d47d53ca3387d163b` (A0), `b6c66dde6c547e1d6175ec5c4420d463fab71a6736557c2d2c9669cfb045a377` (A1), `7416ac6c3f37ee408a3db20f0adbf292058288ae6703f18206820cfe2dde5542` (B), `3731260bb290f83eac88e283a13004603418559f0b219d767253834cc47f902b` (A2); 2644×1208 decoded as browser-canvas sRGB RGBA8
+- **Method**: `Garena-239-offline.html` (arena/e3a38388, schema `garena-239/v1`), main pin `48d28a9`, preview pin `87fc7d8`; crop xywh 284,283,1425,353 (503,025 px), integer-gradient registration ±12 (all shifts 0). Base `0_1_50_300_1000_1500_0_24_0_1000_0_0_0_1000_0_0_0_1000_0_0_0_1000`, red `0_1_50_150_1000_1100_0_24_0_1000_0_9_0_1000_0_996_0_1000_0_0_0_1000`. Owner pasted the JSON into chat; numbers below are copied from it.
+- **Observation**: Unchanged controls: A1−A0 MAE 0.437, A2−A1 MAE 0.322, p95 ≤ 2 per channel. A1 vs B (effect size): MAE 1.70 (Y′ < 85), 38.5 (85–169), 159.0 (≥ 170), mostly G/B. Model vs B, MAE all / Y′ < 85 / 85–169 / ≥ 170: main 9.27 / 3.00 / 44.85 / 6.72 (signed 85–169 −25.6, −52.3, −53.5); #47 painter 7.46 / 3.01 / 26.80 / 14.83 (signed 85–169 −17.9, −28.0, −28.7; ≥ 170 p95 G/B 210/215); known-source variant 7.68 / 2.92 / 28.21 / 15.81.
+- **Interpretation**: The A-A controls set a JPEG noise floor near 0.4 levels, far below video's 1.6–2.1 (E-0422). Against B, the #47 painter is the best of the three (100 − 7.46/255·100 ≈ 97.1 %) and better than main in the mid band, but both still predict 85–169 too dark, the same direction as E-0423/E-0447. The ≥ 170 band has a low mean with a p95 above 200 in G/B, so a minority of bright pixels lands on the wrong side (near-white vs red): band membership, not tint strength, looks like the open cause. Source-first white balance (E-0457) does not help here. The red code differs from base in four fields (Range 300→150 and 1500→1100, Shadows tint 9, Midtones tint 996; E-0486), so this does not isolate Midtones. JPEG input; not a lossless capture test.
+- **Relates to**: E-0422, E-0423, E-0447, E-0451 to E-0453, E-0457, E-0486; T-34 (#230), T-102 (#239)
+
+### E-0488: Owner says E-0487's red code was mis-exported; a Midtones-only red tint 1000 drains G/B from bright pixels and leaves darks alone
+- **Date**: 2026-11-29
+- **Contributor**: Claude Code (owner's session)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: two owner screenshots posted in chat, Firing Range warehouse, same spot, 2000×914 JPEG: normal SHA-256 `b9096fc0308e69ed4d801efaffb4dca07643d7d4943fac343fea7c9c324f254e`, red SHA-256 `95ffee85f9766f6fb2a11685e4127d21dcf40732ffecc95e5131d6d45881c9aa`
+- **Method**: Owner statement (L0) for the codes and that E-0487's red code was "probably botched". Whole-frame per-band mean of (red − normal) by Rec. 709 luma of the normal frame, Python/PIL, no registration or HUD mask; frames are 10 s apart by the HUD clock.
+- **Observation**: Owner codes: base `0_1_50_300_1000_1500_0_23_0_1000_0_0_0_1000_0_0_0_1000_0_0_0_1000`, red `0_1_50_300_1000_1500_0_24_0_1000_0_0_0_1000_0_1000_0_1000_0_0_0_1000` (fields differ only at 7, Simple tint 23 to 24, and 15, Midtones tint 0 to 1000). Mean RGB shift: Y′ < 85 (65.0 % of pixels) +1.3, +0.4, +0.4; Y′ 85–169 (20.5 %) −10.3, −18.5, −18.0; Y′ ≥ 170 (14.6 %) −54.2, −111.0, −111.0. By eye: sky, windows, roof gaps, sandbags and crate tops turn red; shadowed walls, the shutter and dark floor look unchanged.
+- **Interpretation**: The Midtones-only change keeps E-0487's shape (darks still, brights lose G/B), so that shape isn't from E-0487's extra Range and Shadows changes. Its size here is smaller than E-0487's A1−B (85–169: about 18 vs 45 in G/B), which fits the owner's view that the earlier code was not the one intended. E-0487's model scores therefore describe a four-field change, not Midtones alone. Unregistered and with HUD and weapon pixels included, these means are rough; a crop run through the garena-239 tool would give an L2 figure.
+- **Relates to**: E-0423, E-0447, E-0486, E-0487
