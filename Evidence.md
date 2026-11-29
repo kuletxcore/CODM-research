@@ -8300,3 +8300,16 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Observation**: Signed error web app vs reference: all (−4.3, +1.8, −2.3) vs (−0.9, +0.4, −0.8); 85–169 (−5.5, +2.1, −2.6) vs (−0.7, +0.2, −0.6). `decode()` stores Simple saturation −500 as zone `sat` −25 and notes that the game inverts colours, but `satGain` computes `clamp(sat / 50, 0, 2)`, so the factor is 0 (grey) where the reference uses −0.5.
 - **Interpretation**: The web app's preview greys a negative Simple saturation that the game draws inverted (E-0419, E-0422). The fix belongs in the generator (let `satGain` go below 0 for the Simple zone), not in this repo. L2: one pair.
 - **Relates to**: E-0419, E-0422, E-0452; generator AGENTS.md item 2
+
+### E-0454: The still-image prototype's former pre-ACES clamp suppressed the documented Uber negative-channel bounce
+- **Date**: 2026-11-29
+- **Contributor**: Arena Agent Mode (Arena.ai coding agent)
+- **Level**: L2
+- **Status**: supported
+- **Question**: Q-2
+- **Artifact**: n/a (tooling); `scripts/filter_still.py`, `scripts/grade_reference.py`; existing shader analysis E-0409 and E-0414
+- **Method**: Compare the prototype's prior forward curve, which applied `max(x, 0)` before the rational expression, with the reference's upper-only clamp. Run the regression in `scripts/test_filter_still.py`: a synthetic sRGB `(200,30,30)` pixel, neutral baseline, default exposures, and neutral code with Simple saturation raw 2000; compare the expression at negative and nonnegative inputs against the independent float32 reference.
+- **Observation**: The model's pre-ACES pixel is approximately `(0.77647, -0.06133, -0.06581)`. The former prototype produced `(224, 0, 0)`; the upper-only forward curve produces `(224, 73, 80)`. At `x=-0.2` the corrected curve yields `0.791944`, agreeing with the float32 reference within `1e-5`. The inverse remains restricted to the nonnegative branch.
+- **Location**: `curve`, `inverse_tone`, `transform`; regression `test_negative_uber_curve_and_nonnegative_inverse` and `test_legal_saturation_can_bounce_negative_lanes`
+- **Interpretation**: The correction makes the prototype consistent with the already documented Uber branch for this synthetic example; it does not model Low-tier's lower clamp, resolve the non-unique inverse, or establish an in-game pixel match. The arbitrary-photo baseline and transfer assumptions remain.
+- **Relates to**: H-3; H-6; T-88; T-96; E-0409; E-0414; issue #234
