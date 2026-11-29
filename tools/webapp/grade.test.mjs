@@ -73,6 +73,13 @@ test('default Range gives the published keyLerp', () => {
   close(l[2], 2, 1e-6); close(l[3], -2, 1e-6);
 });
 
+test('Range offsets use direct division in both pairs (E-0454)', () => {
+  const slope = Math.fround(8 / 3), offset = Math.fround(-5 / 3);
+  assert.notEqual(Math.fround(-0.625 * slope), offset); // the discriminating interval is 5/8..1
+  assert.deepEqual(G.keyLerp(125, 250, 625, 1000), [8, -1, slope, offset]);
+  assert.deepEqual(G.keyLerp(625, 1000, 1250, 1500), [slope, offset, 4, -5]);
+});
+
 test('the +0.01 repair is >=-triggered and not re-clamped', () => {
   assert.deepEqual(G.rangeKeys(500, 500, 500, 500).map((v) => +v.toFixed(4)),
     [0.5, 0.51, 0.52, 0.53]);
