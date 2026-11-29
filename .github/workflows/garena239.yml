@@ -5,6 +5,8 @@ on:
   pull_request:
     paths:
       - 'tools/webapp/garena239/**'
+      - 'tools/webapp/audit-garena-report*.mjs'
+      - 'evidence/measurements/garena-239-v1.json'
       - '.github/workflows/garena239.yml'
 
 permissions:
@@ -18,7 +20,9 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-          sparse-checkout: tools/webapp/garena239
+          sparse-checkout: |
+            tools/webapp
+            evidence/measurements
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22.22.3'
@@ -41,6 +45,7 @@ jobs:
           # Bind the downloadable artifact to the exact HTML tested in the offline browser.
           sha256sum --strict -c tools/webapp/garena239/offline.sha256
           node --experimental-strip-types tools/webapp/garena239/check.mjs workspace/t102/lib/{codm,main}.ts
+          node --test tools/webapp/audit-garena-report.test.mjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: Garena-239-offline

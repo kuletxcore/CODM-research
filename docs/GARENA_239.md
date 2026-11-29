@@ -1,6 +1,6 @@
 # #239 · Score the four Garena screenshots without uploading them
 
-**No new capture is needed for this first comparison.** The owner [posted both codes and four attachments](https://github.com/kuletxcore/CODM-research/issues/239#issuecomment-7256123645) and confirmed this order in Arena:
+**The first comparison is complete; this guide is for reproduction.** The owner [posted both codes and four attachments](https://github.com/kuletxcore/CODM-research/issues/239#issuecomment-7256123645) and confirmed this order in Arena:
 
 | Capture | Local time in filename | Look actually live (owner report) |
 |---|---|---|
@@ -9,7 +9,7 @@
 | B | 20:49:05 | Red Midtones · first code |
 | A2 | 20:49:22 | Base · return |
 
-This is **Garena**, not a new measurement of Global. The installed patch version, exposure and phone display pipeline are not inferred. The raw comment advertises 2644×1208 images; the rendered embeds have `.jpg` URLs. Neither proves the format of the phone originals. The sandbox could read the private issue but not the four image bodies. **There is no owner-pixel score yet.**
+**[Owner’s measured results →](GARENA_239_RESULTS.md)** The local run identified all four selected files as JPEG, 2644×1208. On the 503,025-pixel crop, draft #47 has MAE 7.461 but only 7,776 exact triplets; the bright error persists after excluding endpoints. This is **Garena**, not a new Global measurement. The sandbox audited the owner’s numeric report, not the four private image bodies. The installed patch, exposure and original capture pipeline are not inferred. No need to run the same crop again.
 
 ## On the phone or computer holding the files
 
