@@ -8053,3 +8053,45 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
   - GT50 Low and GT50 MAX have 15 and 6 candidates in all; none of the others is a static view.
 - **Interpretation**: No ramp here survives the content check, so this footage does not show the auto-exposure moments of E-0433. Low and MAX look alike, with no ramp at either, so E-0217's `isCSAE` gate (quality index > 4) can't be told apart in these clips. CSAE also needs the profile's enable byte, which is off in the BR profiles (E-0221) and unread for MP. The night-vision fade is a full-screen effect that includes the HUD, so it does not come from the Graphic Style grade. The bRWj flicker could be fire or smoke lighting or adaptation hunting; it needs the scene identified at full resolution.
 - **Relates to**: Q-6; T-33; T-44 (issue #163); issue #229; E-0103, E-0217, E-0221, E-0226, E-0233, E-0384, E-0393, E-0433, E-0434
+
+### E-0436: Owner statements: the GT50 MAX clip is on Firing Range (Black Ops) and shows auto-exposure moments; the GT50 Low clip is on Combine (Black Ops 3); both maps have tunnels
+- **Date**: 2026-11-29
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L0
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: Owner statements relayed in the owner's Claude Code session on 2026-11-29, about `owner-video-gt50-max-quality-7t6NfqNcLSw-…` (YouTube 7t6NfqNcLSw) and `owner-video-gt50-low-quality-gBGuRpyoDm0-…`
+- **Method**: Recorded as stated; not checked against the map names shown in game.
+- **Observation**: The owner named 7t6NfqNcLSw as the clip with auto-exposure moments (answering E-0433's request for a clip). The owner stated that 7t6NfqNcLSw is set in Firing Range (Black Ops), that gBGuRpyoDm0 is set in Combine (Black Ops 3), and that both maps have tunnel areas.
+- **Interpretation**: The GT50 Low and MAX clips are on different maps, so any Low-vs-MAX exposure comparison between them is cross-map and cannot isolate E-0217's quality gate by itself. Matched transition types (tunnel or interior entry and exit) are the fairest comparison these clips allow.
+- **Relates to**: Q-6; T-33; issue #229; E-0217, E-0384, E-0393, E-0433, E-0435
+
+### E-0437: Full-rate scan of the GT50 MAX clip: one killcam container exit shows a ~0.6 s brightness decay after the cut to daylight, but the camera is not still
+- **Date**: 2026-11-29
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: `evidence/media/owner-video-gt50-max-quality-7t6NfqNcLSw-3152x1440p59.94/` (joined file SHA-256 `38bd700011db7303de67e68264bfc6488520b7be3cc888b5ad8cd0cb4f353054`, 399.8 s, 59.94 fps)
+- **Method**: Every frame (59.94 fps, 23,963 frames) decoded to 192×88 grey. Per-frame mean of the full frame, a HUD-free centre box (rows 25–70 %, columns 30–70 %), a sky band and a left-wall box, plus a 3-frame motion score (mean absolute frame difference). Drift scan: centre change over 6 luma within 1.5 s at motion under 3; 23 candidates. Interior/exterior transitions were located on a 1 fps contact sheet, then each candidate was viewed as a 10 fps filmstrip over ±3 s and measured frame by frame.
+- **Observation**: Viewed candidates and the one container exit:
+  - Of the 23 drift candidates, the viewed ones are an explosion and kill-streak flashes (291.1 s), a "Deployed" tablet animation followed by a pan (334.2 s), menus and loadout screens (1.6, 8.0, 102.0 s) and camera pans; none is a static view.
+  - Killcam at 147.3–150.5 s (the killer's view walking out of a dark wooden container): inside, the centre box rises 81 → 161 over 1.0 s (147.6–148.6 s) while the bright doorway grows in frame; the outdoor scene through the doorway looks washed out at 148.3–148.8 s.
+  - After the exit, with the same building in view (149.6–150.2 s), full-frame luma falls 129 → 107 and the left-wall box 127 → 88 over about 0.6 s, then holds 103–109 until 151.4 s. The stills look pale first, then more contrasty. Motion score 5–18 over that stretch (the camera is turning slowly).
+  - The player's own interior/exterior moves (about 3:45–3:48 and 4:04–4:05) are hard cuts with gunfire and HUD changes; no clean ramp was isolated.
+- **Interpretation**: The post-exit decay has the shape expected of eye adaptation after dark-to-bright (overshoot, then settling over about half a second), which would support the owner's statement (E-0436). The camera is still turning and the view changes in the same window, so a composition change is not excluded; this stays L1. It is a killcam, which E-0229 reports is graded like live play. E-0435's "no ramp in the MAX clip" is narrowed by this entry: one candidate exists. The extended video's single-frame steps (E-0434) were menu cuts and pause dims, not world transitions, so they don't bear on this.
+- **Relates to**: Q-6; T-33; T-44 (issue #163); issue #229; E-0208, E-0217, E-0226, E-0229, E-0233, E-0434, E-0435, E-0436
+
+### E-0438: The GT50 Low clip shows a similar ~0.5 s brightening after entering a darker room, so Low vs MAX does not separate an auto-exposure tier gate
+- **Date**: 2026-11-29
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: `evidence/media/owner-video-gt50-low-quality-gBGuRpyoDm0-3152x1440p59.94/` (joined file SHA-256 `361075d87ed04475af439845c0f8bf46497c0c4adb832d5152c5ca5e8e41a35b`, 341.3 s, 59.94 fps)
+- **Method**: As E-0437 (every frame at 59.94 fps, 20,458 frames, 192×88 grey; same regions and motion score; 10 fps filmstrips over ±3 s for each candidate).
+- **Observation**: One room entry and three rejected candidates:
+  - At 174.3 s the player walks from a bright corridor into a darker room (on-screen label "Lounge"). Full-frame luma drops 124 → 76 within 0.25 s, holds 75–79 until 175.0 s, then rises to 95 by 175.35 s and holds 89–95 to 175.6 s, with a lattice window centred and the camera nearly steady (motion score 9–20). The stills at 2.4–2.9 s into the filmstrip look progressively lighter on the walls and floor.
+  - Combine's interiors are mostly bright; the other dark-to-bright candidates (36.4 s, 84.4 s, 167.7 s) are a killcam cut, a respawn cut and a weapon raise.
+- **Interpretation**: A brightening of roughly the same size and duration as E-0437's darkening appears on Low, in the opposite direction (bright-to-dark entry), which is what adaptation would do. Because both events are motion-confounded and on different maps (E-0436), neither clip proves adaptation, and the pair does not support E-0217's `isCSAE` quality gate (index > 4) as the only path: if both are real, some exposure adaptation runs on Low too, for example the CPU auto-exposure path (`EnableAutoExposureInCurrentScene`, T-44). A same-map, same-spot Low vs MAX tunnel exit with the camera held still would settle it.
+- **Relates to**: Q-6; T-33; T-44 (issue #163); T-50; issue #229; E-0217, E-0221, E-0233, E-0384, E-0435, E-0436, E-0437
