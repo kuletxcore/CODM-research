@@ -1,0 +1,47 @@
+name: Garena offline comparison file
+
+# Publish the single phone-openable file without vendoring a bundle or storing any photos.
+on:
+  pull_request:
+    paths:
+      - 'tools/webapp/garena239/**'
+      - '.github/workflows/garena239.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  offline-file:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/webapp/garena239
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22.22.3'
+      - name: Fetch only the two pinned public CPU painter sources
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p workspace/t102/lib
+          repo=kuletxcore/CODM-share-code-generator
+          gh api "repos/$repo/git/blobs/41fea8e1c8b761dc5f614b3482d9c014b989a3d3" --jq .content | base64 -d > workspace/t102/lib/codm.ts
+          gh api "repos/$repo/git/blobs/95114bdb50a7b2cb149a06cb4f0ee137491672f3" --jq .content | base64 -d > workspace/t102/lib/main.ts
+      - name: Verify sources, build offline page and check numerical controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --prefix workspace/t102/tools --ignore-scripts --no-audit --no-fund esbuild@0.25.12
+          node tools/webapp/garena239/build.mjs workspace/t102/lib/{codm,main}.ts workspace/t102/tools/node_modules/.bin/esbuild
+          node --experimental-strip-types tools/webapp/garena239/check.mjs workspace/t102/lib/{codm,main}.ts
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Garena-239-offline
+          path: workspace/Garena-239-offline.html
+          if-no-files-found: error
+          retention-days: 30
