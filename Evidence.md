@@ -8140,3 +8140,15 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Observation**: Settled central luma MAX 99.4, Low 106.8; RGB MAX (110.7, 96.5, 83.1), Low (119.4, 105.1, 92.2), a similar warm balance (R−B 27.6 vs 27.2). Peaks before adaptation differ by under 2 luma. The highlight band compresses on both (ratio 0.84 MAX, 0.88 Low). No visible bloom halo on sky edges in either at this scale; MAX has Bloom ON, Low greyed out. The two still views differ slightly in framing (gun position, a few degrees of yaw).
 - **Interpretation**: Low and MAX apply the same kind of adaptation with similar strength and a similar tone curve and colour balance; MAX adapts slightly further (31.7 % vs 27.5 %, τ 0.60 vs 0.69 s). That gap is within what the framing difference and the unknown colour plan allow, so no tier difference in exposure, tone map or colour is claimed. E-0102's one-pass/bloom path is not distinguishable at this scale.
 - **Relates to**: Q-6; T-33; T-19 (issue #59); issue #229; E-0102, E-0217, E-0384, E-0393, E-0440
+
+### E-0442: Owner: night mode is a rarely returning limited-time mode, absent from regular and competitive matchmaking, so the tunnel-exit clips cannot test E-0103
+- **Date**: 2026-11-29
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L0
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: n/a (owner statement): PR #109 comment 7248886896, 2026-11-29
+- **Method**: Recorded the owner's correction as stated.
+- **Observation**: The owner states the tunnel-exit settling clips (E-0439) have no night mode, and that night mode is a limited-time mode (LTM) that rarely returns and is not in regular or competitive matchmaking.
+- **Interpretation**: The settling test bears only on Low vs MAX exposure adaptation, colour and tone map in a daytime match (E-0440, E-0441). E-0103's night-mode cap to High stays unconfirmed in game; testing it needs footage from the night LTM when it next runs. E-0439's line "Not a night mode, so E-0103's night-mode cap to High does not apply" should be read as "cannot test E-0103".
+- **Relates to**: Q-6; T-19 (issue #59); T-33; E-0103, E-0439
