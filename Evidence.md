@@ -8885,3 +8885,15 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Observation**: Owner codes: normal `0_1_50_300_1000_1500_0_24_0_1000_0_0_0_1000_0_0_0_1000_0_0_0_1000`, red `0_1_50_300_1000_1500_0_24_0_1000_0_0_0_1000_0_1000_0_1000_0_0_0_1000`; they differ only at field 15 (Midtones tint 0 to 1000). Panel: red frame shows Midtones, red swatch, Hue 0, Tint 100, Saturation 50, Brightness 50; normal frame shows Shadows, Hue 0, Tint 1, Saturation 50, Brightness 50. Range handles sit at the same positions in both. In the owner's earlier four-shot set (HUD 16:48 to 17:00), the one normal frame at 17:00 follows the same Midtones edit back to 0.
 - **Interpretation**: The red/normal difference in this setup is Midtones tint alone, with Range 50/300/1000/1500 and Shadows tint 0; the Shadows "1" label is the 1 % floor, not a raw 9 (E-0431). So in E-0489 the game ran the posted code, not the legacy one, and the legacy code's better fit through #47 (3.15 vs 13.39 MAE) means #47 under-tints the 85–169 band for this code and the legacy Range/Shadows values happen to compensate. The missing term is still unknown; candidates are the Midtones band weighting or the Range-to-key mapping (E-0423, E-0447, E-0455). An exported Share code from the red state would make the code L2.
 - **Relates to**: E-0431, E-0450, E-0455, E-0487, E-0488, E-0489
+
+### E-0491: Correction to E-0490: the Firing Range HUD timer counts down, so the 17:00 normal frame came first
+- **Date**: 2026-11-29
+- **Contributor**: Claude Code (owner's session)
+- **Level**: L0
+- **Status**: open
+- **Question**: Q-5
+- **Artifact**: n/a (external): owner statement in chat; the screenshots cited in E-0490
+- **Method**: Owner statement that the HUD timer counts down; E-0490's four-shot order re-read with it.
+- **Observation**: Owner: "the timer is counting down, not up". Re-ordered by time: 17:00 Shadows tab, tint 1, normal view; 16:53 Midtones tab, tint 100, red; 16:51 Shadows tab, tint 1, red; 16:48 Highlights tab, tint 1, red. In E-0490's pair, the normal frame (14:11) was taken before the red one (13:52).
+- **Interpretation**: E-0490's sentence that the 17:00 normal frame "follows the same Midtones edit back to 0" is wrong: it came before the edit to 100. With the right order, the red view appears after Midtones tint is raised and stays while the Shadows and Highlights tabs are opened, so switching tabs doesn't change the grade. E-0490's main conclusion is unaffected: its two codes still differ only at field 15.
+- **Relates to**: E-0490 (corrects its frame order), E-0450
