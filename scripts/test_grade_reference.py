@@ -9,6 +9,7 @@ and says which claim it belonged to.
 """
 
 import os
+import struct
 import sys
 import unittest
 
@@ -89,6 +90,19 @@ class RangeTests(unittest.TestCase):
         got = G.key_lerp(30, 300, 1000, 1500)
         for a, b in zip(got, (3.7037, -0.1111, 2.0, -2.0)):
             self.assertAlmostEqual(a, b, places=3)
+
+    def test_each_ramp_divides_its_own_offset(self):
+        # E-0186: separate fdiv instructions at 0x9983258 (.y) and 0x9983268 (.w).
+        # Move the exact 5/8..1 interval from the bright ramp to the dark ramp.
+        # Its offset is -5/3, rounded to 0xbfd55555; multiplying -5/8 by the
+        # already rounded slope (8/3) would give the adjacent word 0xbfd55556.
+        for bounds, words in (
+            ((125, 250, 625, 1000), "41000000 bf800000 402aaaab bfd55555"),  # 8, -1, 8/3, -5/3
+            ((625, 1000, 1250, 1500), "402aaaab bfd55555 40800000 c0a00000"),  # 8/3, -5/3, 4, -5
+        ):
+            with self.subTest(bounds=bounds):
+                expected = struct.unpack(">4f", bytes.fromhex(words))
+                self.assertEqual(G.key_lerp(*bounds), expected)
 
     def test_upper_clamp_is_five_before_the_repair(self):
         # E-0158/E-0212: (bri, sat, min, max) <= (1, 2, 5, 5) is applied first; the +0.01 repair

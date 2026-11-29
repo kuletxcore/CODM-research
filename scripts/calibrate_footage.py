@@ -17,7 +17,8 @@ scripts/grade_reference.py's model and reports the per-channel error of the pred
 
 Reported: per-channel mean signed error (pred - on), mean absolute error, p95 absolute error,
 for the whole crop and for three luma bands of the OFF frame (Y' < 85, 85..169, >= 170).
-Region means (pred vs on) are printed too; they do not depend on alignment.
+Also reports exact RGB triplets, denominator and scalar RGB MAE after alignment. The complement
+of normalized MAE is a similarity score, not a fraction of matching pixels.
 
 The OFF frame's exposure and any scene change between the two moments are not modelled, so
 these numbers measure model + footage mismatch together. This is a calibration harness, not
@@ -25,10 +26,9 @@ an L4 match.
 
 --model webapp predicts ON with the Filter Lab web app's own applyGrade instead. The web app takes
 the OFF still as a neutral-code screenshot and handles the baseline itself, so --baseline does not
-apply. Its code stays outside this repo: point CODM_WEBAPP_HARNESS at a small Node script that reads
-<codm.ts> <code> <in.rgb> <out.rgb> (raw 8-bit RGB), runs decode() and applyGrade() from the
-generator's src/lib/codm.ts on it (RGBA, alpha 255) and writes the result, and CODM_WEBAPP_CODM at that
-codm.ts. It runs with `node --experimental-strip-types` (Node 22.18+).
+apply. Set CODM_WEBAPP_CODM to a trusted, local copy of the generator's src/lib/codm.ts. By default
+we use tools/webapp/paint-rgb.mjs to call its decode and applyGrade (Node 22.18+); override the
+adapter with CODM_WEBAPP_HARNESS if needed. A rejected code is not rendered or scored.
 
 Usage:
   python3 scripts/calibrate_footage.py --code CODE --off off.png --on on.png \\
@@ -48,6 +48,7 @@ import grade_reference as gr  # noqa: E402
 NEUTRAL = "0_1_0_330_660_1000_0_0_0_1000_0_0_0_1000_0_0_0_1000_0_0_0_1000"
 BANDS = ((0, 85, "Y'<85"), (85, 170, "85<=Y'<170"), (170, 256, "Y'>=170"))
 F = np.float32
+RGB_HARNESS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "webapp", "paint-rgb.mjs")
 
 
 def _inverse_table():
@@ -163,13 +164,29 @@ def errors(pred8, on8, off8):
     return rows
 
 
-def predict_webapp(off8, code):
+def pixel_metrics(pred8, on8):
+    """All three channels must match at one coordinate. Keep additive counts for pooling."""
+    if pred8.shape != on8.shape or pred8.ndim != 3 or pred8.shape[-1] != 3 or not pred8.size:
+        raise ValueError("expected two nonempty, identically shaped RGB crops")
+    if pred8.dtype != np.uint8 or on8.dtype != np.uint8:
+        raise ValueError("exact RGB metrics require uint8, not unquantized predictions")
+    delta = np.abs(pred8.astype(np.int16) - on8.astype(np.int16))
+    n = delta.size // 3
+    total = int(delta.sum(dtype=np.int64))
+    mae = total / (3 * n)
+    return {"pixels": n, "exact_rgb": int(np.all(delta == 0, axis=-1).sum()),
+            "abs_sum": total, "mae": mae, "normalized_mae_similarity_pct": 100 * (1 - mae / 255)}
+
+
+def predict_webapp(off8, code, codm=None, harness=None):
     import subprocess
     import tempfile
-    harness, codm = os.environ.get("CODM_WEBAPP_HARNESS"), os.environ.get("CODM_WEBAPP_CODM")
-    if not (harness and codm):
-        raise SystemExit("--model webapp needs CODM_WEBAPP_HARNESS and CODM_WEBAPP_CODM (see the docstring)")
-    with tempfile.TemporaryDirectory() as d:
+    codm = codm or os.environ.get("CODM_WEBAPP_CODM")
+    if not codm:
+        raise SystemExit("--model webapp needs CODM_WEBAPP_CODM (see the docstring)")
+    harness = harness or os.environ.get("CODM_WEBAPP_HARNESS") or RGB_HARNESS
+    scratch = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "workspace")
+    with tempfile.TemporaryDirectory(dir=scratch) as d:
         src, dst = os.path.join(d, "in.rgb"), os.path.join(d, "out.rgb")
         np.ascontiguousarray(off8, dtype=np.uint8).tofile(src)
         subprocess.run(["node", "--no-warnings", "--experimental-strip-types", harness, codm, code, src, dst],
@@ -191,6 +208,8 @@ def load(path, crop, step):
 
 
 def report(code, off8, on8, baseline, align, model="reference", as_json=False):
+    if off8.shape != on8.shape:
+        raise ValueError("OFF and ON must have the same cropped dimensions before alignment")
     if model == "both":
         return [report(code, off8, on8, baseline, align, m, as_json) for m in ("reference", "webapp")]
     if model == "webapp":
@@ -202,18 +221,21 @@ def report(code, off8, on8, baseline, align, model="reference", as_json=False):
         dy, dx = phase_shift(off8, on8)
     p, o = overlap(pred, on8, dy, dx)
     f, _ = overlap(off8, on8, dy, dx)
+    metrics = pixel_metrics(p, o)
     if as_json:
         import json
         rows = {name: None if st is None else {"n": int(n), "signed": [round(float(v), 2) for v in st[0]],
                                                "abs": [round(float(v), 2) for v in st[1]],
                                                "p95": [round(float(v), 1) for v in st[2]]}
                 for name, n, st in errors(p, o, f)}
-        print(json.dumps({"model": model, "code": code, "shift": [dy, dx], "bands": rows}))
+        print(json.dumps({"model": model, "code": code, "shift": [dy, dx], "bands": rows, **metrics}))
         return rows
     print(f"model     {model}")
     print(f"code      {code}")
-    print(f"baseline  {baseline or '(none: OFF treated as ungraded)'}")
+    print(f"baseline  {'companion source assumption' if model == 'webapp' else baseline or '(none: OFF treated as ungraded)'}")
     print(f"shift     dy={dy} dx={dx}  overlap {p.shape[1]}x{p.shape[0]}")
+    print(f"exact RGB {metrics['exact_rgb']}/{metrics['pixels']}  MAE {metrics['mae']:.3f} codes"
+          f"  normalized MAE similarity {metrics['normalized_mae_similarity_pct']:.3f}%")
     for lbl, img in (("off", f), ("on", o), ("pred", p)):
         m = img.reshape(-1, 3).mean(0)
         print(f"mean {lbl:<5} R {m[0]:6.1f} G {m[1]:6.1f} B {m[2]:6.1f}  Y' {luma_np(img.astype(F)).mean():6.1f}")
@@ -264,6 +286,13 @@ def selftest():
         pass
     else:
         raise AssertionError("non-gain baseline accepted")
+    # A one-channel miss is a whole-triplet miss, not one third of an exact pixel.
+    black = np.zeros((1, 2, 3), dtype=np.uint8)
+    probe = black.copy()
+    probe[0, 1, 2] = 255
+    metrics = pixel_metrics(black, probe)
+    assert (metrics["exact_rgb"], metrics["pixels"], metrics["abs_sum"], metrics["mae"]) == (1, 2, 255, 42.5)
+    assert np.isclose(metrics["normalized_mae_similarity_pct"], 100 * 5 / 6)
     print(f"selftest ok (synthetic quantisation floor: mean |e| {err.mean():.2f}, p95 {np.percentile(err, 95):.0f})")
     return 0
 
