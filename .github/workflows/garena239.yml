@@ -6,6 +6,7 @@ on:
     paths:
       - 'tools/webapp/garena239/**'
       - 'tools/webapp/audit-garena-report*.mjs'
+      - 'tools/webapp/pr47-range-tint-bound*.mjs'
       - 'tools/webapp/grade.mjs'
       - 'evidence/measurements/garena-239*.json'
       - '.github/workflows/garena239.yml'
@@ -48,6 +49,10 @@ jobs:
           node --experimental-strip-types tools/webapp/garena239/check.mjs workspace/t102/lib/{codm,main}.ts
           node --experimental-strip-types tools/webapp/garena239/check-pair.mjs workspace/t102/lib/{codm,main}.ts
           node --test tools/webapp/audit-garena-report.test.mjs
+      - name: Bound the Range and tint changes over all opaque RGB8 inputs
+        env:
+          GARENA_PR47_CPU: workspace/t102/lib/codm.ts
+        run: node --experimental-strip-types --test tools/webapp/pr47-range-tint-bound.test.mjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           # Distribute only the corrected two-file page on this PR, not the legacy four-file page.

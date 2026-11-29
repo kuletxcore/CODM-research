@@ -64,16 +64,21 @@ function auditPair(r) {
   assert.deepEqual([r.base_code,r.red_code,r.legacy_comparator_red_code,r.main_pin,r.preview_pin],[BASE2,RED2,RED,MAIN_PIN,PIN]);
   assert.deepEqual(r.crop_xywh,PRIOR.crop); assert.equal(r.width,PRIOR.width); assert.equal(r.height,PRIOR.height);
   assert.equal(r.pixels,PRIOR.crop[2]*PRIOR.crop[3]); assert.equal(r.independent_repeat_controls,0);
+  assert.equal(r.registration,'fixed dx=dy=0; no new shift fit');
+  assert.equal(r.decoded,'browser canvas sRGB RGBA8'); assert.equal(r.role_assignment,'user confirmed previews');
   assert.deepEqual(Object.keys(r.files).sort(),['normal','red']);
-  for (const f of Object.values(r.files)) assert.ok(['JPEG','PNG'].includes(f.container) && /^[a-f0-9]{64}$/.test(f.sha256));
+  const files=Object.values(r.files);
+  for (const f of files) assert.ok(['JPEG','PNG'].includes(f.container) && /^[a-f0-9]{64}$/.test(f.sha256) && int(f.bytes,1,32*1024*1024));
   assert.notEqual(r.files.normal.sha256,r.files.red.sha256,'same file in both roles');
+  assert.equal(r.format_note,files.some(f=>f.container==='JPEG') ? 'Decoded JPEG input; not lossless evidence.' : 'PNG containers; native lossless capture not verified.');
   const names=Object.keys(LABELS); assert.deepEqual(Object.keys(r.statistics).sort(),[...names].sort());
   const {exact_upper_count:ceiling,distinct_source_rgb:distinct}=r.ceiling_normal_to_red;
   assert.ok(int(distinct,1,r.pixels) && int(ceiling,distinct,r.pixels));
   const summary=summarize(r.statistics,names,[],r.pixels,ceiling,r.endpoint_pixels.normal,r.endpoint_pixels.red);
   assert.equal(r.prior_replay,replayStatus(r),'inconsistent replay fingerprint');
   return {schema:r.schema,scored_base_code:r.base_code,scored_red_code:r.red_code,prior_replay:r.prior_replay,
-    n:r.pixels,summary,ceiling,ceiling_percent:100*ceiling/r.pixels,independent_repeat_controls:0};
+    n:r.pixels,summary,distinct_source_rgb:distinct,ceiling,ceiling_percent:100*ceiling/r.pixels,
+    unavoidable_misses:r.pixels-ceiling,independent_repeat_controls:0};
 }
 
 export function audit(r) {

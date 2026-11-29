@@ -1,6 +1,6 @@
 # Garena #239: first four-file JPEG crop
 
-**Scope update:** the owner later supplied a [different two-file pair and corrected exports](GARENA_239_CORRECTED.md). The results below are for the first files and strings as run. They do not measure the intended corrected code or establish which earlier setting was actually live.
+**Scope update:** these results describe only the first files and exports as run. For the [23:32 stale-code report](GARENA_239_CORRECTED.md) or the [owner-designated actual 00:08 pair](GARENA_239_ACTUAL.md), use their separate results. A ranking does not establish which earlier setting was live.
 
 **Draft #47 has the lowest average error, but none of the tested painters reproduces this crop.** Leaving the base image unchanged wins on exact RGB count and loses badly on error magnitude. Even a lookup table trained on every pixel in the crop can match only **150,555 / 503,025 (29.93%)** if its sole input is the base pixel's RGB triplet.
 

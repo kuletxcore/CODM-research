@@ -1,4 +1,6 @@
-# Garena #239 · corrected Normal / Midtones red 100 pair
+# Garena #239 · the 23:32 files and corrected-code scorer
+
+**Owner correction:** the [actual 00:08 pair and results](GARENA_239_ACTUAL.md) supersede the 23:50 inputs. Both actual file hashes also differ from the 23:32 pair on this page. Use the 00:08 results for the intended comparison; the instructions below are only for an optional exact replay of the 23:32 originals.
 
 **The exports were corrected; the v1 scorer did not change with them.** The [owner’s second comment](https://github.com/kuletxcore/CODM-research/issues/239#issuecomment-7258276967) contains two new attachments (`23:32:02`, `23:32:12`), the intended codes and a report from the older four-file page. Its model rows were computed for the old strings. The earlier [four-frame measurement](GARENA_239_RESULTS.md) is still a record of what was tested, **not** a benchmark for this correction.
 
@@ -16,7 +18,7 @@ Both new exports have Range `50 / 300 / 1000 / 1500` and zero Shadows tint. This
 
 **Could the old code have looked too strong?** Yes in part of the range, not uniformly. In the game-key model at scene-linear luma `0.15`, the previous target gives the Midtones band almost full weight; the corrected target gives it `0.40`. At `1.10` the weights go the *other way*: about `0` vs `0.80`. On the same synthetic RGB `(96,115,134)` the actual pinned #47 painter goes from `(59,46,56)` with the old red to `(82,91,108)` with the corrected red. On grey 235 it goes from `(235,234,234)` to `(215,192,192)`. These are model outputs, not sampled game colours. Holding Simple tint at 23 instead of its posted target of 24 changes 8 of 256 synthetic grey triplets by at most one byte in the source-aware reference; that is not an all-colours bound. Neither export differences nor these samples prove which setting caused the earlier appearance on the phone.
 
-## What the new report already measures
+## What the 23:32 v1 report measures
 
 The [exact numeric payload as run](../evidence/measurements/garena-239-fixed-images-v1-as-run.json) keeps its original codes and schema. SHA-256 of payload + LF: `06c5980e243a3f51e8095b724bc49d2fabdc8dec68b7fba461d43e1c8471bac2`.
 
@@ -35,7 +37,7 @@ The new middle-band G/B shift is smaller than on the first crop (about −17/−
 
 **Do not promote the second report’s `main`, `pr47` or `known_source` rows to corrected scores.** For example, #47 MAE **13.864** is the *old red prediction on the new images*. The correct-code MAEs and exact counts cannot be reconstructed from these aggregate errors. This workspace did not obtain the two attachment bodies; the observations above are audited report values, not a fresh image decode.
 
-## How to get the missing comparison without another capture
+## Optional: replay the specific 23:32 files without another capture
 
 1. Open **`Garena-239-corrected-pair.html`** from Arena, or extract that file from the private PR’s **`Garena-239-corrected-pair`** ZIP. Open it in a browser, not a source preview. **Do not use the four-file v1 page.**
 2. Choose the two existing 2644×1208 files together. The page recognizes the previous A1/B assignment by SHA-256, not filename order. Check the Normal and Red previews (swap if necessary), then **Confirm roles & compare**. The same original-pixel rectangle and zero offset are applied automatically.
@@ -54,4 +56,4 @@ node tools/webapp/audit-garena-report.mjs evidence/measurements/garena-239-fixed
 node tools/webapp/garena239/check-pair-browser.mjs workspace/t102/tools /path/to/chrome
 ```
 
-Tested offline in Chromium 147 at phone width: a full-size synthetic pair, original crop support, reference bytes, role swap, a misnamed JPEG, duplicate-file refusal and no HTTP requests. This tests the page, not poster-device parity. #239 remains open for the corrected local scores and, separately, the original lossless/isolated-field and held-out questions. No ramp change.
+Tested offline in Chromium 147 at phone width on synthetic inputs, with original crop support, reference bytes, role swap, a misnamed JPEG, duplicate-file refusal and no HTTP requests. This tests the page, not phone parity. The owner has since supplied the [actual corrected local scores](GARENA_239_ACTUAL.md). #239’s native-lossless, isolated-field and held-out questions remain open. No ramp change.
