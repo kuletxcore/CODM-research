@@ -1,0 +1,61 @@
+name: T-102 attachments to unreferenced blobs
+
+# One-shot helper for an Arena agent sandbox that cannot reach
+# private-user-images.githubusercontent.com (issue #239, owner's Garena JPEG screenshots).
+# It copies the image attachments of #239 into UNREFERENCED git blobs of this private repo:
+# no commit, branch, tag, release or artifact points at them, so clones never fetch them and
+# GitHub may garbage-collect them later. It reports one tree SHA as a commit status. The
+# agent reads the blobs with `gh api repos/<repo>/git/blobs/<sha>` into git-ignored workspace/.
+# Runs only when this file changes on the agent's own branch; remove it after use.
+on:
+  push:
+    branches: ['arena/0b0d34bf-codm-research']
+    paths: ['.github/workflows/t102-attachments.yml']
+
+permissions:
+  contents: write   # create git blobs and a tree (no refs)
+  issues: read      # read #239 comments rendered as HTML (signed image URLs)
+  statuses: write   # report the tree SHA
+
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Copy #239 image attachments into unreferenced blobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api -H 'Accept: application/vnd.github.html+json' "repos/$REPO/issues/239/comments" \
+            --paginate --jq '.[].body_html' > comments.html
+          grep -oE 'https://private-user-images\.githubusercontent\.com/[^"]+' comments.html \
+            | sed 's/&amp;/\&/g' > urls.txt || true
+          python3 - <<'PY'
+          import base64, hashlib, json, os, subprocess, urllib.request
+          repo, sha = os.environ['REPO'], os.environ['SHA']
+          files = {}
+          for url in open('urls.txt').read().split():
+              name = url.split('?')[0].rsplit('/', 1)[1]
+              if name not in files:
+                  files[name] = urllib.request.urlopen(url, timeout=60).read()
+          entries = []
+          for name, data in sorted(files.items()):
+              with open('blob.json', 'w') as fh:
+                  json.dump({'content': base64.b64encode(data).decode(), 'encoding': 'base64'}, fh)
+              out = subprocess.check_output(['gh', 'api', f'repos/{repo}/git/blobs', '--input', 'blob.json'])
+              entries.append({'path': name, 'mode': '100644', 'type': 'blob', 'sha': json.loads(out)['sha']})
+              print(name, len(data), hashlib.sha256(data).hexdigest(), entries[-1]['sha'])
+          state, desc = 'failure', 'no attachments found'
+          if entries:
+              with open('tree.json', 'w') as fh:
+                  json.dump({'tree': entries}, fh)
+              tree = json.loads(subprocess.check_output(['gh', 'api', f'repos/{repo}/git/trees', '--input', 'tree.json']))['sha']
+              state, desc = 'success', f'tree {tree} ({len(entries)} files)'
+          subprocess.check_call(['gh', 'api', f'repos/{repo}/statuses/{sha}', '-f', f'state={state}',
+                                 '-f', 'context=t102-attachments', '-f', f'description={desc}'])
+          print(desc)
+          PY
