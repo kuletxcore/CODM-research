@@ -8011,3 +8011,45 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Observation**: Candidate fields 6–9 `0_232_403_1531` and the panel's Simple values hue 0, tint 23, brightness 70, saturation 77 agree. Fields 10–13 `250_169_552_1175` and the Shadows tab (lime swatch, slider 0, tint 17, brightness 78, saturation 59) agree. With brightness and saturation swapped the Simple panel would show saturation 20 and brightness 127, past the 0–100 scale. E-0416 has a code with a space after the second `_` accepted, and a Simple saturation of −500 (field 9, a non-brightness field) accepted. E-0419 has that −500 drawn as inverted chroma. The test-12 export of E-0415 was pasted in chat; no clip shows its panel.
 - **Interpretation**: The 22-field order in the README holds in game for Simple and Shadows. Midtones and Highlights fields of the candidate were neutral, so their order is not tested here. T-20b items now answered in game: bad field, `2001`, `5001`, leading zeros, trailing `_` (E-0397 to E-0399), leading `+`, a space, a negative non-brightness field, field 0 = 5 (E-0416, E-0419), and the field order (this entry). Open: a slider-made export checked against its own panel, and a space proven to be drawn (E-0419 only shows it accepted).
 - **Relates to**: Q-1; H-1; T-20b; issue #72; E-0388, E-0397 to E-0399, E-0415, E-0416, E-0419, E-0431
+
+### E-0433: The owner says auto-exposure moments also appear in the other owner gameplay videos
+- **Date**: 2026-11-29
+- **Contributor**: Claude Code (owner's session, delegated agent; owner statement relayed by the coordinating session)
+- **Level**: L0
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: Owner statement in chat, 2026-11-29, relayed to this agent by the owner's coordinating Claude Code session; no timestamps or clip names were given beyond "the other owner gameplay videos"
+- **Method**: Recorded as stated. Tested against the footage in E-0434 and E-0435.
+- **Observation**: The owner states that moments of auto-exposure (brightness adapting) also appear in the other owner gameplay videos, not only in the 11-minute extended video.
+- **Interpretation**: A lead, not a measurement. E-0434 and E-0435 did not find an adaptation ramp that survives a content check, so this stays L0 until the owner names a clip and a time.
+- **Relates to**: Q-6; T-33; issue #229; E-0208, E-0217, E-0226, E-0233, E-0434, E-0435
+
+### E-0434: In the 11-minute extended video every large brightness change in gameplay is a one-frame step, and the frame does not keep drifting afterwards
+- **Date**: 2026-11-29
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: Owner footage `evidence/media/owner-video-extended-S0LBDqFiWmM-3152x1440p54.583/` (joined SHA-256 `9b26b0ac…3451`, 699.8 s, 54.58 fps), MP Firing Range, A-1 global 1.0.60
+- **Method**: Chunks joined in the scratchpad and hash-checked. Every frame decoded to 160×72 grey with ffmpeg; mean luma of the centre (HUD edges cut). Per frame, a global gain `g = m(t)/m(t−1)` and a residual `|f(t) − g·f(t−1)|` (content change after the gain is removed). Events: luma changes by more than ×1.28 or ×0.78 within 0.5 s inside gameplay spans read off a 0.5 fps contact sheet. For each, the gain summed over the next 2 s on near-static frames (residual < 1.5) is the drift an exposure ramp would leave. Event frames were checked as stills. Scripts and frames stayed in the scratchpad.
+- **Observation**: 7 events sit cleanly in gameplay: 4 menu-to-gameplay cuts (×2.45 to ×3.01 at 74.0, 86.5, 115.9, 216.6 s), 2 pause-menu dims (×0.33 at 143.8, 219.1 s) and a cut at 652.5 s (×2.78). Each cut reaches its new level in one frame (for example 51, 51, 138, 138, 138 at 73.8 s; 51, 51, 155, 155, 156 at 216.6 s). Drift on static frames in the next 2 s is ×0.985 to ×1.021; the gameplay baseline is 0.03 % per second. The gameplay is all outdoor Firing Range; no frame enters or leaves a dark interior.
+- **Interpretation**: In this clip the frame does not ease after a large change: no ramp above about 2 % in 2 s. This matches E-0226 (CPU auto-exposure has no speed-based easing) and E-0233 (scene auto-exposure only turns on at round reset and after some scorestreaks, none of which appear here). It can't rule out adaptation inside a match, because there is no dark-to-bright move in the world. T-33's specific test, leaving a dark interior, still needs footage.
+- **Relates to**: Q-6; T-33; T-44 (issue #163); issue #229; E-0133, E-0208, E-0217, E-0221, E-0226, E-0233, E-0433
+
+### E-0435: In six other owner gameplay clips, every smooth brightness ramp found is a screen effect or a change in what is on screen, not exposure adaptation
+- **Date**: 2026-11-29
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: Owner footage in `evidence/media/` (all joined files matched `SHA256SUMS`): `owner-video-gt50-low-quality-gBGuRpyoDm0-…` (341.3 s), `owner-video-gt50-max-quality-7t6NfqNcLSw-…` (399.8 s), `owner-video-night-max-bRWjjQdxUos-…` (170.2 s), `owner-video-night-max-iJp3t5TIA0Q-…` (36.1 s), `owner-video-night-low-CiGdLgUvabM-…` (46.2 s), `owner-video-VyoKQwZLPV0-2160p` (69.0 s)
+- **Method**: As E-0434 (160×72 grey, gain and residual per frame). Candidates: runs of 8 or more frames with gain the same sign, a total change over 5 % and a residual under 4 (the content barely changes while brightness moves). Each candidate was viewed as a 6 to 12 fps filmstrip.
+- **Observation**: Candidate (clip, time, luma change, length) and what the stills show:
+  - night-max iJp3, 25.1 s, 2 to 80 over 1.09 s, and 29.3 s, 8 to 35 over 0.8 s; night-low CiGd, 32.5 s, 1 to 59 over about 1.2 s. Night-vision goggles turning on: the whole screen goes black, HUD included, then fades up green in an even, roughly linear ramp.
+  - GT50 Low, 137.3 s: a killcam shield effect. GT50 Low, 293.4 s: the end-of-match MVP screen.
+  - GT50 MAX, 193 to 197 s and 213.5 s, +12 to +30 % over 0.45 to 0.6 s indoors: weapon swap and reload. The lowered gun uncovers the bright floor.
+  - VyoKQ, 37.6, 51.8 and 60.1 s, about +7 % over 0.25 s, three times: the same pan from the sand up to the buildings each time.
+  - night-max bRWj, 152 to 169 s: ±15 % flicker at 1 to 2 Hz on a smoky night dock scene, also in a top-left patch next to the HUD. Unresolved.
+  - GT50 Low and GT50 MAX have 15 and 6 candidates in all; none of the others is a static view.
+- **Interpretation**: No ramp here survives the content check, so this footage does not show the auto-exposure moments of E-0433. Low and MAX look alike, with no ramp at either, so E-0217's `isCSAE` gate (quality index > 4) can't be told apart in these clips. CSAE also needs the profile's enable byte, which is off in the BR profiles (E-0221) and unread for MP. The night-vision fade is a full-screen effect that includes the HUD, so it does not come from the Graphic Style grade. The bRWj flicker could be fire or smoke lighting or adaptation hunting; it needs the scene identified at full resolution.
+- **Relates to**: Q-6; T-33; T-44 (issue #163); issue #229; E-0103, E-0217, E-0221, E-0226, E-0233, E-0384, E-0393, E-0433, E-0434
