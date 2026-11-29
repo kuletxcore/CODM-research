@@ -8152,3 +8152,15 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Observation**: The owner states the tunnel-exit settling clips (E-0439) have no night mode, and that night mode is a limited-time mode (LTM) that rarely returns and is not in regular or competitive matchmaking.
 - **Interpretation**: The settling test bears only on Low vs MAX exposure adaptation, colour and tone map in a daytime match (E-0440, E-0441). E-0103's night-mode cap to High stays unconfirmed in game; testing it needs footage from the night LTM when it next runs. E-0439's line "Not a night mode, so E-0103's night-mode cap to High does not apply" should be read as "cannot test E-0103".
 - **Relates to**: Q-6; T-19 (issue #59); T-33; E-0103, E-0439
+
+### E-0443: The T-34 footage harness complements, and does not supersede, PR #126's crop scorer; the two do not contradict each other
+- **Date**: 2026-11-29
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L2
+- **Status**: supported
+- **Question**: Q-2
+- **Artifact**: n/a (tooling): `scripts/score_filter_crop.py` and `docs/CROP_CALIBRATION.md` (from closed, unmerged Arena PR #126, ported in `9f32a3d` as E-0254, E-0255); `scripts/calibrate_footage.py` (`50c121b`, E-0421 to E-0423)
+- **Method**: Read both scripts, their entries and PR #126's files and comments; compared inputs, models scored and reported metrics.
+- **Observation**: `score_filter_crop.py` takes a registered pair of 8-bit PNG crops (neutral and graded) plus a share code and reports per-channel MAE and max error for no change, code model A and Filter Lab model B from `compare_models.py`; its results (E-0254, E-0255) are synthetic only. `calibrate_footage.py` predicts a code-on still from a code-off still with `grade_reference.py` and reports per-channel, per-luma-band error; it is the only one of the two measured on owner footage (E-0422, E-0423). PR #126 records no footage result, so nothing in it bears on E-0422's Simple sat −500 match or E-0423's Midtones red gap above `Y'` 85.
+- **Interpretation**: Two complementary tools: the crop scorer for strict two-model scoring of pre-cropped pairs, the footage harness for per-band error on owner stills. E-0421 to E-0423 do not cite E-0254/E-0255; this entry links them. Neither entry set is superseded.
+- **Relates to**: Q-2; T-34 (issue #230); T-9; E-0254, E-0255, E-0281, E-0421 to E-0423
