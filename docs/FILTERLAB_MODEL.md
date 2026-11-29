@@ -286,3 +286,27 @@ So: the sat `1.75` top and the `^1.56` / 2.4 / 3.3 brightness fits are compensat
 All of §6.1–6.3 is **L2 arithmetic on two documented models**: it says the two models disagree and where, not which one the game matches. The tone curve is **not** part of the disagreement — once the same display pixel is mapped in through the ACES inverse and out again, the neutral case is exact to 0.0, so replacing the Reinhard stretch with another fitted curve buys nothing (T-16 already moved the preview to ACES, which is sufficient). The remaining work for T-9's own acceptance criteria is the L4 step: same share code, documented quality tier and bloom state, screenshot comparison, with residual error reported separately for bright bloomed pixels and for non-Narkowicz profiles (E-0072).
 
 Cheapest falsifier for §6.2 point 2: a look with a non-neutral Highlights group and a lowered highlight handle. If the preview is right once the band domain is fixed, bright-but-not-white regions shift; if the shipped game leaves them alone on bloom-free content, the band domain is wrong and this section needs revising.
+
+## 7. What the public site actually paints (T-97)
+
+The pinned model of §2 is not what a visitor sees. GitHub Pages deployment `8137596610` serves `refs/heads/main` at `48d28a9`; that build is the **legacy fit**, not the game-key painter on `research` (`87fc7d8`, generator PR #47). `main` still uses smoothstep zone weights on *display* luma, a Reinhard `toLight` (`x^2.2/(1−x^2.2)`) / `toDisplay` pair, a `satGain` that floors at zero, and `decode()` refuses a negative Simple saturation and Range above 1000 outright. §6.4's first two steps ("compose one key"; "band weights in scene-linear luma") are implemented on the branch and have never been deployed.
+
+Scored with `scripts/webapp_parity.py` (pinned copies under git-ignored `workspace/webapp-pinned/`) against `scripts/grade_reference.py` on a 1,152-pixel grid:
+
+| Case | deployed `main` | `research` |
+| --- | --- | --- |
+| neutral code (identity) | 100 % exact* | 100 % exact* |
+| Simple tint 100 | mean \|e\| 2.7 codes | 0 |
+| Midtones tint 100 | **57.2** | 0.5 |
+| Highlights tint 100 | 43.0 | 0.01 |
+| Simple sat −500 | `decode()` refuses the code | 1.7 |
+| Range 3000/3500 | `decode()` refuses the code | accepts |
+
+\* on pixels with a non-zero channel; a zero channel re-encodes to the tone curve's 1e-4 floor, 4/255.
+
+On the seven registered owner pairs (E-0459) the same split costs 0.34 points of normalized-MAE similarity and 0.87 codes of MAE, and the deployed build loses a whole pair to the `−500` refusal. The exact-RGB ordering, however, **reverses**: the deployed fit wins or ties four of the six pairs both can paint, because saturated tints collapsing toward grey land on more identical bytes in a low-saturation crop. Two consequences for §6:
+
+- Report exact pixels only next to the in-sample ceiling **and** a similarity score; the 96.7 %/31.5 % pair of numbers was already saying this.
+- Do not read a number off the deployed page as this file's model. Until the branch ships, the "preview" in issue reports is the legacy fit.
+
+T-97's own two questions land here too. Undoing the neutral white-balance gain before luma (E-0460) is worth ≤1.2 codes below the neutral white and differs only above it — it is the right patch, but it is not the bright-Midtones fix. A signed Simple saturation (E-0461) is worth 3.5–4.8 codes on footage and only the branch can draw it; note E-0456 showed the legacy `satGain` floor was **not** the mechanism, since the branch's packed key stays signed through `makeKey`/`foldSimple`.

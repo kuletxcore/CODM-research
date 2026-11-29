@@ -12,6 +12,8 @@ There are two distinct discrepancies. The `−500` Simple saturation result impr
 | Draft [generator #47](https://github.com/kuletxcore/CODM-share-code-generator/pull/47) at [`87fc7d8`](https://github.com/kuletxcore/CODM-share-code-generator/tree/87fc7d833ed28dad9e2c9920234dd2c1248470df) | Its actual CPU painter on every crop; its WebGL painter (`createGradeGpu` → `readPixels`) on **synthetic** pixels. Not PR #44 or the research JS port. |
 | [Source-first candidate](../tools/webapp/patches/pr47-neutral-source.patch) | Local patch against that exact #47 pin. Divide the inverse-transferred input RGB by the neutral source gain; then compute luma, interpolate **absolute** target keys, apply saturation, colour, exposure and the existing output transfer. Keep the neutral bypass and the legacy branch. Changes CPU, GPU, oracle, byte regressions and companion model notes together. Not merged or deployed. |
 
+E-0460 sizes this patch on its own: the gain-order term is ≤1.2 codes everywhere below the neutral code's own white and differs only above it (12 of 1,152 synthetic pixels, ≤0.041 of ramp weight), which is why it improves `−500` without moving the bright Midtones error. Keep it, but do not expect it to close E-0423.
+
 PR #47 `codm.ts` has Git blob `41fea8e1c8b761dc5f614b3482d9c014b989a3d3` and SHA-256 `775a62157c8f86f14c76f0426c4ec56f8842d5aa407012440b945ecfd443b3d6`; `gpuGrade.ts` SHA-256 `f9af36b310f716771e1f49185e62aab219e74cc01e592eb21a3af060f8051b75`. Candidate `codm.ts`: `25cdfcc4f169057fb6638feae97d359ebdc362a045241d95a9d1d90eedf9ac1f`.
 
 ### Why not change `satGain`?
@@ -59,6 +61,29 @@ All five control shifts are zero. They measure repeatability at those times, **n
 For each distinct OFF triplet, count each ON triplet at corresponding positions. A per-RGB function can return only **one** of them. Summing the largest count per input gives an in-sample upper bound. Example, `−500`: OFF `(218,213,215)` occurs **233** times; its two most frequent ON triplets are `(215,212,216)` **17** times and `(218,215,219)` **16** times. Even allowing a separate optimal lookup for *every pair*, the seven ceilings sum to **3,614,645 / 9,049,133 = 39.94%**. Drift, codec, scene variation and quantization are not separable with that calculation. The bound is on these aligned bytes and this kind of predictor, not on the game's shader.
 
 Even ideal capture cannot undo all display clipping. In the scalar game-derived **model**, two scene greys `RGB=(8,8,8)` and `(16,16,16)` both display as `(255,255,255)` with reset settings. With **only Simple brightness raw −900** they display as `(225,223,225)` and `(242,241,242)`. One white screenshot pixel cannot specify which to produce. This forward counterexample is in `owner_frame_parity.py --selftest`; it is not an observed game pixel. Separate *scene-linear shader agreement* from *reconstruction from an 8-bit photo*.
+
+## Which painter do visitors actually see?
+
+`main`'s MAE column above is the same legacy painter this page deploys, so it is worth stating what that costs when all three quantities are reported together (E-0459). Deployment `8137596610` serves `refs/heads/main` at `48d28a9`; the runner takes any `codm.ts` path, so the two pins were scored in one invocation:
+
+```bash
+python scripts/owner_frame_parity.py --media-dir workspace/parity/media --ffmpeg /path/to/ffmpeg \
+    --companion deployed=/path/to/48d28a9/src/lib/codm.ts \
+    --companion research=/path/to/87fc7d8/src/lib/codm.ts
+```
+
+| Pair | deployed exact | research exact | deployed sim. | research sim. | deployed MAE | research MAE |
+|---|---:|---:|---:|---:|---:|---:|
+| Simple sat −500 | rejected | 0.01% | rejected | 97.62% | rejected | 6.067 |
+| Simple red | **0.03%** | 0.04% | 93.07% | **93.45%** | 17.677 | **16.696** |
+| Midtones red | **2.05%** | 1.57% | 90.63% | **95.42%** | 23.892 | **11.678** |
+| Midtones cyan | 0.13% | **0.25%** | 93.90% | **94.61%** | 15.562 | **13.746** |
+| Highlights red | **44.14%** | 44.03% | 98.48% | **98.62%** | 3.865 | **3.516** |
+| Highlights blue | **33.17%** | 33.08% | 98.47% | **98.60%** | 3.896 | **3.580** |
+| Highlights sat 100 | **50.38%** | 50.20% | **98.93%** | 98.92% | **2.739** | 2.747 |
+| **Pooled** | 2,860,182 / 8,798,213 (32.51%) | 2,852,623 / 9,049,133 (31.52%) | 97.38% | **97.72%** | 6.671 | **5.805** |
+
+Two things follow. First, **the exact-RGB count ranks the painters the wrong way round**: the deployed fit wins or ties four of the six pairs the branch can also paint, because a legacy painter that collapses saturated tints toward grey and clamps at zero lands on more identical bytes in a low-saturation crop while being visibly further from the frame. Second, its pooled similarity is 0.34 points worse and its pooled MAE 0.87 codes worse, and it cannot render the `−500` code at all, so its pool covers six pairs against the branch's seven. Report exact pixels only beside the ceiling *and* a similarity measure, which is what the earlier 96.7%/31.5% pair of numbers already implied. Neither number is a deployment target for unseen frames.
 
 ## Does the cyan clip's Shadows tint explain the bright miss?
 
