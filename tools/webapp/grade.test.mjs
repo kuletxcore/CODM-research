@@ -73,7 +73,7 @@ test('default Range gives the published keyLerp', () => {
   close(l[2], 2, 1e-6); close(l[3], -2, 1e-6);
 });
 
-test('Range offsets use direct division in both pairs (E-0451)', () => {
+test('Range offsets use direct division in both pairs (E-0455)', () => {
   const slope = Math.fround(8 / 3), offset = Math.fround(-5 / 3);
   assert.notEqual(Math.fround(-0.625 * slope), offset); // the discriminating interval is 5/8..1
   assert.deepEqual(G.keyLerp(125, 250, 625, 1000), [8, -1, slope, offset]);

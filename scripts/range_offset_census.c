@@ -1,4 +1,4 @@
-/* T-95: independent, synthetic binary32 experiment for E-0451. No game inputs.
+/* T-95: independent, synthetic binary32 experiment for E-0455. No game inputs.
  * Build: cc -std=c11 -O2 -fno-fast-math -ffp-contract=off scripts/range_offset_census.c -o workspace/range-census
  */
 #include <float.h>
