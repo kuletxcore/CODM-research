@@ -8212,3 +8212,55 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Observation**: Region means (alignment-free) on vs predicted: R 49.1 vs 41.7, G 64.2 vs 59.9, B 74.0 vs 71.7, Y′ 61.7 vs 56.9. Signed error (pred − on) by default-frame band: Y′ < 85 (−0.6, −4.3, −5.5); 85–169 (−18.8, −8.9, −1.4); ≥ 170 (−35.3, +2.8, +18.2). Mean |e| ≥ 170 is 31–49 with p95 106–182, inflated by aim drift.
 - **Interpretation**: As in E-0423 (red Midtones, model 20–30 codes too dark in G/B above Y′ 85), the model suppresses the channels opposite the tint more than the game does in bright pixels: here R, the channel cyan removes. Below Y′ 85 the model is close. Two clips now agree that the model's Midtones influence on bright pixels is too strong, i.e. the game's Midtones weight falls off faster towards the top of the range than `grade_reference.py` assumes (or the Highlights key takes over earlier); E-0406's opposite sign in Kith's video stays unexplained. No exposure correction is needed for this pair (E-0446). No L4 claim; no change to Filter Lab maths without a code-side reading of the band weights.
 - **Relates to**: Q-2; T-34 (issue #230); T-9; E-0050, E-0406, E-0421 to E-0423, E-0446
+
+### E-0448: Owner set-up for the Highlights saturation/tint sweep clip: GT50 MAX, Bloom on, Highlights-only Advanced panel swept while looking at a bright warehouse interior and sky
+- **Date**: 2026-11-29
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L0
+- **Status**: open
+- **Question**: Q-3
+- **Artifact**: owner recording `evidence/media/owner-video-gt50-highlights-sat-tint-3152x1440p60/` (joined SHA-256 `441a077596c4a2aa582574dc7649d803383041912d550b70c17e3b985232c03f`, 101.11 s, 3152×1440, ~59.08 fps); PR #109 comment 7251571432 (posted by Grok for the owner)
+- **Method**: Owner statement and folder README, cross-checked against the opening settings screens of the clip (0–15 s).
+- **Observation**: The owner states this clip answers issue #51. On screen: Graphic Quality MAX, Frame Rate MAX, Anti-Aliasing, Real-Time Shadows, Bloom and Ragdoll ON; MP Graphic Style CUSTOM 1; Customize Color Config #1, Advanced, VIEW DETAILS Highlights checked, Shadows and Midtones unchecked; Range handles at both ends. Device given as Infinix GT50 Pro (unverified in file tags).
+- **Location**: clip t = 0–19 s
+- **Interpretation**: The set-up matches the shot E-0430 asked for (one still view with sky, Range at default, only Highlights non-neutral, bloom on). Bloom-off was not recorded.
+- **Relates to**: Q-3; E-0430, E-0449, E-0450; issue #51
+
+### E-0449: In game, Highlights tint at default Range recolours only the sun disc and clipped sky; Highlights saturation 0–100 changes nothing visible; mids and darks stay flat, as the code model predicts
+- **Date**: 2026-11-29
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-3
+- **Artifact**: as E-0448; `scripts/grade_reference.py`
+- **Method**: Every frame decoded at 60 fps (ffmpeg CFR output, 6,067 frames) and downscaled to 160×73 RGB. Scene region left of the panel (rows 8–66, columns 8–108), split into bands by each pixel's luma in the neutral frame at t = 24 s; each state is a 12-frame mean. Panel values read from 1 fps crops of the label column. View is static over t = 22–50 s (frame-to-frame mean |Δ| ≤ 0.6 outside slider moves); bands below 230 stay within ±2, so auto-exposure (E-0440) is not a confound. Model: `grade_code` on greys with fields 18–21 = `0_1000_0_1000` and `0_1000_0_0`.
+- **Observation**: Hue red 0 swatch throughout. Region-mean luma (and RGB of the ≥230 band, 48 px):
+
+  | t (s) | Panel | ≥230 | 200–230 | 160–200 | 90–160 | <90 |
+  |---|---|---|---|---|---|---|
+  | 24 | tint 1, sat 50 | 239.4 (238,239,243) | 210.2 | 178.2 | 126.4 | 48.7 |
+  | 28 | tint 1, sat 100 | 239.0 | 209.4 | 177.9 | 126.5 | 49.0 |
+  | 31.5 | tint 100, sat 100 | 128.1 (206,107,112) | 207.4 | 177.8 | 126.3 | 48.8 |
+  | 36 | tint 100, sat 29 | 128.2 (208,106,110) | 207.4 | 177.9 | 125.7 | 48.7 |
+  | 39.5 | tint 100, sat 0 | 128.8 (210,107,109) | 207.6 | 177.9 | 125.9 | 48.9 |
+  | 42 | tint 0, sat 0 | 237.3 | 209.3 | 177.8 | 126.2 | 49.0 |
+  | 45.5 | blue swatch, tint 100, sat 0 | 153.3 (108,161,210) | 207.7 | 177.6 | 125.6 | 48.7 |
+  | 47.5 | purple swatch, tint 100, sat 0 | 131.9 (188,108,210) | 207.4 | 177.6 | 125.5 | 48.7 |
+
+  Stills show a starburst at the sun taking the swatch colour; walls, floor and mid sky are unchanged. Model output for grey input: no change at display 60, 126, 178, 210 or 230 (scene-linear ≤ 0.968, below the bright key's `w2 = sat(2L − 2)` onset); at 239 (L 1.41) red tint 100 gives (215,163,166), at 245 (L 2.02) (215,4,4); saturation 0 and 100 give identical output on grey.
+- **Location**: clip t = 22–50 s
+- **Interpretation**: At default Range the Highlights key only reaches pixels above scene-linear 1.0, which in this view is the sun and its bloom (E-0071, E-0179): tint lands there and nowhere else, matching the model's band confinement. Saturation has nothing to act on because those pixels are already near white, so it has no visible effect, as the model also predicts; this is not evidence that the slider is ignored. The 2–4 drop in the 200–230 band at tint 100 is consistent with sun-edge pixels mixing into that band at this downscale. Issue #51's question (can Highlights ever have an effect) is answered yes, only on HDR/bloomed pixels. Not shown: a chromatic highlight (for example a coloured lamp) to test saturation, and bloom off.
+- **Relates to**: Q-3; E-0071, E-0168, E-0179, E-0429, E-0430, E-0440, E-0448; issue #51
+
+### E-0450: Highlights brightness 0 turns the sun disc black and 10 leaves it dark; Highlights edits show live in the open panel and persist in the match after it closes
+- **Date**: 2026-11-29
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-3
+- **Artifact**: as E-0448
+- **Method**: Same every-frame series and 1 fps label reads as E-0449, plus full-frame stills at t = 31.5, 36, 71, 76, 77, 81, 82, 88.6, 89, 90, 95 and a 2 s contact sheet of the whole clip.
+- **Observation**: Second pass (t = 69–94 s), cyan swatch, tint 100: brightness 50 (t = 76–80) shows a cyan starburst at the sun; brightness 0 (t = 81–82) shows a black starburst; brightness 10 (t = 84–90) a dark cyan one. The camera moves at t ≈ 76.5, 81.5 and 89.5 (whole-frame band jumps of +20 in the darks), so no band numbers are taken from this pass. During t = 29–34 s the sun band follows each tint step within the same 0.5 s sample (237 at tint 13, 194 at tint ~59–76, 128 at tint 100). After the panel closes (t ≈ 48–66 s, in-match, moving) a purple starburst stays at the sun. The left-side browser overlay over t = 8–22 s raises the darks band at 18.3 and 22.3 s while the panel is neutral; those frames are excluded.
+- **Location**: clip t = 29–34, 48–66, 69–94 s
+- **Interpretation**: Highlights brightness scales the same confined key (model `key.rgb` → 0 gives black). Slider edits in the Advanced panel apply to the live frame at once and survive closing the panel, unlike the share-code import path, which needs a slot re-select or panel action before it reaches the match (E-0416 to E-0420).
+- **Relates to**: Q-3; Q-5; E-0416 to E-0420, E-0449; issue #51
