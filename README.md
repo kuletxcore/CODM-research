@@ -77,7 +77,7 @@ Out of scope, and not accepted here:
 
 ## Game files (private repo only)
 
-This repository is **private**. So that sandboxed agents (Arena and others) can work without file-host access, it carries A-1's two code splits, `base.apk` and `split_config.arm64_v8a.apk`, as chunks under `apk/A-1/`. Rebuild and verify them with `scripts/assemble_apk.sh`. Since 2026-11-26 it also carries the Garena 1.6.59 comparison build (A-2: base, arm64 split and the Main/Patch1/Config packs) as chunks under `apk/A-2/`, rebuilt with `scripts/assemble_apk_a2.sh`. **The repo must not be made public while `apk/` exists**; to publish the research, remove `apk/` and purge it from history first. Nothing else from the game is committed, and no copy is hosted anywhere else. Everything derived from the game (assembled APKs, `.so` files, extracted assets, decompressed packs) stays in `workspace/`, which is git-ignored.
+This repository is **private**. So that sandboxed agents (Arena and others) can work without file-host access, it carries the committed game-file chunks under `apk/`, and nothing else from the game: A-1's two code splits (`base.apk` and `split_config.arm64_v8a.apk`) and its Main/Patch1/Config asset packs under `apk/A-1/`, rebuilt with `scripts/assemble_apk.sh` (add `--packs` for the packs); and, since 2026-11-26 at the owner's request, the Garena 1.6.59 comparison build (A-2: base, arm64 split and the Main/Patch1/Config packs) under `apk/A-2/`, rebuilt with `scripts/assemble_apk_a2.sh`. **The repo must not be made public while `apk/` exists**; to publish the research, remove `apk/` and purge it from history first. No copy is hosted anywhere else. Everything derived from the game (assembled APKs, `.so` files, extracted assets, decompressed packs) stays in `workspace/`, which is git-ignored.
 
 ## Contributing
 
@@ -85,7 +85,7 @@ Humans and agents follow the same rules. The practical guide is [CONTRIBUTING.md
 
 ## Disclaimer
 
-A fan-made research project, for research and educational purposes only. Not affiliated with, endorsed by or connected to Activision, TiMi Studio Group or Tencent. Call of Duty and Call of Duty: Mobile are trademarks of their respective owners. Nothing here is an official specification: every finding is the contributors' interpretation of observed behaviour and of the publicly downloadable app, and may be wrong. This private repository holds A-1's two code splits for its contributors only (see Game files); no assets or decompiled source are stored.
+A fan-made research project, for research and educational purposes only. Not affiliated with, endorsed by or connected to Activision, TiMi Studio Group or Tencent. Call of Duty and Call of Duty: Mobile are trademarks of their respective owners. Nothing here is an official specification: every finding is the contributors' interpretation of observed behaviour and of the publicly downloadable app, and may be wrong. This private repository holds A-1's and A-2's code-split and asset-pack chunks for its contributors only (see Game files); no decompiled source is stored.
 
 ## Licence
 

@@ -2042,6 +2042,296 @@ metadata type rows (pair 19):  19539 BaseSetting fields 131555–131556
 - **Interpretation**: Directly answers the game-mode half of **Q-6** (`MP`, `BR`, `DMZ: Recon`, and special modes): standard MP, BR, and DMZ modes do **not** alter `mDeviceLevel` (though each scene/mode still supplies its own `CODPostEffectProfile` exposure/white-balance/ACES defaults, `E-0029`, `E-0072`, and BR's distant `VistaStandard` terrain skips BCGS when one-pass is on, `E-0100`). However, in the three night modes (`PVP_NIGHT_TDM`, `PVP_NIGHT_INF`, `PVP_BR_CAT`), even `VeryHigh` (`5`) and `Extreme/Max` (`6`) players have `mDeviceLevel` clamped to `4` (`High`), which causes `CheckShouldUseHDR` (`E-0096`, `InLobby == false`) and `CheckSupport` (`E-0102`) to disable HDR `Uber` + bloom and switch into `LOD 500/700` one-pass forward tone mapping (`ACES + exact sRGB`, `E-0099`). Note that `SystemSetting`'s `Shader.globalMaximumLOD` (`E-0097`) is still `500`/`700`, which shares the identical `LOD 700`/`500` one-pass fragment formula.
 - **Relates to**: E-0029, E-0072, E-0096, E-0097, E-0099, E-0100, E-0102; Q-6; issue #59, #50, T-19
 
+### E-0118: Named Graphic Style preset lists differ by mode — MP shows only DEFAULT and CUSTOM 1–5; BR and DMZ: Recon show different named sets
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: n/a (external): owner-supplied in-game screenshots `evidence/media/owner-preset-dropdown-mp.jpg`, `owner-preset-dropdown-br.jpg`, `owner-preset-dropdown-dmz-recon.jpg` (committed in d288162)
+- **Method**: The owner sent three landscape-phone screenshots of Settings > Audio and Graphics, one per mode tab (MP MODE, BR MODE, DMZ: RECON), and described the visible dropdown rows. The lists below are taken from that description. The image files were not opened or measured for this entry.
+- **Observation**: All three screenshots show the in-game Settings > Audio and Graphics screen in landscape phone UI. The mode tabs visible across the top are MP MODE, BR MODE, ZOMBIES CLASSIC, UNDEAD SIEGE and DMZ: RECON. The Graphic Style dropdown contents differ by the selected tab:
+  ```
+  MP MODE GRAPHIC STYLE : DEFAULT, CUSTOM 1-5
+  BR MODE GRAPHIC STYLE : Dynamic, Realistic, STANDARD\VERDANSK CLASSIC (selected), Nostalgia, CUSTOM 1-5
+  DMZ: RECON            : Dynamic (selected), Nostalgia, CUSTOM 1-5
+  ```
+  Soft is not among the visible BR dropdown rows. The top bar of at least one of these screens shows a red client icon; that icon is recorded as seen and was not investigated. ZOMBIES CLASSIC and UNDEAD SIEGE tabs are visible but were not captured.
+- **Location**: `evidence/media/owner-preset-dropdown-mp.jpg`, `evidence/media/owner-preset-dropdown-br.jpg`, `evidence/media/owner-preset-dropdown-dmz-recon.jpg`
+- **Excerpt**:
+  ```
+  MP MODE GRAPHIC STYLE : DEFAULT, CUSTOM 1-5
+  BR MODE GRAPHIC STYLE : Dynamic, Realistic, STANDARD\VERDANSK CLASSIC (selected), Nostalgia, CUSTOM 1-5
+  DMZ: RECON            : Dynamic (selected), Nostalgia, CUSTOM 1-5
+  mode tabs             : MP MODE, BR MODE, ZOMBIES CLASSIC, UNDEAD SIEGE, DMZ: RECON
+  ```
+- **Interpretation**: The named-preset family is mode-specific, not a single global list. On this client, MP exposes no named styles in the dropdown, only DEFAULT and the five Custom slots; BR exposes four named styles in the visible list plus Custom 1–5; DMZ: Recon exposes a shorter named set (Dynamic and Nostalgia) plus Custom 1–5. The Zombies Classic and Undead Siege lists are unknown. Soft's presence in the BR help carousel, despite its absence from the visible BR dropdown, is covered in E-0122 and is not treated here as a missing row. This is a Q-6 UI observation from the live client; it does not assign a shipped `CODPostEffectProfile` to any name (E-0111, E-0117).
+- **Relates to**: E-0111, E-0115, E-0117, E-0122; H-11; Q-6
+
+### E-0119: The BR MODE GRAPHIC STYLE help dialog grades one fixed reference scene per named preset, so the pages are a same-scene comparison and a candidate calibration target
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-2, Q-6
+- **Artifact**: n/a (external): owner-supplied in-game screenshots `evidence/media/owner-preset-br-preview-dynamic.jpg`, `owner-preset-br-preview-realistic.jpg`, `owner-preset-br-preview-standard-verdansk-classic.jpg`, `owner-preset-br-preview-nostalgia.jpg`, `owner-preset-br-preview-soft.jpg` (committed in d288162)
+- **Method**: The owner sent five screenshots of the "BR MODE GRAPHIC STYLE" help/preview dialog, opened with the `?` control next to the setting, and described each carousel page. The notes below are taken from that description. The image files were not opened or measured for this entry. E-0117 already measured an earlier capture of the same dialog.
+- **Observation**: Each page of the left/right carousel shows the same fixed reference image (a BR map scene with a domed brick church, a Ferris wheel, pines, and an operator in the foreground), graded by that preset, with the preset name as the caption. The five pages are Dynamic, Realistic, `STANDARD\VERDANSK CLASSIC`, Nostalgia and Soft. Dynamic is the first page (no left arrow). The owner described the visible differences as: Soft lower contrast / hazier; Nostalgia warmer / desaturated; `STANDARD\VERDANSK CLASSIC` flatter / greyer with a muted sky; Realistic and Dynamic more saturated / contrasty with deeper blue skies. The committed files are UI-downscaled JPEGs.
+- **Location**: `evidence/media/owner-preset-br-preview-dynamic.jpg`, `owner-preset-br-preview-realistic.jpg`, `owner-preset-br-preview-standard-verdansk-classic.jpg`, `owner-preset-br-preview-nostalgia.jpg`, `owner-preset-br-preview-soft.jpg`
+- **Excerpt**:
+  ```
+  BR MODE GRAPHIC STYLE help dialog, left/right carousel
+  captions: Dynamic | Realistic | STANDARD\VERDANSK CLASSIC | Nostalgia | Soft
+  Dynamic is the first page (no left arrow)
+  ```
+- **Interpretation**: Because the underlying scene is fixed, differences between pages are grade differences, which is why E-0117 could treat this dialog as a motion-free comparison. The stills committed here are therefore a candidate calibration target for the named-preset profiles (H-11). Precision is limited: the files are UI-downscaled JPEGs, not linear or lossless captures of the grade, so they are not sufficient on their own for an L4 numeric match. This entry does not assign a shipped profile to any caption; that link remains unproven (E-0117). The owner's qualitative notes are not a new measurement and do not replace E-0117's regional means (there Nostalgia was the warmest sample and Soft the desaturated one). Soft's carousel page, despite its absence from the visible BR dropdown, is E-0122.
+- **Relates to**: E-0114, E-0117, E-0118, E-0122; H-11
+
+### E-0120: On the MP MODE tab, CUSTOMIZE COLOR is a separate row from the Graphic Style dropdown, with SHARE / IMPORT under a HIDE toggle
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-5, Q-6
+- **Artifact**: n/a (external): owner-supplied in-game screenshot `evidence/media/owner-preset-dropdown-mp.jpg` (committed in d288162)
+- **Method**: The owner described the MP MODE tab in Settings > Audio and Graphics from `owner-preset-dropdown-mp.jpg`. The layout below is taken from that description. The image file was not opened or measured for this entry.
+- **Observation**: On the MP MODE tab, a separate `CUSTOMIZE COLOR > GO` row sits above the MP MODE GRAPHIC STYLE dropdown. SHARE / IMPORT (GO) rows sit under a HIDE toggle.
+- **Location**: `evidence/media/owner-preset-dropdown-mp.jpg`
+- **Excerpt**:
+  ```
+  CUSTOMIZE COLOR > GO
+  MP MODE GRAPHIC STYLE : DEFAULT, CUSTOM 1-5
+  SHARE / IMPORT (GO) under a HIDE toggle
+  ```
+- **Interpretation**: The Customize Color editor is reached from its own entry point, not by selecting a style in the Graphic Style dropdown. That fits E-0116's finding that the colour panel is a Custom editor which does not load named-preset values, and it is consistent with E-0111 (only Custom slots carry Share/Apply) and with E-0109's Share / Apply-Code entry points. This entry does not claim the same layout for the BR or DMZ: Recon tabs.
+- **Relates to**: E-0109, E-0111, E-0115, E-0116, E-0118; Q-5
+
+### E-0121: Hypothesis only: the per-mode named presets may map to share-code field 0 (`ProfileIdx`) and the per-profile field 1 (E-0063, E-0064)
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L0
+- **Status**: open
+- **Question**: Q-1, Q-6
+- **Artifact**: n/a (external): hypothesis drawn from E-0118's per-mode lists and the field names in E-0063 / E-0064; no new artifact
+- **Method**: Compared the mode-specific named lists in E-0118 with the share-code field layout already read in E-0063 and E-0064 (field 0 `{0}_ProfileIdx`, field 1 a per-profile-slot value). No screenshot, exported code or decompiled path was used to test the link.
+- **Observation**: E-0118 shows that each mode tab presents a different list of named styles plus Custom 1–5. E-0063 / E-0064 already established that share-code field 0 is `{0}_ProfileIdx` and that field 1 is stored per profile slot (`{0}{1}_Profile{2}`), not as a global enabled bit. These screenshots show names in a dropdown; they do not show a share code or a profile index.
+- **Interpretation**: One untested possibility is that each named preset (DEFAULT, Dynamic, Realistic, `STANDARD\VERDANSK CLASSIC`, Nostalgia, and historically Soft) corresponds to a profile index in field 0, perhaps with a different index set or default per mode, and that field 1 holds a per-profile value for that index. This is a hypothesis only. E-0111 already found that named presets are copy-only and are not exported as share codes on the live UI, and E-0117 could not name which source profile each preset uses. Confirming or rejecting the mapping would need a per-preset readout or a code-level name-to-index table, neither of which these screenshots provide.
+- **Relates to**: E-0063, E-0064, E-0111, E-0117, E-0118; H-1, H-11
+
+### E-0122: The owner states that Soft was removed from the BR dropdown in a later build, and that its help-carousel page is a leftover of the old build
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: n/a (external): owner statement, 2026-11-24, Asia/Manila, plus owner-supplied screenshots `evidence/media/owner-preset-br-preview-soft.jpg` and `evidence/media/owner-preset-dropdown-br.jpg` (committed in d288162)
+- **Method**: The owner wrote that "the 'soft' preset got cut after some time and it is an artifact of an old build." That statement was compared with the same screenshot set used in E-0118 and E-0119, in which Soft appears as a page of the BR MODE GRAPHIC STYLE help carousel but is not among the visible BR dropdown rows. The image files were not opened or measured for this entry.
+- **Observation**: The owner stated that the Soft preset was cut from the live BR dropdown after some time and that it is an artifact of an old build. In the same screenshot set, Soft is present as a captioned page of the BR help/preview carousel (`owner-preset-br-preview-soft.jpg`) and is not among the visible BR dropdown rows (Dynamic, Realistic, `STANDARD\VERDANSK CLASSIC`, Nostalgia, CUSTOM 1–5 in `owner-preset-dropdown-br.jpg`).
+- **Location**: owner chat, 2026-11-24, Asia/Manila; `evidence/media/owner-preset-br-preview-soft.jpg`; `evidence/media/owner-preset-dropdown-br.jpg`
+- **Excerpt**:
+  ```
+  owner: the 'soft' preset got cut after some time and it is an artifact of an old build
+  carousel page present : Soft (owner-preset-br-preview-soft.jpg)
+  visible BR dropdown   : Dynamic, Realistic, STANDARD\VERDANSK CLASSIC, Nostalgia, CUSTOM 1-5
+  ```
+- **Interpretation**: On the owner's account, Soft's carousel page is a stale leftover, not evidence that Soft is still a selectable BR style on this client. That qualifies E-0117's remark that "the live UI offers six items" including SOFT: Soft remains visible in the help dialog, but the owner says it was removed from the dropdown in a later build. This is L1 owner testimony plus the list mismatch in the screenshots; it is not a file-level finding about when Soft was removed, and no other client build was consulted. The Soft toggle string already recorded in A-1 metadata (E-0104) can remain as a historical name without implying that the current dropdown still lists it.
+- **Relates to**: E-0104, E-0111, E-0117, E-0118, E-0119; H-11
+
+### E-0123: The Zombies Classic and Undead Siege settings tabs have no Graphic Style, Customize Color or Share/Import rows
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: n/a (external): owner-supplied in-game screenshots `evidence/media/owner-settings-zombies-classic-no-graphic-style.jpg` and `evidence/media/owner-settings-undead-siege-no-graphic-style.jpg` (committed in f7979ba), plus the owner's statement
+- **Method**: The owner wrote that "Zombies Classic and Undead Siege do not have custom color settings" and pointed to "the absence of color styles in between explosion shake and hit effect." Two landscape-phone screenshots of Settings > Audio and Graphics, one on the ZOMBIES CLASSIC tab and one on the UNDEAD SIEGE tab, were committed with that note. The row lists below are taken from the owner's description of those files. The image files were not opened or measured for this entry. Compared with the MP / BR / DMZ: Recon Graphic Style rows in E-0118 and E-0120.
+- **Observation**: Both screenshots show the in-game Settings > Audio and Graphics screen. On the ZOMBIES CLASSIC tab the visible rows include Optical Performance of Scope, Vulkan Rendering, Lobby Dynamic Frame Rate, Explosion Shake, then the HIT EFFECTS section. On the UNDEAD SIEGE tab the visible rows include Vulkan Rendering, Lobby Dynamic Frame Rate, Explosion Shake, then HIT EFFECTS. There is no Graphic Style dropdown, Customize Color row, or Share/Import row between Explosion Shake and Hit Effects on either tab. By contrast, E-0118 and E-0120 record a Graphic Style dropdown (and, on MP, a separate Customize Color row and Share/Import under a HIDE toggle) on the MP, BR and DMZ: Recon tabs.
+- **Location**: `evidence/media/owner-settings-zombies-classic-no-graphic-style.jpg`; `evidence/media/owner-settings-undead-siege-no-graphic-style.jpg`; owner chat, 2026-11-24, Asia/Manila
+- **Excerpt**:
+  ```
+  owner: Zombies Classic and Undead Siege do not have custom color settings
+  ZOMBIES CLASSIC : … Explosion Shake, then HIT EFFECTS (no Graphic Style / Customize Color / Share/Import)
+  UNDEAD SIEGE    : … Explosion Shake, then HIT EFFECTS (no Graphic Style / Customize Color / Share/Import)
+  ```
+- **Interpretation**: On this client the colour-filter / grade UI exists only on the MP, BR and DMZ: Recon tabs, so share codes presumably do not apply to the two zombie modes. That is a UI observation only: these screenshots show the absence of the settings rows, not whether a fixed or inherited grade still renders during Zombies Classic or Undead Siege matches. That rendering question remains open.
+- **Relates to**: E-0118, E-0120; H-11; Q-6
+
+### E-0124: The owner reports the DMZ Default share code as `0_1_30_300_1000_1500_0_0_0_1000_0_0_0_1000_0_0_0_1000_0_0_0_1000`
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-1, Q-6
+- **Artifact**: n/a (external): owner statement in chat, 2026-11-24, Asia/Manila (t55u)
+- **Method**: The owner wrote the share-code string below as the "DMZ Default setup". The 22 integers were split on `_` and labelled with the field order already read in E-0063 / E-0064. No new screenshot of the share sheet was supplied. The string was also compared with the MP and BR defaults already recorded in E-0110, and, read-only, with the companion Filter Lab decoder in CODM-share-code-generator (`src/lib/codm.ts`: `DEFAULT_CODE`, `decode`, `gradePlan`). That repo was not modified.
+- **Observation**: The owner said, verbatim: "DMZ Default setup share code (probably the same as others): 0_1_30_300_1000_1500_0_0_0_1000_0_0_0_1000_0_0_0_1000_0_0_0_1000".
+- **Location**: owner chat, 2026-11-24, Asia/Manila
+- **Excerpt**:
+  ```
+  owner: DMZ Default setup share code (probably the same as others):
+  0_1_30_300_1000_1500_0_0_0_1000_0_0_0_1000_0_0_0_1000_0_0_0_1000
+  ```
+- **Interpretation**: Under the E-0063 / E-0064 codec this is field 0 (`ProfileIdx`) = 0, field 1 = 1, Range = 30/300/1000/1500, and the Master, Dark, Middle and Bright groups each `0_0_0_1000`. On the 0/1000 scale those group values already use, that is a neutral baseline: hue and tint 0 (no tint), brightness 0 (centred), and saturation weight 1000 (full / unscaled). The owner's guess that "the other modes' Default codes" match this string is a hypothesis, not part of the observation. It can already be checked against the owner-reported codes in E-0110: this DMZ string is identical to E-0110's BR default, and it is not the MP default, which was `0_1_50_300_1000_1500` with master `0_24_0_1000`. So "the same as others" holds for BR and is already false for MP, unless a later export revises those earlier codes.
+  On E-0121, the same `ProfileIdx = 0` and field 1 = 1 prefix appears on the DMZ, BR and MP defaults, even though the MP Range and master brightness differ. That extends E-0110's remark that a default code does not identify a mode: field 0 is 0 on all three reported Defaults, which is consistent with a shared default slot but does not test whether named styles such as Dynamic or Nostalgia use other `ProfileIdx` values. E-0121's named-preset mapping therefore stays a hypothesis.
+  In the companion Filter Lab decoder this exact string is `DEFAULT_CODE`. `decode` accepts it, `encode` round-trips it, `gradePlan` flags it `neutral` (identity keys `(1,1,1,1)` and zero deltas), and `applyGrade` skips the pixel loop, leaving the buffer unchanged. That is the site's own identity handling, not a new in-game measurement.
+- **Relates to**: E-0063, E-0064, E-0110, E-0121; H-1, H-11; Q-1, Q-6
+
+### E-0133: The owner's 11-minute video never shows the same Practice Range scene at Low and at Max with the same colour filter, and it contains no night-mode match
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: n/a (external): owner video on branch `arena/64e333cf-codm-research` at `evidence/media/owner-video-extended-S0LBDqFiWmM-3152x1440p54.583/` (joined file SHA-256 `9b26b0ac91aac9a3805e8df84c031349a8662fa73cd552e1446c461685793451`, 11:39.761, 3152×1440, 54.58 fps)
+- **Method**: Joined the eight `.mkv.part*` blobs with `cat` and checked `sha256sum` against `SHA256SUMS`. Extracted a 1280-wide frame every 5 s (`ffmpeg` `fps=1/5`) plus a `select='gt(scene,0.25)'` pass, then a 2 fps accurate window around 02:24–02:32 (`-i` then `-ss`). Inspected Settings > Audio and Graphics, Customize Color, lobby, and gameplay frames. No frames or video derivatives were committed.
+- **Observation**: The footage is set in Practice Range (loading card at 00:05: "You can switch attachments instantly in Practice Range") under the BR MODE settings tab. Daytime throughout; there is no Night TDM, Night Infected, or BR Cat match, and no paused replay/killcam/spectator view of a fixed camera. Graphic Quality is changed once (E-0134), after which the owner quits the current match (02:30 confirm dialog, 02:35 loading art, 02:40 BR lobby). Later Practice Range sessions are therefore not the same in-match camera as the earlier Max-quality play. Named Graphic Style and Customize Color values also change between the Max-quality play (00:25–02:24) and the later sessions (E-0136, E-0139).
+- **Location**: timestamps 00:00–11:39.761 in the joined `.mkv`
+- **Interpretation**: This does not satisfy the remaining in-game acceptance criterion of issues #50 / #59 (same scene, ideally a paused replay frame, at Low and at Max with the same colour filter). The quality change itself and the rematch toast are recorded in E-0134. A later Low-vs-Max pair still needs to be captured on one map, one camera, one filter.
+- **Relates to**: E-0134, E-0135, E-0097, E-0102, E-0103; Q-6; issues #59, #50; T-19
+
+### E-0134: At 02:28 the BR MODE Graphic Quality dropdown is set from Max to Low, and a toast says the change takes effect the next time you enter a match
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: n/a (external): same owner video as E-0133, SHA-256 `9b26b0ac91aac9a3805e8df84c031349a8662fa73cd552e1446c461685793451`
+- **Method**: 2 fps frames from 02:24–02:32 extracted with `ffmpeg -i <mkv> -ss 00:02:24 -to 00:02:32` (output seek, so the burned `pts` matches the source). Also compared the 5 s interval frames at 00:15, 01:50, 02:25–02:35.
+- **Observation**: At 02:27 the GRAPHIC QUALITY dropdown is open on the BR MODE Audio and Graphics page. The listed values are LOW, MEDIUM, HIGH, VERY HIGH, MAX, with MAX highlighted, and FRAME RATE still reads MAX. At 02:28 and 02:29 GRAPHIC QUALITY reads LOW, FRAME RATE still MAX, and a tooltip/toast over the quality row says "The changes will take effect the next time you enter a match." At 02:30 the dropdown is closed, GRAPHIC QUALITY still reads LOW, and the toast is gone. The owner then leaves the match (quit confirm shortly after; 02:35 loading screen; 02:40 BR lobby with Isolated / Verdansk / FPP Classless Royale tiles). The same rematch toast is also visible in gameplay at 10:50 after a later settings visit; that later visit shows Bloom still ON and Vulkan Rendering still ON, and does not re-show the GRAPHIC QUALITY row in the captured frames, so the control that triggered the second toast is not identified.
+- **Location**: 02:27–02:30 and 10:50
+- **Interpretation**: The game defers a Graphic Quality change until the next match entry, so the remainder of the 00:05–02:30 Practice Range session should still be running at Max. Later Practice Range entries in this video should be the first sessions that can run at Low, but this footage never re-opens the GRAPHIC QUALITY row after 02:30 to confirm the stored value, and it does not pair a Low session with a Max session on the same camera and filter (E-0133).
+- **Relates to**: E-0133, E-0135, E-0097, E-0102; Q-6; issues #59, #50; T-19
+
+### E-0135: Before the Low change, BR MODE Graphic Quality and Frame Rate both read Max, with Bloom, anti-aliasing, real-time shadows and Vulkan rendering on
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: n/a (external): same owner video as E-0133, SHA-256 `9b26b0ac91aac9a3805e8df84c031349a8662fa73cd552e1446c461685793451`
+- **Method**: Same interval-frame pass as E-0133, reading the Audio and Graphics pages at 00:15, 01:20, 01:50, 03:30 and 07:10–07:15.
+- **Observation**: At 00:15 and again at 01:50, on BR MODE > AUDIO AND GRAPHICS > GRAPHIC QUALITY, GRAPHIC QUALITY is MAX and FRAME RATE is MAX. ANTI-ALIASING, REAL-TIME SHADOWS, BLOOM and WATER REFLECTION are all ON. At 01:20 the same page also shows GODRAY ON, RAGDOLL ON, REALISTIC SCOPE ON, and ADJUST SCREEN on Auto adjust. At 03:30 and 07:10–07:15 the EXPERIMENTAL FEATURE section shows SUPER RESOLUTION ON, VARIABLE RATE SHADING ON, PERFORMANCE SELF-ADAPTIVE ON, OPTICAL PERFORMANCE OF SCOPE ON, and VULKAN RENDERING ON (SSAO is present but greyed).
+- **Location**: 00:15, 01:20, 01:50, 03:30, 07:10–07:15
+- **Interpretation**: The Max-quality portion of the video is a Vulkan + Bloom-on path, which is the combination E-0069 / E-0102 associate with the HDR Uber grade rather than one-pass. The video does not include a GLES path or a Bloom-off screenshot at the same quality.
+- **Relates to**: E-0134, E-0069, E-0071, E-0102; Q-6; issues #59, #50, #51
+
+### E-0136: In Customize Color, the 0–100 slider labels take 1-unit values, including figures that are not multiples of 5 or 10
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-5
+- **Artifact**: n/a (external): same owner video as E-0133, SHA-256 `9b26b0ac91aac9a3805e8df84c031349a8662fa73cd552e1446c461685793451`
+- **Method**: Same 5 s interval frames, concentrating on the live Customize Color overlay at 07:20–10:35. Slider numbers were read from 1280-wide stills; labels that were sharp enough to read are quoted below. A similar 8-swatch panel at 00:10 sits on a weapon-customize screen (`RPD - Road Mongrel`, loadout slots 1–8, CONFIRM) and is not treated as the scene filter.
+- **Observation**: From 07:20 the Customize Color panel is overlaid on live Practice Range gameplay as `Config #1` (later `Config #1*` once values change), with eight swatches, HUE / TINT / SATURATION / BRIGHTNESS sliders, Preset #1–#5, ADVANCED, RESET and SAVE. At 07:20 the simple view has the red (top-left) swatch checked and reads HUE 0, TINT 1, SATURATION 50, BRIGHTNESS 50. At 07:25 ADVANCED shows a RANGE bar (SHADOWS–HIGHLIGHTS) and VIEW DETAILS with SHADOWS checked, MIDTONES and HIGHLIGHTS unchecked, same 0 / 1 / 50 / 50. Later readable labels on this panel include: 08:15 red swatch, HUE 1, TINT 1, SATURATION 50, BRIGHTNESS 50; 08:20 red swatch, HUE 0, TINT 98, SATURATION 50, BRIGHTNESS 50, with the 3D scene washed red; 08:40 red swatch, HUE 0, TINT 1, SATURATION 100, BRIGHTNESS 50; 09:35 ADVANCED, SHADOWS only, red swatch, HUE 0, TINT 88, SATURATION 50, BRIGHTNESS 50; 09:55 ADVANCED, MIDTONES only, cyan swatch, HUE 51, TINT 96, SATURATION 26, BRIGHTNESS 97; 10:25 ADVANCED, HIGHLIGHTS only, green (top-right) swatch, HUE 43, TINT 91, SATURATION 100, BRIGHTNESS 50. No 22-integer share code, Share/Import dialog, or Apply Code box appears on this overlay. The video does not show Red with HUE at 100 next to Orange with HUE at 0, and it does not import a raw in-between code and re-export it.
+- **Location**: 07:20–10:35 (and the 00:10 weapon panel, excluded from the slider claim)
+- **Interpretation**: The displayed labels are not restricted to steps of 5 or 10: TINT 98 / 91 / 88 / 96, SATURATION 26, HUE 1 / 43 / 51 and BRIGHTNESS 97 are all visible. That matches the remaining L1 check on issue #53 that `numberOfSteps <= 1` (continuous, then labelled as integers) or a 1-unit step would allow non-multiples of 10, and it rules out a 10-point (or 5-point) snapped bar as the only possible input. It does not by itself give the rounding rule for an imported raw value (tint 77, saturation 1013, brightness 21) or the hue-wrap test (Red@100 vs Orange@0), and no Share after Save is shown, so those #53 / #72 items stay open.
+- **Relates to**: E-0044, E-0068, E-0137, E-0138; H-2; Q-5; issues #53, #72
+
+### E-0137: Highlights-only Customize Color settings grade the bright sky, while darker mid-ground is less affected
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-3, Q-6
+- **Artifact**: n/a (external): same owner video as E-0133, SHA-256 `9b26b0ac91aac9a3805e8df84c031349a8662fa73cd552e1446c461685793451`
+- **Method**: Same interval frames as E-0136. Compared the 10:25 Highlights-only overlay with the 09:35 Shadows-only and 09:55 Midtones-only overlays, on a similar shelter-and-sky view. Bloom was ON in the settings pages of E-0135.
+- **Observation**: At 10:25 VIEW DETAILS has only HIGHLIGHTS checked (SHADOWS and MIDTONES unchecked). The green swatch is selected, and the sliders read HUE 43, TINT 91, SATURATION 100, BRIGHTNESS 50. The bright sky and clouds are a strong cyan/teal, while the darker wooden roof and shaded mid-ground stay closer to their usual colours. At 09:35, with only SHADOWS checked, red swatch, TINT 88, the scene including brighter areas is washed red. At 09:55, with only MIDTONES checked, cyan swatch, HUE 51, TINT 96, SATURATION 26, BRIGHTNESS 97, mid-tones and sky go cyan-blue. The RANGE bar is visible in these advanced views; whether both handles were left at the default ends is not verified from the 1280-wide stills (the exact handle positions were not sharp enough to transcribe). The video never toggles BLOOM off for a paired comparison, and it does not isolate Highlights at Red 100 versus 0 on an unmodified default Range while looking at the sun.
+- **Location**: 09:35, 09:55, 10:25
+- **Interpretation**: A Highlights-only edit can visibly colour bright sky pixels, which is consistent with E-0071 (bloom added before the grade, no clamp, so default-Range Highlights can fire on scene+bloom luma > 1) and with H-8's qualification, but this is not yet a controlled default-Range test: the Range handles were not confirmed to be at the shipped 30/300/1000/1500 ends, Bloom stays ON, and there is no Highlights-off / Bloom-off pair. Issue #51 therefore remains open.
+- **Relates to**: E-0050, E-0054, E-0071, E-0135, E-0136; H-8; Q-3, Q-6; issue #51
+
+### E-0138: During extreme Customize Color grades, HUD buttons, the health/ammo cluster and the timer keep their usual colours
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-2, Q-4, Q-6
+- **Artifact**: n/a (external): same owner video as E-0133, SHA-256 `9b26b0ac91aac9a3805e8df84c031349a8662fa73cd552e1446c461685793451`
+- **Method**: Same interval frames as E-0136, comparing the 3D scene to the on-screen controls at 08:20 (red wash), 09:35 (Shadows-only red), 09:55 (Midtones-only cyan) and 10:25 (Highlights-only cyan sky).
+- **Observation**: When the world is washed red (08:20, 09:35) or cyan (09:55, 10:25), the virtual joystick rings, fire/aim/reload buttons, the health and ammo cluster, and the top-left timer/score badge stay in their usual white, grey, yellow and blue, and are not tinted to match the scene. The Customize Color panel itself is also ungraded. The video shows the BR lobby's 3D operator view (02:40, 05:05, 06:10) and 2D settings menus, but not with an extreme custom grade applied in those views. No killcam, spectator, or replay overlay appears. Some frames show an on-screen weapon with a reticle (possible ADS/hip-fire); a dedicated scope/ADS overlay comparison was not isolated.
+- **Location**: 08:20, 09:35, 09:55, 10:25; lobby 02:40, 05:05, 06:10
+- **Interpretation**: This is in-video support for E-0067 (the grade does not include the HUD) on an extreme red/cyan custom grade, not only as an owner statement. It does not answer issue #54's remaining questions about killcam, spectate, replay, menus/lobby under a known grade, or a scope/ADS overlay.
+- **Relates to**: E-0067, E-0136, E-0137; Q-2, Q-4, Q-6; issue #54
+
+### E-0139: Mid-session, BR MODE Graphic Style is switched from STANDARD|VERDANSK CLASSIC to Nostalgia; the Customize Color panel that later opens is Config #1, not a readout of that named preset
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: n/a (external): same owner video as E-0133, SHA-256 `9b26b0ac91aac9a3805e8df84c031349a8662fa73cd552e1446c461685793451`
+- **Method**: Same interval frames, reading the BR MODE GRAPHIC STYLE row at 00:00, 00:20, 01:10, 05:55 and 07:05.
+- **Observation**: At 00:00 the BR MODE GRAPHIC STYLE dropdown is open and lists Dynamic, Realistic, STANDARD|VERDANSK CLASSIC (highlighted), Nostalgia, CUSTOM 1 and CUSTOM 2 (further custom slots are cut off). CUSTOMIZE COLOR, SHARE and IMPORT are present, the last two under a HIDE disclosure. At 00:20 the closed dropdown still reads STANDARD|VERDANSK CLASSIC. At 01:10, still in the same Practice Range visit, the closed dropdown reads Nostalgia, with CUSTOMIZE COLOR / SHARE / IMPORT each showing a yellow GO. At 05:55 (lobby-side settings, after the first quit) and 07:05 the dropdown still reads Nostalgia; at 07:05 it is open and lists Dynamic, Realistic, STANDARD|VERDANSK CLASSIC, Nostalgia (highlighted), CUSTOM 1–4 (CUSTOM 5 is partly cut off). The live Customize Color overlay later in the match (E-0136) is titled `Config #1` / `Config #1*` and starts at HUE 0, TINT 1, SATURATION 50, BRIGHTNESS 50; it is not a slider readout of Nostalgia or of STANDARD|VERDANSK CLASSIC. The video does not show the BR help-carousel stills, and it does not paste a candidate share code into a Custom slot to compare against a named preset.
+- **Location**: 00:00, 00:20, 01:10, 05:55, 07:05, and 07:20
+- **Interpretation**: Confirms, in this video, the BR named-preset list and a mid-match switch from STANDARD|VERDANSK CLASSIC to Nostalgia (already described from screenshots in E-0118 on PR #71). It does not decode those presets into share-code slider values, so the remaining in-game step of issue #70 (paste each candidate code and/or screenshot the named-preset grade) is still open.
+- **Relates to**: E-0136; Q-6; issue #70
+
+### E-0140: The video does not show an Import/Apply Code box, a 22-integer exported share code, or an Invalid Share code toast
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-1, Q-5
+- **Artifact**: n/a (external): same owner video as E-0133, SHA-256 `9b26b0ac91aac9a3805e8df84c031349a8662fa73cd552e1446c461685793451`
+- **Method**: Same full-video interval and scene-change pass as E-0133, plus a keyword scan of Settings pages (SHARE / IMPORT GO rows) and of the Customize Color overlay (RESET / SAVE only).
+- **Observation**: SHARE and IMPORT appear as GO buttons under BR MODE GRAPHIC STYLE (00:00, 00:20, 01:10, 05:55, 07:05), but the owner does not open either dialog in this video. No 22-integer `_`-joined code is legible on screen. No import text box, Apply Code button, or "Invalid Share code" toast is shown. The Customize Color overlay offers RESET and SAVE, not Share.
+- **Location**: 00:00–11:39, especially the Graphic Style rows listed above and the 07:20–10:35 overlay
+- **Interpretation**: Issues #52 and #72's remaining in-game tests (bad field, out-of-range, negatives, whitespace, and a real exported 22-int code checked against field order) are not covered by this video. The same gap leaves the #53 re-export half (Save then Share after a 1-unit Tint drag) untested here.
+- **Relates to**: E-0065, E-0068, E-0136; Q-1, Q-5; H-1; issues #52, #72, #53
+
+### E-0141: The owner states that named Graphic Style presets are baked in and cannot be exported as share codes
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: n/a (external): owner statement, 2026-11-24, Asia/Manila
+- **Method**: The owner wrote, about issue #70, that it "cannot be retrieved by usual means since they are baked in and is not exportable."
+- **Observation**: Per the owner, the named Graphic Style presets are built in and cannot be exported as share codes in game.
+- **Location**: owner chat, 2026-11-24
+- **Interpretation**: Issue #70 cannot be finished by an in-game Share export of a named preset. The remaining routes are a file-based decode of the shipped `CODPostEffectProfile` data (E-0029, E-0072) or a visual calibration against the owner's preset screenshots (the BR help-carousel stills recorded as E-0119 on PR #71), not a Share-code export from the preset row.
+- **Relates to**: E-0029, E-0072, E-0139; Q-6; issue #70
+
+### E-0142: Three owner Night TDM videos are committed under `evidence/media/`, labelled Low (`CiGdLgUvabM`) and Max (`bRWjjQdxUos`, `iJp3t5TIA0Q`)
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: n/a (external): owner YouTube videos downloaded 2026-11-24 and stored as regular (non-LFS) `.mkv.part*` under `evidence/media/owner-video-night-low-CiGdLgUvabM-1920x886p27.91/`, `evidence/media/owner-video-night-max-bRWjjQdxUos-3152x1440p58/`, and `evidence/media/owner-video-night-max-iJp3t5TIA0Q-3152x1440p58.80/`
+- **Method**: `yt-dlp` 2026.11.23 (`--remote-components ejs:github`, sort `-S res,fps,tbr`) from `https://youtu.be/CiGdLgUvabM` (owner: Night Low), `https://youtu.be/bRWjjQdxUos` and `https://youtu.be/iJp3t5TIA0Q` (owner: Night Max). Files over the GitHub blob limit were split into 90 MiB (94,371,840-byte) parts with `SHA256SUMS` and a join README, same as `apk/A-1/`. Low could not be stream-copied from YouTube HLS format 270+140 (`Can't write packet with unknown timestamp`); the committed Low file is a local `libx264` CRF 14 + AAC 128 kb/s remux, disclosed in that folder's README. One-fps frames were extracted with `ffmpeg -i <file> -vf fps=1` for a visual scan; extracted analysis frames were not committed. On 2026-11-24 the owner stated that both shots were taken on different phones in a single private match between a main and an alt account, that the Low footage is from an OPPO F11, and that the Max footage and still are from an Infinix GT50 Pro.
+- **Observation**: All three clips are in-match Team Deathmatch on a night map. The Low clip (`CiGdLgUvabM`, 46.230 s, 1920×886, ~27.91 fps, SHA-256 `74ce9e8d82fffd78beb4356c35219358c1009e5924c39fa482db04b9f8305159`) stays at the minimap label FORKLIFT AREA for the whole 00:00–00:46, score 0–1 LOSING, and shows a yellow on-screen watermark "GRAPHIC QUALITY: LOW" under the Call of Duty: Mobile logo throughout. Its match clock is 06:39 at 00:00 and 05:54 at 00:45. The shorter Max clip (`iJp3t5TIA0Q`, 36.084 s, 3152×1440, ~58.80 fps, SHA-256 `606fdc43008b315710a22e2acf0265400e1e5fadb42610d5b8fd9672dea236d6`) is also FORKLIFT AREA for the whole 00:00–00:36, score 1–0 WINNING, and has no "GRAPHIC QUALITY: LOW" watermark. Its match clock is 06:25 at 00:00 (14 s later in the same countdown than Low's opening 06:39). The longer Max clip (`bRWjjQdxUos`, 170.156 s, 3152×1440, ~58 fps, SHA-256 `b79248f55c52f828d1354b5e2b75c58c0687747e1664c1dc2e08a19c6bab7a6d`) opens in the lobby, shows a loading card at 00:14 reading "TEAM DEATHMATCH - NIGHT" / "SUMMIT (NIGHT)", then in-match POIs including GUERRILLA BASE (pre-match ~00:20–00:30), CONTAINER AREA (~00:50), CONTROL ROOM No. 2 (~00:59), DIRECT ROAD at 01:09 (green night-vision view, match clock 09:30), and FORKLIFT AREA from about 01:14 through 02:49 (02:24 has match clock 08:15); it also has no "GRAPHIC QUALITY: LOW" watermark. On-screen frametimes on the Low clip are about 29–39 ms; on the Max clips, about 47–68 ms in the scanned frames. Per the owner (2026-11-24), the Low and Max night footage and stills are from a single private Summit Night TDM match, viewed at the same time from a main account and an alt account on two different phones: Low on an OPPO F11, Max on an Infinix GT50 Pro.
+- **Location**: the three `evidence/media/owner-video-night-*/` folders; Low 00:00–00:46, shorter Max 00:00–00:36, longer Max 00:14 (mode/map card) and 01:09–02:49 (Direct Road / Forklift Area); owner statements, 2026-11-24, Asia/Manila
+- **Interpretation**: The owner's Low/Max labels are consistent with the on-screen watermark (present only on the Low clip) and with heavier frametimes plus a 1440p capture on the Max clips. The loading card identifies the mode/map as Night TDM on Summit (Night), which is the `EGAME_MODE_PVP_NIGHT_TDM` case in E-0103. The mirrored scores (0–1 LOSING on Low, 1–0 WINNING on Max) and the parallel match clocks (a steady ~14 s recording offset between the Low clip and the shorter Max clip) are consistent with the owner's statement that this is one private match seen from two accounts, not two separate matches. The same two devices already appear in E-0003 as the phones used for Filter Lab calibration (Oppo F11 Low, Infinix GT50 Pro Max). No Graphic Quality settings row is shown in the Max videos, so Max is not re-read from the dropdown in this footage. Device-tier caveats for the visual comparison are in E-0144.
+- **Relates to**: E-0143, E-0144, E-0003, E-0103, E-0133; Q-6; issues #59, #50; T-19
+
+### E-0143: The owner still at `evidence/media/owner-night-max-direct-road.jpg` is Night TDM Direct Road with no "GRAPHIC QUALITY: LOW" watermark
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: n/a (external): owner still committed at `evidence/media/owner-night-max-direct-road.jpg` (848,954 bytes, SHA-256 `000a6de3081782d98f680e7a20d66c6adbb26c47116cee91fa93dec5d41d2e53`), supplied with the Night Max videos
+- **Method**: Visual read of the committed still, compared with frames from `bRWjjQdxUos` (E-0142) at 01:09 (Direct Road, night-vision) and later unaided Forklift Area views. The still was not cropped or recompressed for the commit. Owner statements on 2026-11-24: the still is from the same private match as the night videos, taken on the Infinix GT50 Pro (Max).
+- **Observation**: The still shows an unaided first-person night view of wooden gates and a sandy path. The minimap label is DIRECT ROAD. The score reads 2–0 WINNING, the match clock is 05:27, and the HUD frametime is 56 ms. There is no "GRAPHIC QUALITY: LOW" watermark under the Call of Duty: Mobile logo. The visible loadout (50/200 primary, 13/52 sidearm, 1000 HP) matches the longer Max video's Direct Road and Forklift Area segments in E-0142. Per the owner, this still is from the Infinix GT50 Pro in the same private match as the videos. The 05:27 match clock is later than the recorded window of `bRWjjQdxUos` (Direct Road night-vision at 01:09 is match clock 09:30; Forklift Area at 02:24 is 08:15) and later than the Low clip (05:54 at 00:45) and the shorter Max clip (opens at 06:25). The Low video in E-0142, recorded on the OPPO F11, never leaves FORKLIFT AREA and does not show Direct Road.
+- **Location**: `evidence/media/owner-night-max-direct-road.jpg`; longer Max video 01:09; owner statements, 2026-11-24, Asia/Manila
+- **Interpretation**: The still is an unaided Night Max view of Direct Road later in the same Summit (Night) TDM match, on the Infinix GT50 Pro. It cannot be paired with a Night Low frame at that POI because the OPPO F11 Low clip never goes there. The Low vs Max comparison is at Forklift Area (E-0144).
+- **Relates to**: E-0142, E-0144, E-0003, E-0103; Q-6; issues #59, #50; T-19
+
+### E-0144: At matched Forklift Area views, Night Low and Night Max are clearly different; the warehouse is a near-black silhouette at Low and retains midtone wall, sky and ground detail at Max
+- **Date**: 2026-11-24
+- **Contributor**: Grok Bot (CODM research bot)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: n/a (external): same three owner videos and the Direct Road still as E-0142 and E-0143
+- **Method**: One-fps contact sheets of all three clips, then accurate stills (`ffmpeg -i <file> -ss <t> -frames:v 1`) at Low 00:07 and 00:09 (`CiGdLgUvabM`, from the original YouTube format-270 dump) and at Max 00:07 and 00:09 (`iJp3t5TIA0Q`), plus the longer Max clip at 02:24 (`bRWjjQdxUos`) looking at the same warehouse. Compared minimap labels, building outline (watchtower, antenna, open steel bay), dusk horizon, HUD watermark, midtone detail, scores, and match clocks, including clock-aligned pairs (Low 00:14 / Max 00:00 at 06:25, and Low 00:21 / Max 00:07 at 06:18). Analysis frames were not committed. Owner statements on 2026-11-24: the clips are one private match on two phones (Low: OPPO F11; Max: Infinix GT50 Pro), main and alt accounts.
+- **Observation**: Per the owner, this is a single private Summit Night TDM match recorded at the same time from a main account and an alt account on two phones (Low footage on an OPPO F11, Max footage on an Infinix GT50 Pro). The scores are mirrored (Low 0–1 LOSING, shorter Max 1–0 WINNING). The match clocks run as one countdown with a ~14 s recording offset: the Low clip opens at 06:39, the shorter Max clip at 06:25. The previously compared same-video-time pair is therefore not the same moment — Low 00:07–00:09 is match clock 06:32–06:30, while Max 00:07–00:09 is 06:18–06:16. Clock-aligned frames are Low 00:14 vs Max 00:00 (both 06:25) and Low 00:21 vs Max 00:07 (both 06:18). At those matched clocks, and at the 00:07–00:09 video-time views, both players are at FORKLIFT AREA facing the same warehouse block against the same orange-left / blue-right dusk sky. The cameras are not a paused identical pose: they are two players, and the Max camera is typically a few steps closer and slightly right, with a first-person weapon in frame. At Low, the warehouse is a near-flat black silhouette (wall panels, painted emblem and railing almost unreadable), the ground in front of the building is nearly black, the sky is smoother and less detailed, and the yellow "GRAPHIC QUALITY: LOW" watermark is present. At Max, wall panels, a painted emblem, the roof antenna/dish, railings, a lit ground path, atmospheric haze in front of the building, and stars in the sky are all visible, and there is no Low watermark. The longer Max clip at 02:24 (FORKLIFT AREA, match clock 08:15, earlier in the same match, frametime 47 ms, no Low watermark) shows the same warehouse with the same midtone wall, emblem, antenna and starfield as the shorter Max clip. HUD buttons, health/ammo and the timer stay ungraded in both Low and Max (same pattern as E-0138 / E-0067).
+- **Location**: Low `CiGdLgUvabM` 00:00 (clock 06:39), 00:07–00:09 (06:32–06:30), 00:14 (06:25), 00:21 (06:18); shorter Max `iJp3t5TIA0Q` 00:00 (06:25), 00:07–00:09 (06:18–06:16); longer Max `bRWjjQdxUos` 02:24 (08:15); owner statements, 2026-11-24, Asia/Manila
+- **Interpretation**: Night Low and Night Max do not collapse to the same look at this POI, including on clock-aligned frames from the same private match. That is consistent with E-0103: `CheckNightGameMode` would cap Extreme/VeryHigh down to High (ShaderLOD 500, ACES+sRGB, one-pass) and leave a Low setting unchanged (ShaderLOD 120/220, 91s curve), so the two should still differ. An identical appearance would have been surprising relative to E-0103. A large hardware-tier gap is also a confound: the Low phone is a 2019 mid-range OPPO F11 and the Max phone is a recent gaming phone (Infinix GT50 Pro), the same pair already used for Filter Lab calibration in E-0003. Those devices may differ in device level and render-target format support — `CheckSupport` gates one-pass on `RGB111110Float` (E-0102) and device level is a separate input (E-0096) — so device differences, not only the Graphic Quality setting, could explain part of the visual gap. This footage does not by itself prove that Night Max is clamped specifically to High rather than left at Extreme, because there is no same-spot daytime Max or in-game High control, and no same-phone Low vs Max pair. It also does not close the daytime same-camera, same-filter Low vs Max shot still asked for by issues #50 / #59: the cameras are only approximately matched, Graphic Style / Customize Color are not shown on the night clips, and the two phones are not the same device. Some sharpness difference is expected from 1920×886 vs 3152×1440 encodes, but the silhouette-versus-volume lighting change is larger than a resolution gap.
+- **Relates to**: E-0142, E-0143, E-0003, E-0103, E-0096, E-0097, E-0099, E-0102, E-0133, E-0138, E-0067; Q-6; issues #59, #50; T-19
+
 ### E-0145: The Garena on-device files dir lists an access-denied `PufferQts/Shader` folder beside large PufferQts `.pak` bundles, and no visible LUT, tonemap, or Graphic Style names
 - **Date**: 2026-11-24
 - **Contributor**: Grok Bot (CODM research bot)
@@ -5097,10 +5387,12 @@ HasCustomColorProfile.methodIndex = 191714 = 0x2ece2
 - **Interpretation**: The grade is portable as a bounded amount of arithmetic on seven constants, with no game-derived asset, table or look-up needed, which is what a browser preview requires. Two things stay outside the port because a share code cannot reach them — exposure and bloom (E-0216, E-0071) — and the port exposes them as parameters instead of inventing values. Not L4: agreement between two of our own implementations says the maths is unambiguous, not that it matches the game (`T-9`, `T-34`). The LUT shortcut a preview may want is exact only for codes whose four bands are equal, because the Rec.709 luma couples the channels.
 - **Relates to**: Q-2, Q-4; E-0044, E-0050, E-0051, E-0161, E-0216, E-0224, E-0285, E-0287; T-59
 
-<!-- ID reservation: E-0289 to E-0302 (Arena PR #161/#164/#167 numbering, not ported) are taken on branch `arena/beea4664-codm-research`
-     (PR #157, answered for issue #156), which is not merged here. This branch's own entries
-     start at E-0290 so the two sets do not collide when both land. Do not renumber either
-     side without checking the other branch first. -->
+<!-- ID reservation: E-0289 to E-0302 are in use on this branch (PR #109).
+     Branch `arena/beea4664-codm-research` (PR #157, answered for issue #156) also used
+     E-0289 to E-0302 under Arena PR #161/#164/#167 numbering; those Arena entries were
+     not ported here. Mentions such as "E-0296 (Arena PR #161/#164/#167 numbering, not
+     ported)" are historical labels for that archived branch, not this branch's IDs.
+     Do not renumber this branch's entries to match the Arena set. -->
 
 ### E-0290: `WhiteBalanceToColorTemperature` re-read from both arms: E-0172's table is right, E-0296 (Arena PR #161/#164/#167 numbering, not ported) is withdrawn, and the lower branch of `t >= 6500` is a *narrower* slope, not a mirrored one
 - **Date**: 2026-11-26
@@ -7430,3 +7722,75 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Location**: A-1 `0x707f1b8`, `0x7e16f84`, `0x7e16fc4`, `0xbbae4f0`, `0xbbae8cc`, `0xbbb17d8`, `0xe69d8e0`, `0xe7b3040`, `0x8ce4f54`, `.rodata` `0x3bd008`, `0x31a1e0`; Uber `prog0476_frag.glsl` lines 172–182; generator `origin/research` `src/lib/codm.ts` (`decode`, `makeKey`, `toDisplay`, `rangeEdges`, `paintGrade`), `src/lib/gpuGrade.ts` (`acesFwd`, `render`), `src/components/TonalScope.tsx` lines 54–55
 - **Interpretation**: Read the ported entries with these corrections. Levels stand except: E-0407's behavioural claim is L2 (call graph L3); E-0412 and E-0413 are L2 model predictions. For the generator, E-0409 is already handled on `research`; E-0413 with E-0326 says `decode()` clamping Simple brightness to ±1000 and Simple saturation to 0..2000 may not match what the game draws (it clamps bands only), pending an in-game test.
 - **Relates to**: Q-1; Q-2; Q-6; H-1; H-2; H-3; H-6; T-89 to T-91; E-0157, E-0163, E-0205, E-0326, E-0346, E-0350, E-0351, E-0383, E-0388, E-0389, E-0397 to E-0402, E-0407 to E-0413
+
+### E-0415: An owner slider export stores the continuous slider position, not the displayed integer (test 12)
+- **Date**: 2026-11-28
+- **Contributor**: Claude Code (owner's session)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-1
+- **Artifact**: Owner in-game export from Customize Color, A-1 global 1.0.60, pasted in chat on 2026-11-28 (no screenshot yet; a video is being uploaded separately)
+- **Method**: The owner was asked to set Simple brightness to 33 and saturation to 67 with the sliders, then Share. The exported string was decoded field by field with the README mapping (brightness `-1000..1000` = display 0–100, display = raw/20 + 50; saturation `0..2000` = display 0–100, display = raw/20; tint display = raw/10).
+- **Observation**: Export `0_1_50_300_1000_1500_0_24_0_1000_0_9_337_669_0_0_0_1000_0_0_0_1000`. Simple (fields 6–9) = `0_24_0_1000`. Shadows (fields 10–13) = `0_9_337_669`. Midtones and Highlights neutral. Range = `50_300_1000_1500` (field 2 is 50, default 30).
+- **Interpretation**: (1) The changed brightness and saturation are in the **Shadows** group, not Simple, and decode to brightness display 66.85 and saturation display 33.45, so the pair {33, 67} was set the other way round from the request (brightness 67, saturation 33), or on a different screen than asked. Assumption, not confirmed: the owner set the values on the Shadows tab. (2) Neither 337 nor 669 is a multiple of 20, so the stored value is not `(displayed integer) × 20`: the slider is continuous, its label is an integer (consistent with E-0136), and Share writes the underlying position. The test therefore cannot separate rounding from truncation of the export, because the export does not quantise to the label at all. Brightness 66.85 labelled 67 would fit a rounded label; a truncated label would read 66. Which label the owner saw is not recorded. (3) Simple tint 24 (display 2.4), Shadows tint 9 (display 0.9) and Range field 2 = 50 look like stray touches during the test. (4) For the generator: imported values that are not multiples of 20 (or 10 for tint) are ordinary game output and must round-trip unchanged; the loose codec already does this.
+- **Relates to**: Q-1; E-0136; E-0405
+
+### E-0416: The owner's "New code testing" clip (N-lKP61yytc) holds 21 share-code import cycles; 20 are "Successfully applied", and only a paste of two codes run together is refused
+- **Date**: 2026-11-28
+- **Contributor**: Claude Code (owner's session, delegated agent; frame pass)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-1, Q-6
+- **Artifact**: Owner footage `evidence/media/owner-video-new-code-testing-N-lKP61yytc-3152x1440p59.94/` (commit `bb98161`, joined MP4 SHA-256 `51cdbd74…0a50c`, 3152×1440, 60000/1001 fps), A-1 global 1.0.60, MP Mode, Training
+- **Method**: Chunks joined in `workspace/` and hash-checked. 4 fps timeline with `scripts/video_timeline.py`, classified into settings / Graphic Style / code-entry / gameplay runs. For each code-entry run, the input bar was read at full resolution at the end of the run, and the following Graphic Style and settings frames were read for the highlighted tile, the overwrite confirm and the toast.
+- **Observation**: Code (as typed), tile highlighted at APPLY, toast; t = end of typing (s). 25.75 `0_1_30_300_1000_1500_0_0_0_1000_0_0_0_1000_0_0_0_1000_0_0_0_1000`, CUSTOM 1, applied. 45.0, 117.75, 185.0, 211.75 `…_1500_1200_1000_0_1000_…` (rest neutral), CUSTOM 1, applied. 66.5 `…_1500_1166_1000_0_1000_…`, CUSTOM 1, applied. 176.5 two codes joined (`…_0_0_0_10000_1_30_…`, 42 fields), "Invalid Share code". 238.25 `…_1500_0_1000_0_1000_…`, applied. 293.25 `0_0_30_300_…_0_1000_0_1000_…`, CUSTOM 1, applied. 329.75 and 374.5 `5_1_30_300_…_0_1000_0_1000_…`, CUSTOM 1, applied. 398.0 `…_1500_0_0_0_-500_…`, CUSTOM 1, applied. 448.0, 486.25 `…_0_0_0_1000_0_1000_0_1000` (Highlights tint 1000), applied. 510.5, 535.5 `0_1_30_300_3000_3500_…_0_1000_0_1000`, applied. 547.5 `…_0_1000_0_1000_0_0_0_1000` (Midtones tint 1000), applied. 608.5 `…_1500_0_0_0_2000_…`, CUSTOM 1, applied. 619.25 `+0_1_30_300_1000_1500_0_1000_0_1000_…`, CUSTOM 2, applied. 683.25 `0_1_ 30_300_…_0_1000_0_1000_…` (space after the second `_`), CUSTOM 1, applied. 691.25 `0_1_0030_300_…_0_1000_0_1000_…`, CUSTOM 2, applied. Test 10b (Simple 2000 + Midtones 2000) does not appear.
+- **Interpretation**: In game, a share code with a leading `+`, a space inside a field, leading zeros, field 1 = 0, field 0 = 5, Range 3000/3500 and a negative Simple saturation are all accepted. The one refusal is a 42-field paste, consistent with the field-count check (E-0398). Field 0 = 5 being accepted agrees with E-0397's earlier `7_1_…` import.
+- **Relates to**: Q-1; Q-6; E-0149; E-0151; E-0397; E-0398; E-0399; E-0415
+
+### E-0417: In this clip an imported code does not change the running match until the slot is re-selected or the in-match Customize Color panel is used; the switch lands on the first gameplay frame after that action
+- **Date**: 2026-11-28
+- **Contributor**: Claude Code (owner's session, delegated agent; frame pass)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: As E-0416
+- **Method**: Gameplay runs were split by look (full-frame and shutter-door crop `Y'`, saturation, R−G, B−G). Each look change was located at the full 59.94 fps with ffmpeg piped frames, and the frames before it were read for the MP MODE GRAPHIC STYLE dropdown (opened, item tapped, closed value) and the in-match Customize Color panel (open/closed, `Config #N`, highlighted `Preset #N`).
+- **Observation**: (1) After the 45.0 s import (hue 1200) the match at 49–55 s is unchanged (neutral, crop `Y'` ≈ 85, R−G ≈ +10). After the 66.5 s import (hue 1166) it is still neutral at 71.5–88 s. At 92.75–94.75 s the dropdown goes CUSTOM 1 → CUSTOM 2 → CUSTOM 1; frame 5716 (t = 95.369 s), the first gameplay frame after, is yellow (sat 0.90, B−G −75). (2) 117.75 s import (hue 1200); dropdown CUSTOM 1 → CUSTOM 2 → CUSTOM 1 at 120.75–122.25 s; frame 7407 (t = 123.567 s) is black. (3) 190.25–191.5 s: CUSTOM 1 → DEFAULT → CUSTOM 1, then black at 192 s. (4) 238.25 s import (red tint); dropdown set CUSTOM 1 → DEFAULT at 244–245 s; gameplay 246–250 s stays black with the panel open; frame 15000 (t = 250.251 s) is the first frame with the panel closed and is red (R−G +101). (5) 398.0 s import (Simple sat −500); gameplay 403.5–411.75 s stays red; the panel is opened at ≈ 412.0 s and frame 24712 (t = 412.285 s) changes to the −500 look. (6) 547.5 s import (Midtones red) while the dropdown is then set CUSTOM 1 → CUSTOM 2 (551.25 s): 551.75–564 s neutral. At 570.25–571.25 s CUSTOM 2 → CUSTOM 1; frame 34287 (t = 572.018 s) shows the Midtones look. (7) 625.25–625.5 s CUSTOM 1 → CUSTOM 2; 626 s red (CUSTOM 2 holds the `+` code).
+- **Interpretation**: The owner's "some codes don't kick in until later" fits one pattern: writing a code into the slot that is already active is not picked up by the running match, and a later slot change (away and back, or to the slot) or a Customize Color panel open/close is what makes it visible. This is the same pattern as E-0400 (Part 1, no change while CUSTOM 2 stayed selected) and E-0401 (Part 2 switch after CUSTOM 2 → CUSTOM 1), now seen seven times with the trigger in frame each time, and no timeout or respawn in between. Case (4) is odd: the match drew Custom 1's new red with DEFAULT selected in the dropdown, so the panel's state, not just the dropdown, decides what the match draws. Which code path refreshes the post-effect is not read here.
+- **Relates to**: Q-6; E-0388; E-0389; E-0400; E-0401; E-0402; E-0407; E-0414
+
+### E-0418: The in-match Customize Color panel's `Config #N` / `Preset #N` switch previews slot N live, and its copy of a slot can be older than the last import into that slot
+- **Date**: 2026-11-28
+- **Contributor**: Claude Code (owner's session, delegated agent; frame pass)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: As E-0416
+- **Method**: Full-resolution crops of the panel (label, sliders, preset buttons) paired with a thumbnail of the 3D view at 1 s steps through the panel sessions.
+- **Observation**: 349–352 s: `Preset #2` highlighted, view neutral; `Preset #1` tapped at 350.5 s, view red from 351 s. 379–383 s: no preset highlighted red, `Preset #5`, `#4`, `#2` neutral, `Preset #1` red again. 153–155 s and 161 s: `Preset #1` black, `Preset #2` neutral for one frame run. 639–646 s: `Config #1` shows the Midtones-red look (crop `Y'` ≈ 66, R−G +19), although 608.5 s imported Simple sat 2000 into CUSTOM 1; after a settings visit (652–655 s) `Config #1` shows the saturated look (sat 0.36, R−G +14) at 656–668 s. At 706–718 s `Config #1` still shows the saturated look, after the 683.25 s import of the red-tint code into CUSTOM 1. `Config #2` is red (CUSTOM 2 holds the red-tint codes) and `Config #3` is a cool look with a green swatch (CUSTOM 3, never imported in this clip). At 197–198 s the panel reads hue 0, tint 0 while the view is black; dragging Saturation at 198 s turns the view to a neutral-plus-saturation look.
+- **Interpretation**: Each `Config`/`Preset` number in the panel is a custom slot, and selecting it grades the match with that slot at once. The panel's copy of a slot can lag the import: it showed the previous code for CUSTOM 1 twice, and the 683.25 s code was not seen through `Config #1` in this clip. Moving a slider pushes the panel's own values into the match. This makes "is the import live?" hard to judge while the panel is open, and it explains part of E-0402's short in-match changes. Whether the panel lag clears on save, close or slot change was not isolated.
+- **Relates to**: Q-6; E-0136; E-0139; E-0402; E-0417
+
+### E-0419: Test results: hue 1200 + tint 100 draws black, hue 1166 draws yellow, Simple saturation −500 inverts colour instead of greying, Midtones red tint 100 darkens the door by about 17 `Y'`
+- **Date**: 2026-11-28
+- **Contributor**: Claude Code (owner's session, delegated agent; frame pass)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2, Q-4
+- **Artifact**: As E-0416
+- **Method**: Looks read only once E-0417's trigger had made the imported code live. Door crop (half-res x 380–760, y 140–440) mean RGB, `Y'` and HSV saturation on same-position stills: t = 13 s (default code), 558 s (CUSTOM 2, default), 425 s (Simple sat −500), 590 s (Midtones tint 1000).
+- **Observation**: Default 13 s: RGB (110.0, 78.1, 70.4), `Y'` 84.3, sat 0.399; 558 s: (109.3, 79.9, 72.2), `Y'` 85.6. Hue 1200 / tint 1000 (Simple): 3D view black (full frame `Y'` ≈ 19 with HUD, crop ≈ 8), HUD still drawn. Hue 1166 / tint 1000: whole view yellow (full-frame sat 0.90, B−G −75). Red tint 1000 (Simple, and the `+` code): view red (full frame `Y'` 35, R−G +72). Simple sat −500 at 425 s: door (73.7, 89.5, 94.2), `Y'` 86.5, sat 0.257; the orange door and crates read teal. Midtones tint 1000 at 590 s: door (99.2, 60.5, 54.4), `Y'` 68.3, sat 0.453; red falls in patches on the bricks and floor, not evenly. Simple sat 2000 (656–668 s): full-frame sat 0.36 vs 0.25 neutral. Highlights tint 1000 at Range 1000/1500 or 3000/3500: no change beyond the neutral run's spread (full-frame `Y'` 86, R−G +9); the two are not told apart. Field 1 = 0 and field 0 = 5: red drawn later through `Preset #1`, but which code was live is not isolated.
+- **Interpretation**: Predictions: test 2 (black) confirmed, matching E-0157's wrap past 1166 and E-0402's black viewport. Test 3 (tinted, not black) confirmed; yellow fits 1166 wrapping to 166 (≈ 60°). Test 7 (clamped to 0, grey) refuted: with luma 84, a saturation factor of −0.5 predicts (71, 87, 91) for the default door, and (74, 90, 94) is drawn, so the folded saturation goes below 0 and flips chroma instead of clamping. Test 9 confirmed as a darkening red cast (ΔY′ −17 on this door, uneven by luminance); it was not compared with the reference model here, so the Kith ×2 lead (E-0405) stays open. Tests 5, 6, 8a/8b: inconclusive visually (accepted per E-0416). Test 10a: stronger saturation, as expected; 10b not run. Test 11 (`+`, space, leading zeros): accepted; `+` confirmed drawn red, the other two not isolated.
+- **Relates to**: Q-2; Q-4; H-6; E-0157; E-0402; E-0405; E-0412; E-0413; E-0416; E-0417
+
+### E-0420: For the generator: the game draws Simple saturation −500 as an inverted-chroma look and accepts field 0 = 5, so the generator's Simple-saturation floor and its preset 0–4 rejection both disagree with the game
+- **Date**: 2026-11-28
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-1, Q-4
+- **Artifact**: E-0416, E-0419; generator branch `research` codec and key rules as recorded in the summary of PR #47 (not quoted)
+- **Method**: Comparison of E-0416/E-0419 with the generator's documented rules (loose codec; rejects preset outside 0–4; clamps Simple brightness and saturation).
+- **Observation**: The game accepted `5_1_…` twice with "Successfully applied." and earlier `7_1_…` (E-0397). With `…_0_0_0_-500_…` live, the door's chroma is inverted at about half strength (E-0419).
+- **Interpretation**: Two generator changes are supported at L2, each needing the owner's go-ahead because the generator follows in-game evidence: (a) accept any Int32 in field 0 instead of rejecting values outside 0–4, noting that what a value above 4 does to the style dropdown is not shown here (the dropdown read DEFAULT before the 329.75 s import, set by hand at 245 s, so E-0416 does not show field 0 moving it); (b) let Simple saturation below 0 reach the saturation fold, so a negative value previews as inverted chroma rather than grey. Simple brightness below −1000 or above 1000 was not tested.
+- **Relates to**: Q-1; Q-4; E-0397; E-0416; E-0419
