@@ -46,7 +46,13 @@ colour conversion. Untagged images are assumed to have the selected transfer/pri
    both must be positive. A neutral target and identical source/target exposures with neutral
    baseline is an exact byte identity, including clipped pixels: this is a deliberate
    replacement-grade shortcut, not proof that the underlying game neutral grade is identity.
-4. Build the code's BCGS uniforms, evaluate Rec.709 luma and both zone ramps **per pixel**,
+4. The forward curve is the game's Narkowicz **common-profile** form with the floor at `1e-4`
+   and, as of E-0455, **no clamp at zero**: the Uber curve bounces a negative pre-ACES lane
+   back up to as much as `1.0` (255/255) before it clips at `x ≤ −0.241658`, so a legal
+   `Simple sat = 60–100` on a saturated pixel is visibly brighter than a clamped prototype
+   drew it. `scripts/still_negative_channels.py` pins the two forms together (`curve(−0.2) =
+   0.791944`) and re-checks that `inverse_tone` still inverts the result.
+5. Build the code's BCGS uniforms, evaluate Rec.709 luma and both zone ramps **per pixel**,
    apply saturation, colour and target exposure, run the common ACES curve, encode with the
    selected output transfer and clamp/round to 8-bit. Only the separable inverse is cached in
    a 256-entry LUT; the luma-coupled grade is not a per-channel LUT. The CPU grade uses the

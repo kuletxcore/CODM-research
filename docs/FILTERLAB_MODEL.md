@@ -278,3 +278,14 @@ So: the sat `1.75` top and the `^1.56` / 2.4 / 3.3 brightness fits are compensat
 All of §6.1–6.3 is **L2 arithmetic on two documented models**: it says the two models disagree and where, not which one the game matches. The tone curve is **not** part of the disagreement — once the same display pixel is mapped in through the ACES inverse and out again, the neutral case is exact to 0.0, so replacing the Reinhard stretch with another fitted curve buys nothing (T-16 already moved the preview to ACES, which is sufficient). The remaining work for T-9's own acceptance criteria is the L4 step: same share code, documented quality tier and bloom state, screenshot comparison, with residual error reported separately for bright bloomed pixels and for non-Narkowicz profiles (E-0072).
 
 Cheapest falsifier for §6.2 point 2: a look with a non-neutral Highlights group and a lowered highlight handle. If the preview is right once the band domain is fixed, bright-but-not-white regions shift; if the shipped game leaves them alone on bloom-free content, the band domain is wrong and this section needs revising.
+
+*Addendum (2026-11-29, T-97, E-0456/E-0457, `docs/WEBAPP_PARITY.md`):* §6.1–6.3 above are older
+than the current painter and are kept for history. Against the app at generator `research`
+@ `87fc7d8`, the remaining disagreement is **one convention**, measured on a synthetic pair whose
+answer comes from the reference model alone: the app is bit-identical to the model under
+*relative* keys (its `previewKeys` divides the neutral 6500 K gain out of the keys while leaving
+it in the pixel), which costs 38.8–75.1 % exact channels and up to 47 codes on a full-strength
+Simple code. Undoing the neutral gain in the pixel and using the absolute `packedKeys` matches
+the model exactly and lands at max 4–12 codes. Note that 100 − mean|e|/255, the metric §6 and the
+footage comparisons use, reads ≥ 99.0 for the *broken* convention, so it cannot be used to sign
+this off. §6's L4 step is still open: no owner frames are in this snapshot.

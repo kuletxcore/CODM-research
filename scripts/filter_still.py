@@ -49,7 +49,15 @@ def srgb_encode(v):
 
 
 def curve(x):
-    x = min(max(x, 0.0), WHITE)
+    """Uber's tone curve: clamped from above only (E-0409).
+
+    There is no lower clamp before the rational fit. A lane driven negative by the
+    saturation fold or a dark key goes through as-is, turns positive again below
+    x = -0.0119522 and reaches the top of the display range at x <= -0.241658, so a
+    strongly negative lane displays bright rather than black. Clamping to >= 0 here
+    used to move such pixels by up to 255 codes (E-0455 / scripts/still_negative_channels.py).
+    """
+    x = min(x, WHITE)
     return max(x*(A*x+B)/(x*(C*x+D)+1.0), FLOOR)
 
 

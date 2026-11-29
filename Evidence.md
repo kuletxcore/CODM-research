@@ -8300,3 +8300,146 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Observation**: Signed error web app vs reference: all (−4.3, +1.8, −2.3) vs (−0.9, +0.4, −0.8); 85–169 (−5.5, +2.1, −2.6) vs (−0.7, +0.2, −0.6). `decode()` stores Simple saturation −500 as zone `sat` −25 and notes that the game inverts colours, but `satGain` computes `clamp(sat / 50, 0, 2)`, so the factor is 0 (grey) where the reference uses −0.5.
 - **Interpretation**: The web app's preview greys a negative Simple saturation that the game draws inverted (E-0419, E-0422). The fix belongs in the generator (let `satGain` go below 0 for the Simple zone), not in this repo. L2: one pair.
 - **Relates to**: E-0419, E-0422, E-0452; generator AGENTS.md item 2
+
+### E-0454: Each Range intercept is its own float32 divide: `CaculateRuntimeKeyLerpValue` issues four `fdiv`, and `CalculateShaderUniformData` stores the four returned words unchanged; a `Range 1_4_20_41` pair separates that from a rounded reciprocal by one binary32 word with no 8-bit effect
+- **Date**: 2026-11-29
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-3
+- **Artifact**: A-1.10 `libunity.so` (SHA-256 `7b4a28e5…f1d9`); A-1.9 `global-metadata.dat`
+- **Method**: `scripts/il2cpp_bin.py` (PT_LOAD VA→offset, E-0061 page rule, E-0043 method rows) + Capstone 5.0.7; reproducer `scripts/range_offset_division.py` (`--selftest` needs no binary). The four arithmetic words after the three edge loads are compared against the published sequence, the caller's return-to-store path is read, and the two float32 forms are evaluated on a separating edge pair chosen so that no E-0212 repair rewrites it.
+- **Observation**: `0x998320c` (dark/mid/bright edge loads at `+0x28`/`+0x2c`) executes, in order: `fneg s2,s0`; `fsub s0,s1,s0`; `fsub s4,s4,s3`; `fneg s3,s3`; `fdiv s1,s2,s0`; `fmov s2,#1.0`; `fdiv s0,s2,s0`; `fdiv s2,s2,s4`; `fdiv s3,s3,s4` — four `fdiv`, no `fmul`, no `frecpe`/`frsqrte`. The caller stores the return with `stp s0,s1,[x19]` / `stp s2,s3,[x19,#8]` (x19 = argument 4) with no float instruction in between. For `Range 1_4_20_41` (`d<m0<m1<b0`, no repair) lane 1 gives `den=0.003000000026077032` with intercept `-0.3333333432674408` (`0xbeaaaaab`) by direct division versus `-0.3333333730697632` (`0xbeaaaaac`) by `-d*(1/den)`; lane 2 gives `-0.9523808360099792` versus `-0.952380895614624` (one word each). `grade_reference.key_lerp(1,4,20,41)` equals the direct-divide quadruple bit for bit, and the generator's `packedKeys` divides directly (`f32(-d / a)`). Over a 256-step grey ramp, the two forms differ by 0 codes on a neutral code and by 7.6e-06 codes on a code with live bands.
+- **Location**: A-1.10 `0x998320c`–`0x9983270`, `0x9983504` (caller), `0x9983668`/`0x9983670` (stores); `scripts/grade_reference.py` `key_lerp`; generator `src/lib/codm.ts` `packedKeys`
+- **Excerpt**:
+  ```
+  0x9983258  fdiv  s1, s2, s0      ; -d / (m0 - d)
+  0x998325c  fmov  s2, #1.00000000
+  0x9983260  fdiv  s0, s2, s0      ; 1 / (m0 - d)
+  0x9983264  fdiv  s2, s2, s4      ; 1 / (b0 - m1)
+  0x9983268  fdiv  s3, s3, s4      ; -m1 / (b0 - m1)
+  0x9983668  stp   s0, s1, [x19]
+  0x9983670  stp   s2, s3, [x19, #8]
+  ```
+- **Interpretation**: The two intercepts are not slope × edge; each lane is divided on its own, and the stored `keyLerpData` words are those quotients, so a port that reused one reciprocal would differ in the last bit. Both existing ports already do it the binary's way, and the difference never reaches an 8-bit code, so this is a precision fact about the implementation, not a visible defect. Nothing here changes H-8 or E-0186's numbers.
+- **Relates to**: Q-3; H-8; E-0186, E-0212; issue #231; `scripts/range_offset_division.py`
+
+### E-0455: The still-image prototype was clamping negative pre-ACES lanes to 4/255 where the Uber curve bounces them to as much as 255/255; with the clamp removed it now matches the documented curve exactly
+- **Date**: 2026-11-29
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.10 (the curve's coefficients and `.rodata`, via E-0409); `scripts/filter_still.py`, `scripts/grade_reference.py`
+- **Method**: `scripts/still_negative_channels.py`. The reference curve (`grade_reference.aces_curve`) is re-anchored on E-0409's three landmarks; the prototype's `curve()` is compared with it above and below zero; a census runs 432 panel-valid Simple-tab settings (8 swatch positions × 3 tint × 6 saturation × 3 brightness) against 8 scene-linear pixels through `grade_linear`; the end-to-end `transform()` is then run twice on one synthetic picture, monkey-patching only `filter_still.curve`.
+- **Observation**: Landmarks: `curve(-0.0119522)=1e-4`, `curve(-0.2)=0.791944` → 229/255, `curve(-0.241658)=1.000000` → 255/255. Above zero the two curves agree within 0 codes over 2501 samples in [0, 10.2]. Below zero the pre-fix curve was a flat 4/255 (`max(x,0)` then the floor). The census drives at least one lane negative in 1443 of 3456 (setting, pixel) pairs, from 360 distinct settings; the most negative lane is −0.7415 (swatch 0, tint 0, saturation 100, brightness 100, on a green 0.5 pixel) whose pre-ACES lanes are (−0.7415, 1.2561, −0.7287) — legacy 4/255 versus reference 288 (clipped to 255). On the synthetic picture 64 of 80 pixels differ, the largest by 255 codes. After the fix `filter_still.curve` equals the reference at every probe and `inverse_tone` still inverts it.
+- **Location**: `scripts/filter_still.py` `curve()`; `scripts/grade_reference.py` `aces_curve()`; docs/STATIC_IMAGE_FILTER.md
+- **Excerpt**:
+  ```
+  def curve(x):
+      x = min(x, WHITE)                      # was: min(max(x, 0.0), WHITE)
+      return max(x*(A*x+B)/(x*(C*x+D)+1.0), FLOOR)
+  ```
+- **Interpretation**: Yes, the divergence was real and reachable from the panel, not an edge case: a legal Simple saturation of 60–100 on a saturated pixel produces the negative lanes E-0409 describes. The clamp, not the transfer assumption, was responsible. The prototype now shares E-0409's response, so a still graded with saturation 100 shows the same bright bounce the game draws.
+- **Relates to**: Q-2; H-3, H-7; E-0409, E-0422; issue #234; `scripts/still_negative_channels.py`
+
+### E-0456: The web app's shipped painter is exactly the reference model under a relative-key convention, and that convention alone costs up to 47 codes: 38.8–75.1 % exact channels, max |e| 15–47
+- **Date**: 2026-11-29
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: n/a (tooling) — `scripts/webapp_parity.py`, `scripts/webapp_grade.mjs`, `scripts/grade_reference.py`; web app `src/lib/codm.ts` at generator `research` @ `87fc7d8` (cloned into `workspace/generator`, not committed)
+- **Method**: A synthetic ground-truth pair is built with the forward model only: `OFF = encode(aces(WB6500·S))`, `ON = encode(aces(grade_linear(S, C)))`, over a fixed 93-colour scene-linear grid (17 greys, 30 saturated patches, four real-world colours, 64 seeded random). The web app's own `decode()`/`applyGrade()` run on the 8-bit OFF through a Node harness (`node --experimental-strip-types`, Node 22.22.3), and the same convention is re-implemented in Python from the reference (`paint_relative`) as a control. Reported per channel: exact-match %, max and mean |e|, and 100 − mean|e|/255.
+- **Observation**: Five codes (neutral, E-0444's owner-midtones, E-0403's Kith, E-0423's Midtones red, a full-strength Simple saturation):
+  ```
+  code             exact%   max   mean
+  neutral          100.0     0    0.00
+  owner-midtones    64.1    22    0.72
+  kith              56.8    25    1.35
+  midtones-red      75.1    15    0.51
+  simple-sat-max    38.8    47    2.44
+  ```
+  The Python twin `paint_relative` reproduces every one of those rows to within one code on a single pixel (mean within 0.01), so the app's painter is a faithful implementation of the model, and the residual is the model's convention. The complement metric (100 − mean|e|/255) reads 99.0–100.0 for all five, i.e. it hides a 47-code error.
+- **Location**: `scripts/webapp_parity.py` (`run`, `paint_relative`, `stats`), `scripts/webapp_grade.mjs` (`--variant shipped`); generator `src/lib/codm.ts` `previewKeys`, `paintGameGrade`
+- **Interpretation**: On these synthetic pairs the shipped painter is not bit-exact with the game model: about half of the channels are one or more codes off, and a saturated Simple code reaches 47. The error is not a coding bug — the Python twin reproduces it exactly — but the consequence of dividing the neutral gain out of the *keys* (`previewKeys`) while leaving it in the pixel, so luma and the saturation fold see a white-balanced colour instead of the scene. E-0457 measures the alternative.
+- **Relates to**: Q-2; H-3, H-6; E-0411, E-0421, E-0422, E-0451 to E-0453; issue #236
+
+### E-0457: Undoing the neutral gain in the pixel and applying the absolute keys is exactly the game's structure: max |e| falls from 47 to 12 codes and exact channels rise from 38.8–75.1 % to 67.5–84.9 %
+- **Date**: 2026-11-29
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: n/a (tooling) — as E-0456
+- **Method**: Same ground-truth pairs, scene grid and harness as E-0456. The `neutral-undo` variant divides each decoded pixel by the neutral code's per-channel key (`packedKeys(defaultSettings()).key0`, the 6500 K white balance `(1.03649, 0.97779, 1.01866)`), then runs the shader's own expression with the *absolute* `packedKeys(settings)` (`L = luma709(scene)`, `lerp`, key multiply). A second Python twin (`paint_absolute`) re-implements the same convention from the reference and must agree with it.
+- **Observation**: Exact-match % / max |e| / mean |e| per code, shipped versus neutral-undo:
+  ```
+  code             shipped exact/max/mean    neutral-undo exact/max/mean
+  neutral          100.0 /  0 / 0.00         100.0 /  0 / 0.00
+  owner-midtones    64.1 / 22 / 0.72          75.4 /  5 / 0.28
+  kith              56.8 / 25 / 1.35          67.5 /  6 / 0.43
+  midtones-red      75.1 / 15 / 0.51          84.9 /  4 / 0.18
+  simple-sat-max    38.8 / 47 / 2.44          67.5 / 12 / 0.46
+  ```
+  The `neutral-undo` rows match `paint_absolute` (the reference under the same convention) exactly on every code. Per-band mean |e| falls together, with the largest gain in the bright band (`simple-sat-max` Y′ ≥ 170: 2.72 → 0.53). The residual 4–12 codes are the 8-bit source quantisation the harness itself carries (E-0421's synthetic floor: mean |e| 0.95, p95 5) plus the web app's closed-form ACES inverse against the reference's bisection.
+- **Location**: `scripts/webapp_grade.mjs` (`--variant neutral-undo`), `scripts/webapp_parity.py` (`paint_absolute`)
+- **Interpretation**: Yes — undoing the neutral gain before luma and saturation improves the companion painter, and it is the structure the binary demands: the shader computes `L` from the ungraded scene, and the screenshot's own white balance is not part of the scene. The change is a per-channel divide of the linearised pixel plus a switch from `previewKeys` to `packedKeys`; it is not a curve fit and was not tuned on any frame. A preview that keeps the relative keys must accept up to ~47 codes on saturated codes; with the switch the expected error is the 8-bit floor. The issue's own frame-pair rerun is **not** done here: this snapshot carries no owner media (`evidence/media/owner-video-new-code-testing-*/` holds only `README.md` and `SHA256SUMS`), so the same test on N-lKP61yytc stills stays open, with `calibrate_footage.py --model webapp` and `CODM_WEBAPP_HARNESS` ready for it.
+- **Relates to**: Q-2; H-3, H-6; E-0411, E-0421, E-0456; issue #236; docs/WEBAPP_PARITY.md
+
+### E-0458: Exposure enters after the key and band selection, so a Simple-only grade commutes with it exactly while an analyst inverting with E = 1 reads band weights that have moved
+- **Date**: 2026-11-29
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-3, Q-6
+- **Artifact**: A-1.10 `libunity.so` (SHA-256 `7b4a28e5…f1d9`); A-1.9
+- **Method**: `scripts/exposure_band_space.py`. `CODPostEffectChain.SetExposureParam` (`0x99657c8`) and `GetHistogramScaleOffsetRes` (`0x9a3af84`) are disassembled and their constants read; the model then applies the shader's order (E-0050/E-0051) at E = 1…3 to a 19-step grey ramp with a Simple-only code and a Midtones code.
+- **Observation**: `SetExposureParam` computes the target through `CalcExposureParam`, clamps a rate with `fcsel s0, s0, s9, gt` and `fcsel s0, s2, s0, mi` (into [0, 1]) and lerps with `fmadd s8, s2, s0, s1` before `str s8, [x8, #0x28]`; that is the ~0.6–0.7 s adaptation E-0440 measured. `GetHistogramScaleOffsetRes` converts two integer sizes (`scvtf s2, w20` / `scvtf s3, w0`) and loads `0x3be2ac = 0.033333` and `0x3bdb38 = 0.333333`; it writes no exposure field. Numerically, `grade(E=1) - grade(E=2)/2` is 0 in linear light for the Simple-only code while the display difference is 0.19 of full scale; for the band code a fixed 0.2 scene-linear threshold displays at code 147 when E = 1 and at codes 119 / 99 / 76 when E = 1.5 / 2 / 3, and at display code 60 the recovered `w1` is 0.487 at E = 1 but 1.000 if the frame carried E = 2.
+- **Location**: A-1.10 `0x99657c8`, `0x9a3af84`, `0x9a3b008`; `.rodata` `0x3be2ac`, `0x3bdb38`; `scripts/grade_reference.py` `grade_linear` (exposure applied last)
+- **Excerpt**:
+  ```
+  0x99659b0  fcsel  s0, s0, s9, gt     ; rate clamped above 1.0
+  0x99659b8  fcsel  s0, s2, s0, mi     ; and below 0.0
+  0x99659c0  fmadd  s8, s2, s0, s1     ; current + (target - current) * rate
+  0x99659e0  str    s8, [x8, #0x28]
+  0x9a3b004  ldr    s0, [x8, #0x2ac]   ; 0.033333
+  0x9a3b008  ldr    s1, [x9, #0xb38]   ; 0.333333
+  ```
+- **Interpretation**: This answers the asymmetry in E-0423/E-0447 without new footage. A Simple-only key is luma-independent, so the grade is a scalar multiple of the scene and exposure only rescales what the curve is applied to — the look is invariant and E-0422's observation follows. A band key is chosen from the *pre-exposure* luma, so exposure changes nothing inside the grade either; what moves is the analyst's inversion. Reading a frame carrying E ≠ 1 with an E = 1 inverse multiplies every recovered scene-linear value by E, which in display code is a shift of E^(1/2.2) and in band-weight terms can take `w1` from 0.49 to 1.00 at the same code. E-0446's "grade-driven darkening causes no adaptation" is also consistent: the histogram that drives the exposure is built from the frame's own scale/offset expression and nothing in it reads the BCGS uniforms.
+- **Relates to**: Q-2, Q-3, Q-6; H-1, H-2; E-0050, E-0051, E-0187, E-0422, E-0423, E-0440, E-0446, E-0447; issue #237
+
+### E-0459: The full-screen red effect is switched only by `OnEnable`/`OnDisable` of the `SetPostChain_RedEffect` component, its BCGS tier is reached only from `GetBCGS`, and the `1/2.2` word at `.rodata 0x3bdd38` has 24 plain `.text` readers that all feed one engine helper
+- **Date**: 2026-11-29
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-6
+- **Artifact**: A-1.10 `libunity.so` (SHA-256 `7b4a28e5…f1d9`); A-1.9
+- **Method**: `scripts/fullscreen_red_census.py`. Callers: a vectorised whole-`il2cpp` `B`/`BL` scan (page-rule decoded) matching each immediate target at shifts 0/±0x10000, with the owner taken as the greatest named method VA at or below the site. Readers: a linear-sweep Capstone pass (`skipdata`) over `.text 0x3127a00..0x450d0c0` tracking `adrp xN, #0x3bd000` and reporting only an `ldr`/`ld1` consuming exactly `0xd38`, then re-decoding each hit from the raw file to confirm the pair and the register. A raw-word scan for the same address was also run and rejected: it matches ADRP opcode bits inside unrelated instructions (938 `.text` "hits", all false).
+- **Observation**: `SetFullScreenRedEffect` exists twice: `0x707f31c` has **0** direct callers; `0x9a4fb4c` has **1**, `0xb692760` `bl` inside `SetPostChain_RedEffect` (`0xb692634`), which is itself called only from `OnEnable` (`0xb692534`, `bl`) and `OnDisable` (`0xb692a18`, tail `b`). `GetFullScreenRedBCGS` (`0x9a4f7a8`) has exactly one caller, the tail `b` at `0x9a16954` inside `GetBCGS` (`0x9a16714`). Reader sweep: 24 sites, all of the form `adrp xN, #0x3bd000` + `ldr sN, [xN, #0xd38]` (`0x3244aa4`, `0x3244b14`, `0x3244b8c`, `0x3244bfc`, `0x32450a4`, `0x3245114`, `0x3245188`, `0x3266068`, `0x3277ec8`, `0x32b2340`, `0x32b23b8`, `0x3356b30`, `0x3356cec`, `0x34e0ce8`, `0x34e0e58`, `0x34e4520`, `0x34e45ac`, `0x34e4638`, `0x34e4708`, `0x34e4788`, `0x34e480c`, `0x34e4b5c`, `0x34e4bfc`, `0x3bbe8fc`), each flowing to `0x4015a44` (two sites take a local branch first). A control reader in `il2cpp` (`0x9a3b008`, `0x3bdb38`) is found by the same sweep.
+- **Location**: A-1.10 `0x707f31c`, `0x9a4fb4c`, `0x9a4f7a8`, `0x9a16714`, `0xb692634`, `0xb692534`, `0xb692a18`; `.text` sites listed above; helper `0x4015a44`; `.rodata` `0x3bdd38`
+- **Interpretation**: The red overlay is a component-driven damage effect: it is enabled and disabled with the component's own lifecycle and nothing else in the binary writes the flag, so a share code or a Customize Color plan cannot turn it on, and when it is on `GetBCGS` returns the separate clone (E-0293) instead of the profile or the `m_OverrideBCGS` override — a look is bypassed while the effect is active, never mutated. For T-20c: E-0166's "no call site" for the `1/2.2` word holds for the `il2cpp` section, where the grade lives, but not for Unity's own `.text`, where 24 sites load it as the exponent for one shared helper; this narrows E-0166 rather than refuting the part that matters (the display encode on the grade path is the shader's own literal, E-0050/E-0166).
+- **Relates to**: Q-2, Q-6; T-46, T-20c; E-0166, E-0232, E-0293, E-0295, E-0414; issue #237
+
+### E-0460: `CheckSinglePlanProfile` and `ApplyCustomColor` both return early once the plan list has entries, so a plan filled before an import keeps its old copy; the only direct entries into the override are `0x7e16fc4` and `0xbbae8cc`
+- **Date**: 2026-11-29
+- **Contributor**: Arena Agent Mode (Arena coding agent)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1, Q-5, Q-6
+- **Artifact**: A-1.10 `libunity.so` (SHA-256 `7b4a28e5…f1d9`); A-1.9
+- **Method**: `scripts/colorlab_cache_branch.py`: disassembly of `BRColorLabController.CheckSinglePlanProfile` (`0xbbab8fc`) and `ApplyCustomColor` (`0xbbae4f0`) with named callees, plus a whole-`il2cpp` `B`/`BL` census of `SetOverrideBCGS` (`0x707f1b8`) and `ApplyCustomColor`.
+- **Observation**: `CheckSinglePlanProfile` loads the plan list's count `ldr w8, [x19, #0x18]`, `cmp w8, #0`, and `b.gt 0xbbab978` (the epilogue) when it is positive; only on an empty list does it run `CopyProfiles` → `GetOnePlanProfileFromLocal_New` → `IsValidProfileIndex` → `CopyFrom`. `ApplyCustomColor` has the same guards in the same order (`CheckGetInitProfile`, the `+0x18` count, `GetOnePlanProfileFromLocal_New`, `IsValidProfileIndex`) before `ApplyPlanProfile`. `SetOverrideBCGS` is reached from exactly two sites, `0x7e16fc4` (`DelayCheckColorLab`'s tail) and `0xbbae8cc` (`BRColorLabView`); `ApplyCustomColor` from exactly one, `0x7e16f84` (`OnChangeColorStyle`). Reproduces E-0293/E-0414.
+- **Location**: A-1.10 `0xbbab8fc`, `0xbbab978`, `0xbbae4f0`, `0x707f1b8`, `0x7e16f84`, `0x7e16fc4`, `0xbbae8cc`
+- **Excerpt**:
+  ```
+  0xbbab948  ldr   w8, [x19, #0x18]     ; plan list _size
+  0xbbab94c  cmp   w8, #0
+  0xbbab950  b.gt  0xbbab978            ; non-empty -> return, no refresh
+  0xbbab960  bl    CopyProfiles
+  0xbbab970  bl    GetOnePlanProfileFromLocal_New
+  0xbbab9cc  b     CopyFrom
+  ```
+- **Interpretation**: This is the mechanism behind E-0417's "the import does not show until the slot is re-selected or the panel is used" and E-0418's stale `Config #N` copy: the controller fills a plan from `PlayerPrefs` once and thereafter trusts the list, while `ApplyPlanProfileCode` only writes `PlayerPrefs` (E-0407). Reading the panel therefore shows whatever was cached, and re-entering the path is what reloads. Not closed here: `OnDynamicItemClick`'s `CurProfiles` vs `Plan{k}Profiles` comparison, `OnCloseBtnClick -> CheckCurColorType`'s `0 -> 1`, and the `styleIdx = 5` skip of the preset highlight and live push (E-0418). Addresses for the next pass: `OnDynamicItemClick 0xbbb2de0`, `CheckCurColorType 0x7e2c3b8` / `0xbbaedb0`, and the six `OnCloseBtnClick` bodies (`0x47022c0`, `0x48a3e90`, `0x48b55e4`, `0x48b6620`, `0x48db6f0`, `0x491e55c`, `0x4960564`, `0x4aafa34`), of which only one is `BRColorLabView`'s.
+- **Relates to**: Q-1, Q-5, Q-6; H-1; E-0407, E-0417, E-0418, E-0293, E-0414; issue #237
