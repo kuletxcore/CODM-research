@@ -8264,3 +8264,166 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Location**: clip t = 29–34, 48–66, 69–94 s
 - **Interpretation**: Highlights brightness scales the same confined key (model `key.rgb` → 0 gives black). Slider edits in the Advanced panel apply to the live frame at once and survive closing the panel, unlike the share-code import path, which needs a slot re-select or panel action before it reaches the match (E-0416 to E-0420).
 - **Relates to**: Q-3; Q-5; E-0416 to E-0420, E-0449; issue #51
+
+<!-- E-0451..E-0471 are occupied on open PRs #109/#241/#242; start at E-0463 to prevent merge ID collisions. -->
+
+### E-0463: v23 `global-metadata.dat` `Il2CppFieldDefinition` stride is 10 bytes (`<iiH>`), resolving all 17 fields of `GameUI.BRColorLabController` across A-1 and A-2
+- **Date**: 2026-11-29
+- **Contributor**: Arena Agent (`arena/c36a3392-codm-research`)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-0; Q-1
+- **Artifact**: A-1.1 (`global-metadata.dat`, SHA-256 `a52d70b9…`); A-2.1 (`global-metadata.dat`, SHA-256 `b57fdcb8…`); `scripts/brcolorlab_lifecycle_trace.py`
+- **Method**: Inspected the `fields` table header `(offset, size)` in both v23 `global-metadata.dat` files and tested record strides `8, 10, 12, 16` against `Il2CppTypeDefinition.first_field` (`int32[8]`) and `field_count` (`uint16[33]`) for `UnityEngine.Color` (`r, g, b, a`), `BCGSColorGradingSetting`, `CODPostEffectChain`, and `GameUI.BRColorLabController` (`TD[14111]` in A-1, `TD[14011]` in A-2). Cross-checked resolved field names against arm64 instance field offsets accessed by plain-page `BRColorLabController` methods.
+- **Observation**: In both metadata files, `fields` size equals `10 * N + 2` (2-byte alignment pad before `events`): `3,646,152 = 364,615 * 10 + 2` in A-1 and `3,641,292 = 364,129 * 10 + 2` in A-2 (`Il2CppFieldDefinition = { int32 nameIndex; int32 typeIndex; uint16 customAttributeIndex }`, whereas `tools/coi/elf_meta.py`'s `FIELD_STRIDE = 12` drifts by `2 * first_field` bytes). At stride `10`, both A-1 (`first_field = 148024`) and A-2 (`first_field = 147462`) resolve identical 17-field layouts on `GameUI.BRColorLabController`: `+0x90 m_View`, `+0x98 InitColorProfiles`, `+0xa0 Plan1Profiles`, `+0xa8 Plan2Profiles`, `+0xb0 Plan3Profiles`, `+0xb8 Plan4Profiles`, `+0xc0 Plan5Profiles`, `+0xc8 CurProfiles`, `+0xd0 bShowPlan`, `+0xd1 bShowAdvance`, `+0xd4 CurProfileIndex`, `+0xd8 CurPlanIndex`, `+0xdc LastPlanIndex`, `+0xe0 curLightType`, `+0xe4 bHasSaveProfile`, `+0xe8 m_CurrentModePrefix`, and static `CodePieceCount = 22`.
+- **Location**: A-1.1 `fields` @ `0x53ca24` (`TD[14111]` fields `148024..148040`); A-2.1 `fields` @ `0x53ac18` (`TD[14011]` fields `147462..147478`)
+- **Interpretation**: Establishes exact field-name parity for `BRColorLabController` between `1.0.60` and `1.6.59` and exposes the two-tier profile cache (`Plan1..5Profiles` at `+0xa0..+0xc0` vs active working `CurProfiles` at `+0xc8`) that governs mid-match Customize Color state transitions.
+- **Relates to**: Q-0; Q-1; E-0060, E-0077, E-0464, E-0465; issue #237
+
+### E-0464: Plain-page A-1/A-2 `MatchGameUIScene` and `BRColorLabController` lifecycle explains panel-open grade push (`E-0414(1)`), `bShowColorLab` Training Ground auto-open, and close-time `0 -> 1` plan switch (`E-0417`)
+- **Date**: 2026-11-29
+- **Contributor**: Arena Agent (`arena/c36a3392-codm-research`)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1; Q-5; Q-6
+- **Artifact**: A-1.2 (`libunity.so`, SHA-256 `4529deab…`); A-2.2 (`libunity.so`, SHA-256 `29d2f2cb…`); `scripts/brcolorlab_lifecycle_trace.py`
+- **Method**: Disassembled plain-page methods of `GameBase.MatchGameUIScene`, `SettingsDataManager_Base`, and `GameUI.BRColorLabController` in A-1 (`((va >> 12) & 0xf) not in {0,1,2,0xf}`) and A-2 (100% plain) using two independent AArch64 views (raw instruction bitfield decoder + Capstone `CS_ARCH_ARM64` in `scripts/brcolorlab_lifecycle_trace.py`). No non-plain pages were transformed or read.
+- **Observation**: Both views agree identically across all traced call edges:
+  1. **Lobby Training Ground handoff**: `GraphicSettingTabView.OpenBrTrainingGame` (`0x0e5592b0` A-1) sets `[SettingsDataManager_Base+0x180] = 1` (`set_bShowColorLab`, `0x0c0016d0` A-2). At match start, `MatchGameUIScene.DelayCheckColorLab` (`0x07e16bd0` A-1 / `0x06a15a58` A-2) always calls `OnChangeColorStyle` (`0x07e16ed4` A-1; no-op when `plan == 0` in `E-0417(1)`), then tests `bShowColorLab` (`0x0c0016c8` A-2): if set, clears it and opens the panel with `max(plan, 1)`.
+  2. **Open-time live push**: `MatchGameUIScene.OnBrColorSetting` (`0x07e2c200` A-1 / `0x06a28c00` A-2; invoked from `GraphicSettingTabView.OnClickShowBRColorLab` `0x0e558a38`) clamps `plan = max(GetGraphicStylePlanIndex(), 1)` (`cmp w0, #1; csel w20, w8, w0, lt`) and calls `BRColorLabController.OpenPanelForce(plan)` (`0x0bbae32c` A-1) → `OnOpen` (`0x0bbac75c` → `StartCoroutine` `0x077089ec`, `0.1f`) → `DelayShow` (`0x0bbac3bc` A-1 / `0x0980cc80` A-2) → `CheckGetInitProfile` (`0x0bbab268` / `0x0980b930`) + `SwitchToPanel(CurPlanIndex)` (`0x0bbac630` / `0x0980cef4`) → `GetTargetProfiles` (`0x0bbae720`) + `CopyProfiles(..., CurProfiles)` (`0x0bbab5a8` / `0x0980bce4`) + `ApplyColorParam(CurProfileIndex)` (`0x0bbae834` → `0x0c4b93f4` `SetOverrideBCGS` bridge).
+  3. **Close-time plan sync**: `OnCloseBtnClick` (`0x0bbaeae0` A-1) calls `CheckCurColorType` (`0x0bbaedb0` A-1), which compares `GetCurrentGameModeType()`'s active plan (`0x0bbaaf80`) against `[this+0xd8]` (`CurPlanIndex`) and, when unequal, calls `SettingsDataManager_Base.SetGraphicStylePlanIndex(mode, CurPlanIndex, false)` (`0x09ac7798`).
+- **Location**: A-1.2 `0x07e16bd0`, `0x07e2c200`, `0x0bbac3bc`, `0x0bbac630`, `0x0bbae32c`, `0x0bbae834`, `0x0bbaeae0`, `0x0bbaedb0`; A-2.2 `0x06a15a58`, `0x06a28c00`, `0x0980cc80`, `0x0980cef4`, `0x0c0016c8`
+- **Interpretation**: Directly accounts for `E-0414(1)` (opening Customize Color pushes `CUSTOM 1` to the live frame ~`0.1 s` after `OnOpen` even when `OFF` is selected) and `E-0417(2)–(7)` (closing the panel at `250.251 s` flips the dropdown from `OFF (0)` to `CUSTOM 1` via `CheckCurColorType`, so the grade persists after close and requires explicit dropdown `OFF` at `358.887 s` to clear).
+- **Relates to**: Q-1; Q-5; Q-6; E-0083, E-0414, E-0417, E-0463, E-0465; issue #237
+
+### E-0465: Plain-page `Plan1..5Profiles` vs `CurProfiles` cache split and `CurProfiles._size` guard explain share-code lag, `styleIdx = 5` no-op, and black-key reopen in `E-0418`
+- **Date**: 2026-11-29
+- **Contributor**: Arena Agent (`arena/c36a3392-codm-research`)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-1; Q-5; Q-6
+- **Artifact**: A-1.2 (`libunity.so`); A-2.2 (`libunity.so`); `scripts/brcolorlab_lifecycle_trace.py`
+- **Method**: Two-view plain-page disassembly of `BRColorLabController.CheckPlanProfile` (`0x0bbab808` A-1 / `0x0980bf48` A-2), `CheckSinglePlanProfile` (`0x0bbab8fc` / `0x0980bfe8`), `ApplyCustomColor` (`0x0bbae4f0` A-1), `ApplyColorParam` (`0x0bbae834` A-1), `OnDynamicItemClick` (`0x09813834` A-2), and `BRColorLabView.OnSelectDynamicItem` (`0x08ce6c6c` A-1), plus state-machine trace against every timestamp in `E-0417` and `E-0418`.
+- **Observation**: Four plain-page mechanisms govern every observed anomaly in `E-0417` and `E-0418`:
+
+  ```text
+  ; A-1 BRColorLabController.ApplyColorParam @ 0x0bbae834 (plain page 0xbbae)
+  0bbae858: ldr  x0, [x19, #0xc8]   ; CurProfiles (List<CODPostEffectProfile>)
+  0bbae860: ldr  w8, [x0, #0x18]    ; CurProfiles._size (5)
+  0bbae864: cmp  w1, w8             ; idx vs 5
+  0bbae868: b.ge #0xbbae8d0         ; idx >= 5 -> return without SetOverrideBCGS
+  0bbae86c: bl   #0x83878f4         ; List.get_Item(idx) -> bl #0xc4b93f4
+  ```
+
+  1. **One-shot `Plan{k}Profiles` hydration**: `CheckSinglePlanProfile` checks `Plan{k}Profiles._size > 0` (`ldr w8, [x8, #0x18]; cbnz w8, ret`) and returns without reading `PlayerPrefs`. Because `ApplyGraphicStyleShareCode` (`0x0e7b2f58`, `E-0083`) writes `PlayerPrefs` only, re-opening Customize Color after an in-match import (`639–646 s`, `706–718 s`) copies stale `Plan{k}Profiles` into `CurProfiles`.
+  2. **Dropdown `0x10ba84` cache refresh**: `SetMPGraphicStylePlanIndex` (`0x09763e74`, `E-0438`) fires event `0x10ba84` only when `newPlan != cachedPlan`; `MatchGameUIScene.OnChangeColorStyle` (`0x07e16ed4`) → `ApplyCustomColor` (`0x0bbae4f0`) calls `GetOnePlanProfileFromLocal_New` (`0x0bbaba30`) + `ApplyPlanProfile` (`0x0bbae624`), reloading `PlayerPrefs` into `Plan{k}Profiles[idx]` and pushing live (`656 s`: `CUSTOM 3 -> CUSTOM 2`).
+  3. **Preset-click cache split (`412.285 s`)**: `OnDynamicItemClick` (`0x09813834` A-2) calls `CheckUpdatePlanProfile` (`0x0980c884`) on `Plan{CurPlanIndex}Profiles[idx]` before pushing stale `CurProfiles[idx]`; the refreshed `Plan{CurPlanIndex}Profiles` reaches `CurProfiles` only on the next `SwitchToPanel` (`DelayShow` at `412.285 s` in `E-0417(5)`).
+  4. **`styleIdx = 5` & black-key reopen**: `BRColorLabView.OnSelectDynamicItem` (`0x08ce6c6c`) loops `i = 0..4` setting button highlight `(i == idx)` (all 5 unhighlighted when `idx = 5`), while `ApplyColorParam` exits at `idx >= 5` (`379–383 s`). Reopening a `hue 1200` (`Color(0,0,0)`) profile evaluates `Color.RGBToHSV(0,0,0) = (0,0,0)`, so the next Saturation/Tint drag rebuilds `HSVToRGB(0, S, V=1)` (`197–198 s`).
+- **Location**: A-1.2 `0x08ce6c6c`, `0x0bbab8fc`, `0x0bbae4f0`, `0x0bbae834`; A-2.2 `0x0980bfe8`, `0x0980c884`, `0x09813834`
+- **Interpretation**: Closes the remaining lifecycle and cache-coherence mechanics behind `E-0417` and `E-0418` without touching any non-plain pages.
+- **Relates to**: Q-1; Q-5; Q-6; E-0083, E-0187, E-0417, E-0418, E-0438, E-0463, E-0464; issue #237
+
+### E-0466: Plain-page `CODPostEffectChain` and `GameEngine.SceneSetting` exposure/CSAE pipeline meters pre-`Uber` HDR and is strictly BCGS-independent (`E_ON == E_OFF`)
+- **Date**: 2026-11-29
+- **Contributor**: Arena Agent (`arena/c36a3392-codm-research`)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2; Q-6
+- **Artifact**: A-1.2 (`libunity.so`); A-2.2 (`libunity.so`); `scripts/exposure_pipeline_and_band_luma.py`; `tools/coi/a64mini.py`
+- **Method**: Two-view plain-page disassembly of `GameEngine.SceneSetting` (`0x09965324..0x09966e50`) and `CODPostEffectChain` (`0x09a16714..0x09a3afdc` in A-1; `0x059b7770`, `0x059c3e68` in A-2), verification of BSS string slots `0x10574cb0..0x10574cd0` and `0x1059d658..0x1059d680` and `.rodata` floats, and live `a64mini` execution of `SceneSetting.CalculateExposureParam` (`0x099664d4`).
+- **Observation**: Both exposure paths execute upstream of `Uber` and read zero fields from `BCGSColorGradingSetting`:
+  1. **GPU CSAE path**: `ShouldUseAutoExposureInCurrentQuality` (`0x09a3add0`) requires `[chain+0xec] > 4` (`5 = Very High / Max`), and `BeAbleToUseComputeShaderForAutoExposure` (`0x09a3ae30`) checks `[profile+0x78]+0x10 != 0` && `SystemInfo.supportsComputeShaders` (`0x09a1dabc`). `GetHistogramScaleOffsetRes` (`0x09a3af84`) packs `(1/30f, 10/30f, width, height)` (`.rodata 0x3be2ac = 0.033333335`, `0x3bdb38 = 0.333333343`) matching `ComputeShaderAutoExposureConfig.get_rangeMin = -10` (`0x09984554`) and `get_rangeMax = +20` (`0x0998455c`). `DoAutoExposureComputeShaderPass` (`0x09a25b3c` A-1 / `0x059c3e68` A-2; parity `256` insns) dispatches `KEyeHistogramClear`, `KEyeHistogram` or `KEyeHistogramGamma` (per `[csae+0x3c]`), and `KAutoExposureAvgLuminance` (`0x10574cb0..0x10574cd0`) on the pre-`Uber` HDR render texture into `1x1 RFloat` `_CameraExposureTexture` (`[chain+0x2f8]`).
+  2. **CPU `SceneSetting` path**: `UpdateAutoExposure` (`0x09a33a24`) calls `SceneSetting.SetExposureParam(exp, true)` (`0x099657c8`) → `CalcExposureParam` (`0x09966674`, `max(scale, 0.1f)` via `.rodata 0x3be6dc`) → `GetExposureScale` (`0x099660c0`) → `CalculateExposureParam` (`0x099664d4`), which `a64mini` confirms evaluates `1.0f / (((aperture^2 * shutter * 100.0f) / ISO) * 1.2f)` (`.rodata 0x3bdc64 = 1.2f`). `SetACESParam` (`0x09966c68`) uploads `_aces_pack = (a,b,c,d) * 0.14f` (`0x3bdd84`) and `_aces_whitePoint_scalar = wp + 0.001f` (`0x3beb78`).
+- **Location**: A-1.2 `0x09965324`, `0x099657c8`, `0x099660c0`, `0x099664d4`, `0x09966674`, `0x09966c68`, `0x09984554`, `0x09a25b3c`, `0x09a33a24`, `0x09a3add0`, `0x09a3ae30`, `0x09a3af84`; A-2.2 `0x059c3e68`
+- **Interpretation**: Upgrades `E-0446`'s empirical finding (switching a custom filter ON/OFF does not alter auto-exposure) to L3 across both GPU CSAE and CPU `SceneSetting` paths, and pins down the exact pre-`Uber` histogram EV range (`[-10, +20]` EV) and EV100 formula.
+- **Relates to**: Q-2; Q-6; E-0050, E-0071, E-0169, E-0177, E-0208, E-0446, E-0467; issue #237
+
+### E-0467: Pre-exposure scene-linear band-luma scaling explains `E`-invariance of Simple/Highlights codes (`E-0422`, `E-0449`), `E = 1.30` fit on `E-0423`, and `E-0406` Midtones sign reversal
+- **Date**: 2026-11-29
+- **Contributor**: Arena Agent (`arena/c36a3392-codm-research`)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2; Q-3
+- **Artifact**: `scripts/exposure_pipeline_and_band_luma.py`; `scripts/grade_reference.py`; `scripts/calibrate_footage.py`
+- **Method**: Derived the exact algebraic relation between `Uber`'s grade (`E-0050`, `E-0208`: evaluates $w_1(L_{\text{raw}}), w_2(L_{\text{raw}})$ on pre-exposure $c_{\text{raw}}$ before multiplying by $E > 0$) and `calibrate_footage.py` (`E = 1` on $c_{\text{est}} = E \cdot c_{\text{raw}}$ recovered via `inverse_aces(decode(OFF))`), and evaluated the closed-form display-space error across `E-0422`, `E-0449`, `E-0423`, and `E-0406` (`scripts/exposure_pipeline_and_band_luma.py --selftest`).
+- **Observation**: Because $E_{\text{ON}} = E_{\text{OFF}} = E$ (`E-0446`, `E-0466`) and $\text{sat}(E c, w) = E \cdot \text{sat}(c, w)$ is homogeneous of degree 1 in $c$, `grade_linear(c_est, u, exposure=1.0)` equals `grade_linear(c_raw, u, exposure=E)` **if and only if** $w_k(E \cdot L_{\text{raw}}) = w_k(L_{\text{raw}})$:
+  1. **Exact $E$-invariance**: For every Simple-only code ($k_1 = k_2 = 0$, e.g. `E-0422`) and every constant-weight plateau ($L_{\text{raw}}$ and $E \cdot L_{\text{raw}}$ both below `darkMax` or inside `[midMin, midMax]`, e.g. `E-0449` sub-1.0 bands), `|pred(E=1) - game(E)| < 5e-6` across all $E \in [0.35, 3.0]$.
+  2. **`E-0423` (`Range = 30/300/1000/1500`, red Midtones `0_0_500_500`)**: In $L_{\text{est}}$ space, the ramp scales to $[0.03 E, 0.30 E]$. At $E = 1.30$ (`+0.38 EV`), $E \cdot \text{midMin} = 0.39$ (`Y' ≈ 182`), yielding display `G` bias (`pred(E=1) - game(E=1.30)`) of **`-1.5`** (`Y' = 45`), **`-16.5`** (`Y' = 128`), and **`-32.5`** (`Y' = 195`), matching `E-0423`'s measured **`-1.9 / -20.1 / -30.1`** across all three bands with one scalar.
+  3. **`E-0406` (`99.0 -> 109.5 s`, `Range = 0_330_660_1000`)**: `E-0406`'s share code moves Range from `50/150/1000/1100` to `0/330/660/1000` (`midMin = 0.33`), its `start_frame` (`99.0 s`) already carries `mid_start_bri ≈ +20` (`end_bri = 0` is a brightness *drop* to neutral), and outdoor daylight $E < 1$ (`~0.70`) shifts $E \cdot \text{midMin} ≈ 0.231 < 0.33$, reversing `pred(E=1)` vs `game(E)` on upper midtones.
+- **Location**: `scripts/exposure_pipeline_and_band_luma.py` (`selftest`); `scripts/calibrate_footage.py` lines 162–188
+- **Interpretation**: Unifies why Simple-only codes match `calibrate_footage.py` (`E = 1`) to `< 3/255` without knowing scene exposure while Midtones ramp codes exhibit systematic luma-band offsets proportional to $(E - 1)$.
+- **Relates to**: Q-2; Q-3; E-0050, E-0208, E-0406, E-0422, E-0423, E-0446, E-0449, E-0466, E-0468; issue #237
+
+### E-0468: `midMin = 0.15` plateau saturation proves a single uniform exposure scalar `E` fits `E-0447` below `Y' = 170` (`E ≈ 1.27`) but cannot explain its `Y' >= 170` residual
+- **Date**: 2026-11-29
+- **Contributor**: Arena Agent (`arena/c36a3392-codm-research`)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2; Q-3
+- **Artifact**: `scripts/exposure_pipeline_and_band_luma.py`; `scripts/grade_reference.py`
+- **Method**: Evaluated `pred(E=1) - game(E)` for `E-0447`'s code (`1_2_0_500_500_500_0_200_1000_0_0_600_1000_650_1000_50_150_1000_1100_0_500_500_500`, `Range = 50/150/1000/1100`, cyan Midtones `600_1000_650_1000`) across all $E \in [1.0, 2.5]$ at representative display lumas `Y' = 45, 128, 195`.
+- **Observation**: Because `E-0447` leaves `midMin = 150` (`0.15`, half of `E-0423`'s `0.30`), at `E = 1.27` (`+0.34 EV`) the scaled ramp $[0.0635, 0.1905]$ produces `R` bias **`-18.3`** at `Y' = 88` (`L_est = 0.105`, matching `E-0447`'s `85–169` band `-12.8` R), **but** by `Y' = 170` (`L_est = 0.347`) any $E \le 2.31$ already satisfies $L_{\text{raw}} = L_{\text{est}} / E \ge 0.15 \implies w_1(L_{\text{raw}}) = w_1(L_{\text{est}}) = 1.0$. Consequently, at `Y' = 195` (`L_est = 0.459`), `pred(E=1) - game(E=1.27) = (0.0, 0.0, 0.0)` identically, whereas `E-0447` measured `(-35.3, -1.9, +18.2)` in `>= 170`; pushing $E > 2.31$ to keep $L_{\text{raw}} < 0.15$ at `Y' = 195` forces `85–169` `R` bias past `-59` (`3x` worse than `-12.8`).
+- **Location**: `scripts/exposure_pipeline_and_band_luma.py` (`selftest`)
+- **Interpretation**: Establishes a clean falsifiability boundary for `T-34`: uniform pre-exposure `E ≈ 1.27–1.30` closes `E-0423` across all bands and `E-0447` below `170`, while `E-0447`'s `>= 170` band (`76 -> 106 s`, noted in `E-0444` as having slight camera drift and sky-edge mixing) requires a non-scalar mechanism (spatial registration/bloom mixing or bright-end tonemap departure) that remains open for controlled stationary capture.
+- **Relates to**: Q-2; Q-3; E-0423, E-0444, E-0445, E-0447, E-0467; issue #237
+
+### E-0469: Plain-page A-1/A-2 caller and metadata audit identifies `SetFullScreenRedEffect` (`T-46`) as the Mythic/Legendary Screen Hologram visor HUD (`FullScreenRedSaturation = 0.75f`)
+- **Date**: 2026-11-29
+- **Contributor**: Arena Agent (`arena/c36a3392-codm-research`)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2; Q-6
+- **Artifact**: A-1.1 / A-1.2 (`1.0.60`); A-2.1 / A-2.2 (`1.6.59`); `scripts/fullscreen_red_and_gamma_audit.py`
+- **Method**: Decoded 10-byte `Il2CppFieldDefinition` records on `CODPostEffectChain`, `GameBase.ScreenHologramPannelHud`, and `ScreenHologramEffect` across A-1 and A-2; disassembled plain A-1 `ScreenHologramBtnController.ApplyPannel` (`0x0996da9c`); and exhaustively scanned all `bl`/`b` instructions across A-2 `il2cpp` (`100%` plain) targeting `CODPostEffectChain.SetFullScreenRedEffect` (`0x059e9e78`).
+- **Observation**: Three plain-page facts identify FullScreenRed and bound its callers:
+  1. **Feature identity**: `ScreenHologramBtnController.ApplyPannel` (`0x0996da9c` A-1) queries `AvatarComposerUtility.GetScreenHologramAssetID` (`0x0abb9134`) on the equipped character skin and calls `GameUIScene.CreateScreenHologramHUD` (`0x076de6cc`) — the optional Mythic/Legendary character Screen Hologram watch/visor overlay, not low-HP damage vignette.
+  2. **Exhaustive plain-page callers**: Across the entire A-2 `il2cpp` section, exactly **two** call sites target `SetFullScreenRedEffect` (`0x059e9e78`): `ScreenHologramEffect.SetPostChainRedEffect` at `0x0863bbe8` and `GameBase.ScreenHologramPannelHud.SetPostChain_RedEffect` at `0x0b2e6988`.
+  3. **Serialized fields & `.ctor` defaults**: Both `ScreenHologramEffect` (`+0x28..+0x30`) and `ScreenHologramPannelHud` (`+0x98..+0xa0`) serialize `(FullScreenRedIntensity, FullScreenRedBrightnessOffset, FullScreenRedSaturation)` on prefab assets. Both `.ctor`s (`0x0863ba74`, `0x0b2e61a4` A-2) load `FullScreenRedSaturation = 0.75f` via inline immediate `movz w8, #0x3f40, lsl #16` (`0x3f400000`), while the `.ctor` fallback pair `(FullScreenRedIntensity, FullScreenRedBrightnessOffset)` is loaded via `ldr d0` from `.rodata 0x0069c108` (page nibble `0x1`, left unread per PR #228).
+- **Location**: A-1.2 `0x0996da9c`; A-2.2 `0x059e9e78`, `0x0863ba74`, `0x0863bbe8`, `0x0b2e61a4`, `0x0b2e6988`
+- **Interpretation**: Resolves `E-0232` / `T-46`'s caller question: FullScreenRed is driven exclusively by the Mythic/Legendary Screen Hologram HUD/effect components and never activates in ordinary matches unless that cosmetic visor is toggled on.
+- **Relates to**: Q-2; Q-6; E-0232, E-0470; issue #237
+
+### E-0470: Plain-page `GetFullScreenRedBCGS` and `ApplyFullScreenRedKey` compose a non-destructive lerp toward `RGB(1, 0.2, 0.16)` over `m_OverrideBCGS` and restore cleanly on `OnDisable`
+- **Date**: 2026-11-29
+- **Contributor**: Arena Agent (`arena/c36a3392-codm-research`)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2; Q-6
+- **Artifact**: A-1.2 (`libunity.so`); A-2.2 (`libunity.so`); `scripts/fullscreen_red_and_gamma_audit.py`
+- **Method**: Two-view plain-page disassembly of `CODPostEffectChain.GetBCGS` (`0x09a16714` A-1 / `0x059b7770` A-2), `GetFullScreenRedBCGS` (`0x059e9ab0` A-2), `SetFullScreenRedEffect` (`0x059e9e78` A-2), `ApplyFullScreenRedKey` (`0x059e9f68` A-2), and `ScreenHologramPannelHud.OnDisable` (`0x0b2e6ad0` A-2), plus `.rodata` inspection of `0x006aa61c` and `0x006aad84` (plain pages `0x6aa`).
+- **Observation**: Plain-page A-1/A-2 disassembly establishes exact precedence, per-key composition, and restore behaviour:
+  1. **Precedence**: `GetBCGS` selects `base = m_OverrideBCGS ?? profile.bcgs` (`+0x920` over `[+0xd0]+0x70`); if `[this+0x930]` (`m_FullScreenRedEffectEnabled`) is `0`, it returns `base` directly. When `1`, `GetFullScreenRedBCGS` copies `base` into `m_FullScreenRedBCGS` (`+0x928`, keeping `m_OverrideBCGS` untouched) and calls `ApplyFullScreenRedKey` on all four keys (`masterKey`, `darkKey`, `middleKey`, `brightKey`).
+  2. **Per-key formula**: With $t = \text{Clamp01}(\text{FullScreenRedIntensity})$, `ApplyFullScreenRedKey` (`0x059e9f68`) computes `color = lerp(key.color, (1.0, 0.2, 0.16, 1.0), t)` (`.rodata 0x6aa61c = 0.2f`, `0x6aad84 = 0.16f`), `brightness = lerp(key.brightness, FullScreenRedBrightnessOffset, t)` (despite the field name `BrightnessOffset`, it is a lerp *target*, not an additive delta), and `saturation = lerp(key.saturation, FullScreenRedSaturation, t)`, leaving `key.contrast`, `masterTemperature`, and `colorRange` unchanged.
+  3. **Clean restore**: `ScreenHologramPannelHud.OnDisable` (`0x0b2e6ad0`) calls `SetPostChain_RedEffect(false)` (`0x0b2e6864` → `SetFullScreenRedEffect(false, ...)` → `ForceUpdateBCGS`), clearing `[chain+0x930] = 0` so `GetBCGS` immediately resumes returning the player's un-tinted `m_OverrideBCGS`.
+- **Location**: A-1.2 `0x09a16714`, `0x09a35bc4`; A-2.2 `0x006aa61c`, `0x006aad84`, `0x059b7770`, `0x059e9ab0`, `0x059e9e78`, `0x059e9f68`, `0x0b2e6ad0`
+- **Interpretation**: Closes `T-46` (`E-0232` follow-up): FullScreenRed temporarily blends the custom filter's tint, brightness, and saturation toward `(1, 0.2, 0.16)` while preserving custom `contrast` and `colorRange`, and never overwrites `m_OverrideBCGS`.
+- **Relates to**: Q-2; Q-6; E-0076, E-0232, E-0469; issue #237
+
+### E-0471: All 24/24 native `.text` readers of `.rodata 0x3bdd38` (`1/2.2`) in A-1 are Unity C++ `LinearToGammaSpaceExact` (`x > 1.0f` HDR tail), closing `E-0203` (`T-20c`)
+- **Date**: 2026-11-29
+- **Contributor**: Arena Agent (`arena/c36a3392-codm-research`)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.2 (`libunity.so`, `.text` `0x03127a00..0x0450d0dc` and `.rodata` `0x003bd000..0x003bf000`, 100% plain); `scripts/fullscreen_red_and_gamma_audit.py`
+- **Method**: Exhaustively scanned A-1 `.text` (`20,862,684` plain bytes) for `ADRP xN, #0x3bd000` + `LDR sD, [xN, #0xd38]` referencing `.rodata 0x003bdd38` (`0x3ee8ba2f = 0.45454547 ≈ 1/2.2`), cross-checked every hit with Capstone `CS_ARCH_ARM64`, and inspected a `[-0x380, +0x80]` byte window around each hit for Unity's five IEC 61966-2-1 sRGB constants (`0x3be264 = 0.0031308`, `0x3be848 = 12.92`, `0x3bddf8 = 0.41666666 = 1/2.4`, `0x3be6e0 = 1.055`, `0x3bda68 = -0.055`), plus scanned plain `il2cpp` pages for the same load.
+- **Observation**: Exactly **24** `LDR s, [x, #0xd38]` sites exist in `.text` — matching `E-0203`'s exact count (`0x03244aa4`, `0x03244dd0`, `0x03245050`, `0x03245188`, `0x03266068`, `0x03277ec8`, `0x032b2340`, `0x032b23b8`, `0x03356b30`, `0x03356bc0`, `0x03356c54`, `0x03356cec`, `0x034e0ce8`, `0x034e0d8c`, `0x034e0e2c`, `0x034e1190`, `0x034e122c`, `0x034e12c8`, `0x034e478c`, `0x034e482c`, `0x034e48c8`, `0x034e4ac4`, `0x034e4b60`, and standalone `Mathf.LinearToGammaSpace` icall target `0x03bbe88c` at `0x03bbe8fc`) — plus **1** plain `il2cpp` site (`ColorUtilities.LinearToGammaSpaceFloat` `0x0da35cf8` at `0x0da35de0`):
+
+  ```text
+  ; A-1 LinearToGammaSpaceExact @ 0x03bbe88c (.text, 100% plain)
+  03bbe8ac: fmov s1, #1.00000000
+  03bbe8b0: fcmp s0, s1
+  03bbe8b4: b.pl #0x3bbe8f4          ; x >= 1.0 -> super-white branch
+  03bbe8b8: adrp x8, #0x3bd000       ; 0 < x < 1 -> 1.055 * pow(x, 1/2.4) - 0.055
+  03bbe8bc: ldr  s1, [x8, #0xdf8]    ; 0.41666666 (1/2.4)
+  ...
+  03bbe8f4: b.eq #0x3bbe904          ; x == 1.0 -> return 1.0
+  03bbe8f8: adrp x8, #0x3bd000
+  03bbe8fc: ldr  s1, [x8, #0xd38]    ; 0.45454547 (1/2.2) -> powf(x, 1/2.2)
+  ```
+
+  Every single one of the 24 `.text` sites is paired with the IEC 61966-2-1 sRGB constants (`>= 4` of `{0x3be264, 0x3be848, 0x3bddf8, 0x3be6e0, 0x3bda68}` within `[-0x380, +0x80]`) inside an inlined or loop-hoisted instance of `LinearToGammaSpaceExact` (serialized `Color` transfer, particle/UI vertex colour conversion, lightmap/texture baking, and `Mathf.LinearToGammaSpace`).
+- **Location**: A-1.2 `.text` `0x03244aa4..0x03bbe8fc` (24 sites); `.rodata` `0x003bdd38`; `il2cpp` `0x0da35de0`
+- **Interpretation**: Closes `E-0203`'s open question (`T-20c`): none of the 24 native `.text` `1/2.2` sites participates in BCGS uniform upload or the `Uber` display transfer (which uses shader-side `pow(x, 1/2.2)` in GLSL, `E-0050`/`E-0209`); every CPU `.text` `0x3bdd38` load is the `x > 1.0f` HDR tail of Unity's standard `LinearToGammaSpaceExact`.
+- **Relates to**: Q-2; E-0050, E-0203, E-0209; issue #237
+
