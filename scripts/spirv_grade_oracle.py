@@ -547,6 +547,8 @@ class Interp:
             else:
                 raise RuntimeError('unsupported store')
         cur = list(self.mem[base])
+        while len(cur) <= path[0]:
+            cur.append(np.zeros(self.n))
         cur[path[0]] = val[0]
         self.mem[base] = cur
 
@@ -655,6 +657,12 @@ class Interp:
                     raise RuntimeError(f'sample of unbound texture {nm}')
                 return R([np.broadcast_to(np.asarray(c, dtype=np.float64), (self.n,))
                           for c in self.samples[nm]])
+            if op == 124:                                       # Bitcast f32 <-> int
+                src = g(a[0])
+                if m.is_float(t):
+                    return [np.asarray(v, np.int64).astype(np.uint32).view(np.float32)
+                            .astype(np.float64) for v in src]
+                return [r32(v).astype(np.float32).view(np.int32).astype(np.int64) for v in src]
             if op in (110, 111, 113):
                 return R(g(a[0]))
             if op in (109,):
@@ -1051,10 +1059,16 @@ def main():
         if a.all_programs:
             idx = json.load(open(os.path.join(SPV_DIR, 'index.json')))
             progs = tuple(e['program'] for e in idx)
-            r = compare(progs, per_combo=16, max_codes=4, dot=a.dot)
-            summary = {p: {q: v[q]['channel_byte_diff'] for q in ('f32', 'f16')}
-                       for p, v in r['programs'].items()}
-            print(json.dumps({'programs': len(progs),
+            summary, failed = {}, {}
+            for p in progs:
+                try:
+                    r = compare((p,), per_combo=16, max_codes=4, dot=a.dot)
+                    v = r['programs'][p]
+                    summary[p] = {q: v[q]['channel_byte_diff'] for q in ('f32', 'f16')}
+                except Exception as e:  # noqa: BLE001
+                    failed[p] = str(e)[:80]
+            print(json.dumps({'programs': len(progs), 'ran': len(summary),
+                              'failed': failed,
                               'any_byte_diff': {p: s for p, s in summary.items()
                                                 if s['f32'] or s['f16']},
                               'samples_each': 16 * 6 * 4}, indent=1))
