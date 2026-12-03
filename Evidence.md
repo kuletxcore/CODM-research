@@ -9305,3 +9305,68 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
     2. Read its profile's Exposure words 34–64 and CSAE words 166+ (E-0221 layout).
     3. Close the open `mUberMat` early-return question for the one-pass tier (E-0511).
 - **Relates to**: Q-6; E-0096, E-0102, E-0221, E-0223, E-0226, E-0439, E-0440, E-0510, E-0511
+
+### E-0514: A per-screenshot exposure estimator with the exact float32 Uber model recovers E-0501's three exposures on #239's Garena stills (1.458 / 1.519 / 1.053 vs 1.447 / 1.516 / 1.047) and their MAEs
+- **Date**: 2026-12-03
+- **Contributor**: Claude Code (delegated agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2/Q-3; docs/PARITY_ENDSTATE.md step 5
+- **Artifact**: `scripts/exposure_estimate.py` (new); #239 attachments read from unreferenced blobs of tree `676e203e422572c42a937c24a9734db50e04e342` via `gh api -H 'Accept: application/vnd.github.raw' repos/kuletxcore/CODM-research/git/blobs/<sha>` into `workspace/t102/orig/` (SHA-256s match E-0501)
+- **Method**: `python3 scripts/exposure_estimate.py --normal N --graded R --base B --code C --crop X,Y,W,H --band-luma jfif [--no-mask]`. Set 1: N 20:49:22, R 20:49:05, B `0_1_50_300_1000_1500_0_24_0_1000_0_0_0_1000_0_0_0_1000_0_0_0_1000`, C legacy, crop `284,283,1425,353`. Set 2: N 23:32:12, R 23:32:02, B `…_0_23_…` gain base, C posted, crop `398,332,1282,386`. Set 3: N 23:50:30, R 23:50:21, B as set 2, C legacy, same crop. Codes as E-0501. Model: c_raw = inverse transfer(byte centre) / (E·key_base), graded by `uber_precision_model.uber_block` f32 with exposure E after the key. L1 loss (Laplace ML) on a 241-point log grid over [0.5, 2] plus a 49-point ±1.2 % refinement. Clip mask: source any channel ≥ 232 or graded ≥ 250. CI: 1,000 bootstrap draws over 32×32 px blocks (also 128 px for set 1). Selftest (`--selftest`) recovers synthetic E 1.3/1.05 within 1 %, flags a Simple-only code as E-unidentified, and recovers E via the lattice cue + prior on lossless synthetic input.
+- **Observation**: E (CI95), MAE all pixels at E=1 → fitted E (bands Y′ <85 / 85–169 / ≥170):
+  - Set 1: 1.4578 (1.4549–1.4593; 128 px blocks 1.4527–1.4593); 8.42 → 3.08 (1.69 / 7.14 / 7.19). Unmasked fit gives the same E.
+  - Set 2: 1.5188 (1.515–1.5188); 7.90 → 4.26 (3.10 / 6.69 / 10.72).
+  - Set 3: 1.0539 masked, 1.0528 unmasked (1.0518–1.0549); 3.63 → 2.85 (2.23 / 4.79 / 1.97).
+  - Δ to E-0501: +0.011, +0.003, +0.006 (finer grid). Clipped pixels 0.6–1.6 %. Set 1 A-A control (20:48:50 vs 20:49:22): MAE 0.93, band signed ≤ +0.7.
+  - Residual ≥170 at fitted E: set 1 (+3.6, −5.9, −5.9), set 2 (+5.8, −2.7, −3.0), set 3 (+0.5, −0.8, −0.1).
+- **Interpretation**: Step 5's acceptance test (±0.03) passes on all three sets. The bootstrap CIs (±0.003) are narrow because JPEG errors are spatially correlated beyond the block size only weakly here; treat them as lower bounds. The lattice cue was not used: inputs are JPEG. Set 1/2's bright R+/GB− residual exceeds the control by ~5 levels. No L4; E-0504's own pair (`a62866ea…`, `3d3c5be3…`) is not in any reachable blob and was not scored.
+- **Relates to**: E-0498, E-0501, E-0504; PARITY_ENDSTATE step 5
+
+### E-0515: On the door Midtones-red footage a fitted scalar E = 1.458 closes most of E-0423's bright G/B over-darkening (−30.1/−28.3 → −2.8/−2.9), but a small residual stays outside the A-A control interval
+- **Date**: 2026-12-03
+- **Contributor**: Claude Code (delegated agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2; does a fitted scalar E explain E-0423/E-0504's bright G/B gap?
+- **Artifact**: `owner-video-new-code-testing-N-lKP61yytc-3152x1440p59.94.mp4`, joined from `evidence/media/…/part000–004`, SHA-256 `51cdbd74…a50c` (matches SHA256SUMS), in `workspace/parity/media/test.mp4`
+- **Method**: `python3 scripts/exposure_estimate.py --video workspace/parity/media/test.mp4 --t0 558 --t1 590 --crop 300,200,700,360 --code 0_1_30_300_1000_1500_0_0_0_1000_0_0_0_1000_0_1000_0_1000_0_0_0_1000 --shift auto` (base = reset; ffmpeg 6.1.1 rgb24 as owner_frame_parity.py; phase shift 0,0; 252,000 px; Rec.709 band luma of the source; also `--block 128` and `--loss huber`). Controls: same with `--t1 556` and `--t1 560`, no `--code`.
+- **Observation**: E = 1.4578 (CI 1.4578–1.4629; 128 px 1.4571–1.4644; Huber same). MAE 11.71 → 4.22. Signed (R,G,B) and MAE by band, E=1 → fitted:
+  ```
+  Y'<85     (-2.5,-1.9,-2.1) 3.20 -> (-0.9,-0.2,-0.5) 2.45
+  85-169    (-14.2,-20.1,-18.2) 18.14 -> (-0.5,+1.7,+1.4) 3.93
+  >=170     (-6.2,-30.1,-28.3) 27.21 -> (+4.8,-2.8,-2.9) 12.03  CI G -3.8..-1.9, B -3.7..-2.2
+  control 558/556: >=170 (-0.05,-0.04,-0.07) MAE 2.10; 558/560: (-0.07,+1.3,+1.5) MAE 1.85
+  ```
+- **Interpretation**: One scalar E closes ~90 % of the ≥170 G/B gap and all of the middle band (inside the 560 s control's +1.6). What remains in ≥170 (R +4.8, G/B −2.8, MAE 12 vs control ~2) is outside the control interval; candidates are codec chroma, bloom, or per-pixel exposure. The fitted E is 1.46, not E-0481's 1.30. Footage vs model: L2.
+- **Relates to**: E-0423, E-0452, E-0457, E-0481, E-0504
+
+### E-0516: On the cyan Midtones footage a fitted E (1.367) barely helps (MAE 13.05 → 12.47); the ≥170 R residual (−39.9) stays, as E-0482 predicted for E-0447
+- **Date**: 2026-12-03
+- **Contributor**: Claude Code (delegated agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: `owner-video-gt50-midtones-share-export-3152x1440p60.mp4`, joined SHA-256 `7d7e72a0…d2ff` (matches SHA256SUMS)
+- **Method**: `python3 scripts/exposure_estimate.py --video workspace/parity/media/mid.mp4 --t0 12.5 --t1 41 --crop 400,150,1700,950 --base 0_1_50_150_1000_1100_0_23_0_1000_0_9_0_1000_0_0_0_1000_0_0_0_1000 --code 0_1_50_150_1000_1100_0_23_0_1000_0_9_0_1000_578_1000_667_1343_0_0_0_1000 --shift auto` (the true base with Shadows tint 9, inverted by per-pixel fixed point; shift −9,−7; 1,593,113 px). Repeated with E-0447's gain base and `--block 128`. Controls: 12.5/12.75 and 41/41.25.
+- **Observation**: E = 1.367 (CI 1.350–1.377; 128 px 1.176–1.390; gain base 1.361). Signed (R,G,B), MAE, E=1 → fitted:
+  ```
+  Y'<85     (-0.6,-3.9,-5.0) 8.67 -> (+0.8,-3.1,-4.7) 8.44
+  85-169    (-19.0,-8.8,-1.3) 20.09 -> (+5.0,+1.3,+2.9) 17.70
+  >=170     (-35.3,+2.8,+18.2) 36.71 -> (-39.9,+2.1,+18.0) 35.37
+  controls >=170: (+1.3,+1.6,+1.7) MAE 2.04; (+0.2,+0.3,+0.3) MAE 0.30
+  ```
+- **Interpretation**: Reproduces E-0447's E=1 numbers. A scalar E moves the middle band from −19 to +5 R (overshoot) and leaves ≥170 unchanged, far outside controls: supports E-0482's non-scalar residual. Aim drift (shift −9,−7) inflates all bands; the wide 128 px CI says E is weakly identified here.
+- **Relates to**: E-0444, E-0447, E-0482
+
+### E-0517: Highlights pairs do not identify E (loss flat for E ≥ ~0.8) and already sit at the control floor at E = 1
+- **Date**: 2026-12-03
+- **Contributor**: Claude Code (delegated agent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: `owner-video-gt50-highlights-sat-tint-3152x1440p60.mp4`, joined SHA-256 `441a0775…232c03f` (matches SHA256SUMS)
+- **Method**: `python3 scripts/exposure_estimate.py --video workspace/parity/media/high.mp4 --t0 24 --t1 T --crop 160,160,1960,1140 --code C --shift auto` for T/C = 31.5/red `…_0_1000_0_2000`, 45.5/blue `…_625_1000_0_0`, 28/sat `…_0_0_0_2000` (owner_frame_parity.py CASES); control 24/24.25.
+- **Observation**: `E_identified` false for all three (loss constant over [1.0, 1.6]: 2.882, 3.065, 2.630). MAE red 3.51, blue 3.58, sat 2.75; ≥170 signed red (+1.4,+0.7,+0.6), blue (+0.7,+1.8,+1.7), sat (+1.2,+1.4,+1.3); control ≥170 (+0.7,+0.9,+0.8) MAE 0.99, all-crop MAE 1.62.
+- **Interpretation**: As E-0481 derives, these codes are E-invariant on these pixels, so they neither need nor constrain E; residuals are within ~1 level of control.
+- **Relates to**: E-0449, E-0452, E-0481
