@@ -9941,3 +9941,15 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Observation**: The owner withdrew the reading recorded in E-0556 and confirmed E-0555, including point (2) about Simple/Advanced consistency.
 - **Interpretation**: E-0555 is the owner's decision: default exposure kept, no Simple/Advanced mode correction, derived tone-map constants accepted. E-0556 is refuted.
 - **Relates to**: E-0555, E-0556
+
+### E-0558: Owner: the MP/BR/DMZ remark behind E-0556 came from sleep deprivation
+- **Date**: 2026-12-04
+- **Contributor**: Claude Code (owner's session, Opus 5.5)
+- **Level**: L0
+- **Status**: open
+- **Question**: Q-3
+- **Artifact**: owner chat message in this session ("add 'sleep deprivation' as a reason for the E-0556 statement, I just woke up").
+- **Method**: Owner statement.
+- **Observation**: The owner gives sleep deprivation (just woke up) as the reason for the "I thought it was MP/BR/DMZ" remark that E-0556 recorded.
+- **Interpretation**: E-0556 rested on a misstatement, not on new information; E-0555 stands (E-0557). There is one share code regardless of the panel tab it was made in.
+- **Relates to**: E-0556, E-0557, E-0555
