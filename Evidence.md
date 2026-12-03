@@ -9563,3 +9563,83 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Observation**: (a) s and E trade off along a valley: MAE 8.52–8.55 for s 0.85–1.2 on Nuketown and 4.25–4.28 on E-0504, with no band improving. (b) s 1.5 at E 1.6 cuts E-0504's middle band to (+0.6, +3.9, +4.4) but moves ≥ 170 to (−3.0, −26.7, −29.7); MAE 4.92 vs 3.87. (c) Field 2 = 30: best MAE 4.46 (E 1.45), middle (+0.2, +3.9, +4.3), ≥ 170 (+4.2, −5.1, −4.5). (d) E-0504 at E 1.45, Y′ 135–149: actual G change −51.6, predicted −27.9; Nuketown at E 1.363, same bin: −40.5 vs −39.1. E-0504 middle band by row quarter, top to bottom: (+5.1, +12.0, +13.1), (+1.9, +9.4, +10.6), (+0.4, +1.6, +1.4), (+8.5, +15.1, +13.9); Nuketown's quarters are all within (−0.7…+1.9, −0.6…+3.9, +0.7…+4.9).
 - **Interpretation**: No single ramp change (luma scale, shadow-ramp slope, Range field 2) fits E-0504's middle and bright bands together, and the same model fits Nuketown's middle band within about 3 levels. E-0504's middle-band error depends on where it is in the frame, which a per-pixel grade cannot cause. Its frames are 19 s apart (HUD 14:11 and 13:52), against 4 s for Nuketown, so scene or lighting change between shots is the likelier cause. This does not rule out a model term; a pair taken a few seconds apart from a stationary view would settle it.
 - **Relates to**: E-0504, E-0528, E-0529, E-0531, E-0212, E-0186
+
+### E-0533: Shipped MP profiles' ExposureSetting and CSAEConfig values read from A-1: every MP match profile is auto-exposure with `neutralGrey` 1 and a probe-meter curve; Nuketown BO6 and Firing Range `NEW_OUT` also enable CSAE with an 18 % target, 20/95 or 15/90 percentiles and a linear luminance-to-EV map
+- **Date**: 2026-12-03
+- **Contributor**: Claude Code (owner's session; delegated agent, Opus 5.5)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2, Q-6
+- **Artifact**: A-1.4 `split_AssetPackMain.apk` (`cf4df60d…6286`), `assets/AssetBundle/base/AssetBundle_base_0.pak`; pyooz 0.0.8 per its tool row
+- **Method**: `workspace/tools/venv/bin/python -I scripts/exposure_profile_census.py` (new; rebuilds every file from the pack's nodes per E-0220, decodes blocks with pyooz, finds profile bodies by the ACES anchor of E-0214, and labels words by E-0188's field order with 4-word keyframes and E-0223's CSAE start at word `166 + 4(k − 2)`). It finds 46 profiles, E-0221's count. Bool slots read 0/1 and both curves end in `2, 2, 4` (clamp/clamp, rotation order) in every MP profile, a structural check of the word map, not a name-by-name proof.
+- **Observation**: Exposure (`useAuto`, `neutralGrey`, `min/maxDynamicEv`, `lit2dark/dark2lit`, curve keys `(log2(lum/0.18), y)`) and CSAE (`enabled`, `targetMidGrey`, `low/highPercent`, `minEV/maxEV`, `compensation`, `speedDown/Up`, `lumCurveMap` keys):
+
+  | Profile | CPU curve | speeds | CSAE | CSAE % | CSAE speeds | lumCurveMap |
+  |---|---|---|---|---|---|---|
+  | NukeTown BO6 `_out` | (−2, −1.7)→(0, −1.0), slope 0.35 | 5/5 | 1 | 20/95 | 7.4/4.5 | (−3, −1.8)→(1, 0), slope 0.45 |
+  | NukeTown BO6 `_in` | (−2.5, −1.9)→(0, −1.6), slope 0.12 | 5/5 | 1 | 20/95 | 1.5/1.5 | as `_out` |
+  | FiringRange BO4 `NEW_OUT` | (−3, −1.8), (−0.519, −1.121), (1, 0) | 2/2 | 1 | 15/90 | 2.5/2.5 | (−3, −1.8)→(1.5, 1.0), slope 0.622 |
+  | FiringRange BO4 `NEW_IN` | (−3, −1.8)→(0, −1.5), slope 0.1 | 2/2 | 0 | — | — | — |
+  | Crash `New_IN` / `New_OUT` | (−3, −1.8)→(−1, −1.7) / (−2, −1.8), (−0.473, −1.002), (0.5, 0) | 1.5 | 0 | — | — | — |
+  | TrainingGround `New` | (−3, −1.8), (−0.673, −1.272), (0.51, 0) | 1.5 | 1 | 20/95 | 1.5/1.5 | (−3, −1.8)→(1.7, 1.0) |
+  | NukeTown (legacy) | none (`isUseCurve` 0), `min/maxDynamicEv` 0.8/2.0, `neutralGrey` 0.7 | 2/1 | 0 | — | — | — |
+
+  All rows except the legacy NukeTown have `m_UseAutoExposure` 1, `neutralGrey` 1, `min/maxDynamicEv` −10/10, `isUseCurve` 1. Every CSAE block has `targetMidGrey` 18, `compensation` 0, `minEV` −10, `maxEV` 10 (20 on NukeTown BO6 `_in`), `isUseCurMapping` 1. `exposureEV` (1.1, 1.65, 1.4, 0, 1.5, −0.25, 0.5) is set but is not read on the auto path (E-0226).
+- **Location**: rebuilt files `00effb2d7232afe7` (NukeTown BO6), `978d5b68e5e0cc48` (FiringRange BO4), `14b4710c46e8acf9` (Crash), `4f839315bdd341ee` (TrainingGround), `b40cd275061d5c56` (legacy NukeTown); outputs only in `workspace/aeprof/`
+- **Interpretation**: The profile data E-0513 said was missing is recoverable and closes the "speeds unread" gap. E-0510's CPU ease speed for a tunnel exit (`lit2dark`) is 1.5–5 s⁻¹ in these MP profiles, so τ ≈ 0.2–0.7 s, and E-0440's τ 0.6–0.7 s fits the lower values (which map E-0439 is on is still unknown). There is no single "MP default" profile: each MP scene binds its own (E-0221), and they share the 18 % target and slope pattern but not the curves. Field labels rest on E-0188's declaration order plus the structural check, so this stays L2.
+- **Relates to**: Q-2, Q-6; E-0188, E-0214, E-0220, E-0221, E-0223, E-0226, E-0440, E-0510, E-0512, E-0513; T-44
+
+### E-0534: The CSAE compute kernel turns the histogram's mean luminance into `E = 1 / (1.2 · 2^(map(log2(lum · 100 / targetMidGrey)) − compensation))`, clamped to [minEV, maxEV], with an exponential ease by speedUp/speedDown
+- **Date**: 2026-12-03
+- **Contributor**: Claude Code (owner's session; delegated agent, Opus 5.5)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.4 Main pack, rebuilt file `17b3b4a7a590ee7c` (E-0223's `AutoExposure` ComputeShader); GLES3 kernel source carved from it
+- **Method**: Rebuilt the file as in E-0533 and split its 25 `#version` sources; read the one of the two 88 KB sources that writes `_ResultTexture` (the 1×1 exposure texture of E-0480), by eye. Uniform-to-field mapping (`_ExposureParams2`, `_Params1..3`) is inferred from the arithmetic and E-0512's CSAE upload, not traced in the C# that fills them.
+- **Observation**: After the percentile-filtered mean `lum` (bins outside the low/high fractions dropped):
+- **Excerpt**:
+  ```
+  u_xlat100.x = max(u_xlat0.x, 9.99999975e-05) * 100.0 / _ExposureParams2.w;  // (lines joined)
+  u_xlat100.x = log2(u_xlat100.x);
+  if(_ExposureParams2.x==1.0){ t = clamp((x - _ExposureParams2.y)/(_ExposureParams2.z - _ExposureParams2.y), 0, 1);
+      u_xlat200 = textureLod(ExposureCurveTexture, vec2(t,0), 0).x; clamp to [P2.y, P2.z] } else u_xlat200 = x;
+  u_xlat200 = max(u_xlat200, _Params1.z);
+  u_xlat200 = min(u_xlat200, _Params1.w);
+  u_xlat200 = u_xlat200 + (-_Params2.z);
+  u_xlat200 = exp2(u_xlat200);
+  u_xlat200 = u_xlat200 * 1.20000005;
+  u_xlat200 = float(1.0) / u_xlat200;
+  u_xlat201 = (0.0 < target - prev) ? _Params2.x : _Params2.y;
+  u_xlat201 = 1.0 - exp2(u_xlat201 * (-_Params2.w));
+  result = (0.5 < _Params3.x) ? prev + (target - prev) * u_xlat201 : target;
+  ```
+- **Location**: GLES3 kernel source in `17b3b4a7a590ee7c`; the 3-line `if` is condensed from 9 source lines
+- **Interpretation**: Read with E-0533's fields: `_ExposureParams2.w` = `targetMidGrey` (18, so `x = log2(lum/0.18)`, the same metering variable as the CPU curve, E-0226); `.x` = `isUseCurMapping`, and `ExposureCurveTexture` is `lumCurveMap` baked over `[.y, .z]`; `_Params1.z/w` = `minEV/maxEV`; `_Params2.z` = `compensation`; `_Params2.x/y` the two speeds times `deltaTime`-like `.w` (E-0512). So both paths share the form `E = 1/(1.2 · 2^y)`; they differ in what is metered (probe SH vs the pre-Uber HDR frame) and in the curve. With `compensation` 0 and `min/maxEV` −10/10 or 20, only the `lumCurveMap` bounds E in shipped MP profiles. The texture bake range `[.y, .z]` and which speed goes with brightening are not confirmed.
+- **Relates to**: Q-2; E-0217, E-0223, E-0226, E-0480, E-0512, E-0533
+
+### E-0535: Prediction from shipped data: Nuketown BO6's CPU path cannot reach E ≈ 1.37 (its floor is 1.67 outside, 2.53 inside), while its CSAE map gives 1.37 at a frame mean of 0.12; Firing Range `NEW_OUT`'s CPU curve gives 1.456 exactly at an 18 % grey probe, matching E-0528's 1.452
+- **Date**: 2026-12-03
+- **Contributor**: Claude Code (owner's session; delegated agent, Opus 5.5)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: E-0533 profile values; E-0226 and E-0534 formulas
+- **Method**: Evaluated `E(x) = neutralGrey / (1.2 · 2^curve(x))` with `x = log2(lum/0.18)`, using Unity's Hermite keyframe interpolation (`m = slope · Δt`) and clamp outside the key range, for each curve in E-0533; solved `E(x) = 1.37` and `1.45` by bisection (scratch script, numbers only).
+- **Observation**: E at metered luminance 0.09 / 0.18 / 0.36, and the reachable range:
+
+  | Path, profile | 0.09 | 0.18 | 0.36 | Range | lum for E 1.37 / 1.45 |
+  |---|---|---|---|---|---|
+  | CPU, NukeTown BO6 `_out` | 2.12 | 1.67 | 1.67 | 1.67–2.71 | unreachable |
+  | CPU, NukeTown BO6 `_in` | 2.75 | 2.53 | 2.53 | 2.53–3.11 | unreachable |
+  | CSAE, NukeTown BO6 (both) | 1.56 | 1.14 | 0.83 | 0.83–2.90 | 0.119 / 0.105 |
+  | CPU, FiringRange `NEW_OUT` | 2.10 | 1.456 | 0.83 | 0.83–2.90 | 0.196 / 0.181 |
+  | CSAE, FiringRange `NEW_OUT` | 1.23 | 0.80 | 0.52 | 0.42–2.90 | 0.075 / 0.069 |
+  | CPU, FiringRange `NEW_IN` | 2.53 | 2.36 | 2.36 | 2.36–2.90 | unreachable |
+  | CPU, legacy NukeTown (no curve) | — | — | — | 1.22–2.80 | 0.51 / 0.48 |
+- **Interpretation**:
+  - **Firing Range.** On the CPU path (any tier below MAX, or MAX without compute), an outdoor probe at mid-grey gives E = 1.456, which is E-0528's fit. A dimmer outdoor CSAE frame mean of about 0.07 would also give it, so the data do not say which path ran.
+  - **Nuketown BO6.** If Garena ships A-1's profile (not checked: E-0214's identical-profile list does not include it), E-0529's E = 1.368 cannot come from the CPU path, whose curve stops at y = −1.0 (E ≥ 1.667). It fits CSAE (MAX tier with compute) at a mean scene luminance of about 0.12, or a profile other than BO6 `_out`, or a fitted E that also absorbs something the model lacks.
+  - **For the generator prior.** Shipped MP data bound E to about 0.4–3.1, and the bright outdoor end clusters at 0.8–1.7. A prior centred on 1.4 sits inside every outdoor curve's range; it is grounded for Firing Range at a mid-grey probe, and for Nuketown BO6 only on the CSAE path. The prior should stay a per-scene fit, since every curve moves E by about ×2 across one EV of scene brightness.
+  - **Open.** Garena's Nuketown BO6 profile, the device tier in the E-0528/E-0529 stills, the metered luminance in those scenes, and E-0534's texture bake range.
+- **Relates to**: Q-6; E-0214, E-0226, E-0501, E-0513, E-0518, E-0528, E-0529, E-0533, E-0534
