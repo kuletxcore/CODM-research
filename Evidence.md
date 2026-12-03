@@ -9370,3 +9370,51 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Observation**: `E_identified` false for all three (loss constant over [1.0, 1.6]: 2.882, 3.065, 2.630). MAE red 3.51, blue 3.58, sat 2.75; ≥170 signed red (+1.4,+0.7,+0.6), blue (+0.7,+1.8,+1.7), sat (+1.2,+1.4,+1.3); control ≥170 (+0.7,+0.9,+0.8) MAE 0.99, all-crop MAE 1.62.
 - **Interpretation**: As E-0481 derives, these codes are E-invariant on these pixels, so they neither need nor constrain E; residuals are within ~1 level of control.
 - **Relates to**: E-0449, E-0452, E-0481
+
+### E-0518: Owner statement: the 2026-12-03 Customize Color stills are from Garena 1.6.59 on BO6 Nuketown, with these six codes; their Range starts at 30, not 50
+- **Date**: 2026-12-03
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L0
+- **Status**: open
+- **Question**: Q-1, Q-6
+- **Artifact**: n/a (external): owner comment 7365002504 on PR #109; files in `evidence/media/owner-screenshots-code-tests-2026-12-03/` (`d80e9de`)
+- **Method**: Owner statement and the folder README, read as written.
+- **Observation**: Owner: "The screenshots provided is from my local Garena Build 1.6.59 and was taken on the BO6 version of Nuketown." Six JPEGs (2644×1208), each named for its code; the HUD timer counts down. Shared prefix `0_1_30_300_1000_1500_0_0_0_1000_0_0_0_1000`; they differ only in Midtones (fields 14–17) and Highlights (18–21). Field 2 (Range shadows handle) is 30 in all six, while the README and earlier owner codes call 50 the default.
+- **Interpretation**: These are A-2 (Garena) stills, so they test A-2's runtime, not A-1's. Range field 2 = 30 versus the 50 seen in E-0415, E-0488 and E-0504 is unexplained: either this build or slot's default differs, or the codes were typed with 30. It does not affect the comparisons below, since all six share it.
+- **Relates to**: E-0415, E-0488, E-0504; PR #109 comment 7365002504
+
+### E-0519: Garena stills: Highlights tint 100, saturation 0 and saturation 100 give no picture change beyond what the three shots share against the default
+- **Date**: 2026-12-03
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: Highlights tint 100 SHA-256 `bf8ac9dc6d72bd392147a7161951137178857bd765fa317c8d2158332fb79899`; saturation 0 SHA-256 `f263c30940901488f7120e3731797e5e93ffb3f16cdad560c56e30882b498550`; saturation 100 SHA-256 `66ffb3989d9c190337a85ab113a79e54769093c2edd674c2c2e5f8b510fb7267`; default SHA-256 `65edce026c73855dbf24ca11263e3b38edf34d618c1a274e0cb7cced610defa0`
+- **Method**: Python/PIL, crop x 200–1850, y 260–1000 (scene only, panel and top HUD excluded). FFT phase correlation gave shift (0, 0) for every pair; gradient cosine to the default 0.867–0.871. Per-band mean signed RGB difference by Rec. 709 Y′ of the reference frame; bands < 85, 85–169, 170–229, ≥ 230.
+- **Observation**: Each of the three Highlights shots minus default: < 85 about +2 to +5; 85–169 −0.2 to −4.7; 170–229 about −1 to −2.5; ≥ 230 (1.4 % of pixels) about −13 in all channels, nearly identical across the three. Between the three Highlights shots: tint − sat0 and sat100 − sat0 differ by mean |e| 6.2 and 3.4; below 230 the band means move under 5; the ≥ 230 band differs by −8 to −23 with p95 121–151 (a few moving pixels).
+- **Interpretation**: The three Highlights settings look the same, and their shared offset from the default (taken 15–35 s earlier on the countdown) is scene or exposure drift, not the setting. This frame has almost no clipped or bloomed pixels, so it fits E-0449, where Highlights tint changed only the ≥ 230 band (sun and sky), and doesn't contradict it. Highlights saturation stays without a visible effect, as in E-0449/E-0430. #51 remains: a frame with a large bright area is still needed.
+- **Relates to**: E-0429, E-0430, E-0449, E-0450, #51
+
+### E-0520: Garena stills: Midtones red and cyan tint 100 recolour bright areas strongly and leave darks nearly unchanged
+- **Date**: 2026-12-03
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: Midtones red SHA-256 `f757ff748ecb98c30efd1542cd8bcc295c6062370c4a9b849ba7feba34364c09`; Midtones cyan SHA-256 `ab81636b3ef32e6d2a9603931ec8a2a765f240d44d1ab79708b60f94068cba86`; default as E-0519
+- **Method**: As E-0519. Shift (0, 0) for both; gradient cosine to default 0.781 (red) and 0.326 (cyan; the view or HUD differs, so cyan band numbers are rough).
+- **Observation**: Red minus default, mean RGB: < 85 (39.7 %) −0.9 −1.6 −0.7; 85–169 (38.2 %) −15.7 −27.9 −26.4; 170–229 (20.7 %) −60.1 −150.7 −155.7; ≥ 230 −31.2 −119.1 −118.8. Cyan minus default: < 85 +4.0 +18.9 +22.1; 85–169 −35.5 −12.9 −8.4; 170–229 −140.4 −34.3 −26.8; ≥ 230 −155.9 −54.6 −39.7.
+- **Interpretation**: On A-2, a Midtones red tint drains green and blue from bright pixels and leaves darks alone, the same shape as A-1's Firing Range pairs (E-0488, E-0504, E-0506), with a larger bright-band shift here. Cyan does the reverse: it drains red from brights and lifts green and blue in darks. So the Midtones key reaches far into the bright band on both builds, which E-0423/E-0447 found the model over-darkens. Cyan's low frame alignment limits its numbers to direction and rough size.
+- **Relates to**: E-0406, E-0423, E-0447, E-0488, E-0504, E-0506
+
+### E-0521: Garena stills: Config #2 shows the Midtones red grade with a neutral Simple panel because it is a different slot, not a delayed code
+- **Date**: 2026-12-03
+- **Contributor**: Claude Code (owner's session, delegated agent)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-1, Q-5
+- **Artifact**: default/Config #1 SHA-256 `65edce026c73855dbf24ca11263e3b38edf34d618c1a274e0cb7cced610defa0`; Midtones red/Config #2 SHA-256 `f757ff748ecb98c30efd1542cd8bcc295c6062370c4a9b849ba7feba34364c09`
+- **Method**: Panel labels read from the README and stills; the two codes compared field by field.
+- **Observation**: Config #1 (timer 06:10): normal picture, Simple panel red swatch, HUE 0, TINT 1, SATURATION 50, BRIGHTNESS 50. Config #2 (06:06, four seconds later): red-blotched sky and bright areas, the same Simple panel values. The two codes have identical Simple fields (6–9, `0_0_0_1000`) and differ only in Midtones tint (field 15, 0 vs 1000).
+- **Interpretation**: Simple view shows fields 6–9 only, so a neutral Simple panel alongside a red picture is expected for Config #2's code. The red grade is already on screen four seconds after the slot changed, so this pair shows no delayed code, consistent with the slot-change trigger in E-0416–E-0420.
+- **Relates to**: E-0416 to E-0420, E-0505
