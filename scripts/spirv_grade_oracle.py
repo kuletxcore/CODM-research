@@ -316,12 +316,26 @@ def bind_names(mod: Module, program: int):
             raise SystemExit(f'program {program}: uniform layout mismatch')
         for i, (_, n) in enumerate(uni):
             mod.member_names[(st, i)] = n
+    # Samplers are named by role, not by declaration order (the Vulkan bindings are not in
+    # GLES3 declaration order): the exposure texture is the one read with an explicit LOD
+    # inside the grade block; every other sampler is a plain texture (the grade input is
+    # injected, so its contents do not matter).
     sv = [v for v, (pt, sc) in mod.vars.items() if sc == 0]
-    sv.sort(key=lambda v: mod.dec[v].get(33, (0,))[0])
     if len(sv) != len(smp):
         raise SystemExit(f'program {program}: sampler count mismatch')
-    for v, n in zip(sv, smp):
-        mod.names[v] = n
+    loads = {o[1]: o[2] for op, o in mod.ins if op == 61}
+    sampled = {o[1]: o[2] for op, o in mod.ins if op == 86}
+    explicit = set()
+    for op, o in mod.ins:
+        if op == 88:
+            img = sampled.get(o[2], o[2])
+            explicit.add(loads.get(img))
+    for v in sv:
+        b = mod.dec[v].get(33, (0,))[0]
+        mod.names[v] = f'tex{b}'
+    if '_CameraExposureTexture' in smp:
+        assert len(explicit & set(sv)) == 1, f'program {program}: exposure texture not unique'
+        mod.names[(explicit & set(sv)).pop()] = '_CameraExposureTexture'
     return mod
 
 
@@ -377,6 +391,9 @@ class Interp:
     """
 
     def __init__(self, mod: Module, prec='f32', dot='unfused'):
+        # 'f16' rounds operands and results of relaxed ops; 'f16r' rounds results only
+        self.f16_operands = prec == 'f16'
+        prec = 'f16' if prec in ('f16', 'f16r') else prec
         self.m, self.prec, self.dot = mod, prec, dot
         self.relaxed_member = {k for k, d in mod.mdec.items() if 0 in d}
         self.ops = collections.Counter()
@@ -426,8 +443,8 @@ class Interp:
                 mem[vid] = val
             elif sc == 1:                                       # varyings: centre of screen
                 mem[vid] = [np.full(n, 0.5)] * m.ncomp(vt)
-            elif sc == 3:                                       # fragment output
-                mem[vid] = [np.zeros(n)] * m.ncomp(vt)
+            elif sc in (3, 6, 7) and m.types[vt][0] in ('TypeVector', 'TypeFloat'):
+                mem[vid] = [np.zeros(n)] * m.ncomp(vt)          # output, private, local
             else:
                 mem[vid] = None
         self.samples = samples
@@ -442,8 +459,10 @@ class Interp:
             self.ops[OPNAMES.get(op, op)] += 1
             if op == 248:
                 prev, cur = cur, o[0]
-            elif op == 59:
-                mem[o[1]] = None
+            elif op == 59:                                      # local: undefined -> 0
+                vt = m.types[o[0]][1][1]
+                mem[o[1]] = ([np.zeros(n)] * m.ncomp(vt)
+                             if m.types[vt][0] in ('TypeVector', 'TypeFloat') else None)
             elif op == 61:
                 if inject and o[1] == inject[0]:
                     mem[inject[1]] = [np.asarray(c, dtype=np.float64) for c in inject[2]]
@@ -537,6 +556,14 @@ class Interp:
         t, rid, a = o[0], o[1], o[2:]
         rel = rid in m.relaxed
         g = env.__getitem__
+        if self.prec == 'f16' and rel and self.f16_operands and op not in (86, 87, 88):
+            # a RelaxedPrecision op runs in binary16: its float operands (constants included)
+            # are converted to half before the op
+            def g(i):
+                v = env[i]
+                if isinstance(v, tuple) or (v and v[0].dtype == bool):
+                    return v
+                return [r16(c) for c in v]
         R = lambda vals: self.R(vals, rel)  # noqa: E731
         with np.errstate(all='ignore'):
             if op == 12:
@@ -684,7 +711,6 @@ def oracle(program, x, u, E, prec='f32', dot='unfused', full_output=False):
             uni[nm] = (0.0,) * nc if nc > 1 else 0.0
     zero = [np.zeros(n)] * 4
     samples = {nm: zero for v, nm in mod.names.items() if v in mod.vars}
-    samples['_MainTex'] = [x[:, 0], x[:, 1], x[:, 2], np.ones(n)]
     if '_CameraExposureTexture' in samples:
         samples['_CameraExposureTexture'] = [np.broadcast_to(np.asarray(E, float), (n,))] * 4
     it = Interp(mod, prec, dot)
@@ -697,6 +723,9 @@ def oracle(program, x, u, E, prec='f32', dot='unfused', full_output=False):
 
 
 def to8(v):
+    """UNORM8 store: round half up; NaN -> 0 (Vulkan leaves NaN conversion undefined; 0 is
+    what common GPUs write) -- NaN outputs are reported separately."""
+    v = np.where(np.isnan(v), 0.0, v)
     return np.floor(np.clip(v, 0, 1) * 255 + 0.5).astype(np.int64)
 
 
@@ -832,6 +861,8 @@ def compare(programs=tuple(REPRESENTATIVES), per_combo=1280, seed=7, dot='unfuse
                 tot['pixel_byte_diff'] += int(d.any(axis=1).sum())
                 tot['channel_float_diff'] += int((~same_f).sum())
                 tot['nan_oracle'] += int(np.isnan(y).sum())
+                tot['nan_hand'] += int(np.isnan(hand).sum())
+                tot['ties_floor_vs_rint'] += int((to8(y) != to8_even(np.nan_to_num(y))).sum())
                 for i, c in zip(*np.nonzero(d)):
                     cls = classify(X[i], c, u, Ev[i])
                     classes_[(cls, int(yb[i, c] - hb[i, c]))] += 1
@@ -857,6 +888,8 @@ def classify(x, c, u, E):
     lerp = u['lerp']
     w1 = L * lerp[0] + lerp[1]
     w2 = L * lerp[2] + lerp[3]
+    if not np.isfinite(x).all():
+        return 'non-finite-input'
     if (x < 0).any():
         return 'negative-lane'
     if x[c] * E >= 50.0 * 0.9:
@@ -866,3 +899,178 @@ def classify(x, c, u, E):
     if min(abs(w1), abs(w1 - 1), abs(w2), abs(w2 - 1)) < 2e-3:
         return 'range-edge'
     return 'interior'
+
+
+def hand_port_f32_luma(x, u, prec, highp):
+    """Diagnostic: the hand port with its luma constants kept binary32 in highp-input variants
+    (the SPIR-V OpDot there is not RelaxedPrecision, so its constant operands stay float32)."""
+    import inspect
+    import uber_precision_model as U
+    if not hasattr(U, '_uber_block_f32luma'):
+        src = inspect.getsource(U.uber_block)
+        src = src.replace('c709 = R(np.array(SHADER_LUMA709))',
+                          'c709 = (r32 if highp_input else R)(np.array(SHADER_LUMA709))')
+        src = src.replace('def uber_block(', 'def _uber_block_f32luma(')
+        exec(src, U.__dict__)
+    return U._uber_block_f32luma(x, u, prec, fused=False, highp_input=highp)
+
+
+# ------------------------------------------------------------------------------------------
+# Golden vectors (numbers only: no shader text, ids, offsets or file names)
+# ------------------------------------------------------------------------------------------
+PRECISIONS = {'f32': 0, 'f16': 0, 'f16-highp-input': 56}
+
+
+def golden_inputs():
+    g = np.concatenate([[0.0], np.geomspace(2.0 ** -14, 60.0, 40)])
+    greys = g[:, None].repeat(3, axis=1)
+    special = [
+        [-1e-3, -1e-3, -1e-3], [-1e-4, 0.0, 1e-4], [-2e-3, 0.5, 0.18], [0.5, -2e-3, 0.18],
+        [0.18, 0.5, -2e-3], [-1e-6, -1e-6, 0.0],
+        [1e-4, 1e-4, 1e-4], [5e-5, 5e-5, 5e-5], [2e-4, 1e-4, 5e-5],
+        [50.0, 50.0, 50.0], [50.001, 50.001, 50.001], [50.002, 50.002, 50.002],
+        [50.003, 50.003, 50.003], [60.0, 0.18, 0.18], [0.18, 60.0, 0.18], [0.18, 0.18, 60.0],
+        [25.001, 25.001, 25.001], [33.335, 33.335, 33.335], [38.463, 38.463, 38.463],
+        [66.67, 66.67, 66.67], [100.004, 100.004, 100.004],
+    ]
+    rng = np.random.default_rng(2026)
+    v = scene_values()
+    rand = v[rng.integers(0, len(v), size=(128 - len(g) - len(special), 3))]
+    return r32(np.concatenate([greys, np.array(special), rand]))
+
+
+def range_edge_inputs(lerp):
+    out = []
+    for a, b in ((lerp[0], lerp[1]), (lerp[2], lerp[3])):
+        if a == 0:
+            continue
+        for w in (0.0, 1.0):
+            L = (w - b) / a
+            if L > 0:
+                for f in (1 - 1e-3, 1.0, 1 + 1e-3):
+                    out.append([L * f] * 3)
+    return r32(np.array(out)) if out else np.zeros((0, 3))
+
+
+def golden():
+    import uber_precision_model as U
+    cs, _ = codes()
+    X = golden_inputs()
+    cases = []
+    nonfinite = 0
+    for code in cs:
+        u = uniforms_for(code)
+        Xe = range_edge_inputs(u['lerp'])
+        allx = np.concatenate([X, Xe])
+        for E in EXPOSURES:
+            for pname, prog in PRECISIONS.items():
+                prec = 'f32' if pname == 'f32' else 'f16'
+                y, _ = oracle(prog, allx, u, E, prec)
+                nonfinite += int((~np.isfinite(y)).sum())
+                b = to8(y)
+                cases.append({
+                    'name': f'{code}@E{E}:{pname}', 'code': code,
+                    'keys': [list(map(float, u['key0'])), list(map(float, u['key1'])),
+                             list(map(float, u['key2'])), list(map(float, u['lerp']))],
+                    'exposure': E, 'precision': pname,
+                    'out': b[:len(X)].tolist(),
+                    'range_edge_inputs': Xe.tolist(), 'range_edge_out': b[len(X):].tolist()})
+    return {
+        'about': 'Golden vectors for the colour grade maths: scene-linear RGB in, 8-bit display '
+                 'out. Numbers only. out[i] is the grade of inputs[i] for the case keys and '
+                 'exposure; range_edge_inputs are greys at the case\'s Range band edges.',
+        'schema': {'inputs': 'scene-linear RGB, float32 values',
+                   'keys': '[key0, key1Delta, key2Delta, keyLerp], float32 vec4s',
+                   'exposure': 'E, multiplied after the key: max(E + 0, 0)',
+                   'precision': 'f32 = binary32 throughout; f16 = every relaxed op in binary16 '
+                                '(operands and result, correctly rounded), mediump input; '
+                                'f16-highp-input = same, but the luma dot and the saturation '
+                                'multiply-add stay binary32',
+                   'quantize': 'floor(clamp(v, 0, 1) * 255 + 0.5); NaN -> 0',
+                   'unfused': 'no fused multiply-add anywhere'},
+        'constants': {'aces_pack': list(map(float, uniforms_for(cs[0])['pack'])),
+                      'white_point_upload': float(uniforms_for(cs[0])['wp']),
+                      'white_point_add': float(np.float32(0.001)),
+                      'luma': [float(np.float32(c)) for c in (0.2125, 0.7154, 0.0721)],
+                      'aces_e': float(np.float32(0.14)), 'floor': float(np.float32(1e-4)),
+                      'encode_exponent': float(np.float32(0.4545))},
+        'inputs': X.tolist(),
+        'cases': cases,
+        'nonfinite_outputs': nonfinite,
+    }, U
+
+
+def check_golden(path):
+    """Re-derive every golden byte with the hand port (f32 and f16, the latter with f32 luma
+    constants for the highp-input precision) and count disagreements."""
+    import uber_precision_model as U
+    d = json.load(open(path))
+    X = np.array(d['inputs'])
+    bad = collections.Counter()
+    for c in d['cases']:
+        k0, k1, k2, lerp = (np.array(v) for v in c['keys'])
+        u = dict(uniforms_for(c['code']), exposure=c['exposure'])
+        assert np.array_equal(r32(u['key0']), r32(k0))
+        allx = np.concatenate([X, np.array(c['range_edge_inputs']).reshape(-1, 3)])
+        want = np.array(c['out'] + c['range_edge_out'])
+        p = c['precision']
+        prec = 'f32' if p == 'f32' else 'f16'
+        highp = p == 'f16-highp-input'
+        h = to8(U.uber_block(allx, u, prec, fused=False, highp_input=highp))
+        h2 = to8(hand_port_f32_luma(allx, u, prec, highp))
+        bad[f'{p}:hand_port'] += int((h != want).sum())
+        bad[f'{p}:hand_port_f32_luma'] += int((h2 != want).sum())
+        bad[f'{p}:channels'] += want.size
+    return dict(bad)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    ap.add_argument('--extract', action='store_true')
+    ap.add_argument('--disasm', type=int, metavar='PROGRAM')
+    ap.add_argument('--classes', action='store_true')
+    ap.add_argument('--compare', action='store_true')
+    ap.add_argument('--quick', action='store_true', help='10 codes x 256 pixels')
+    ap.add_argument('--dot', default='unfused', choices=('unfused', 'fma', 'exact'))
+    ap.add_argument('--all-programs', action='store_true',
+                    help='with --compare: every one of the 448 on a small grid')
+    ap.add_argument('--golden', metavar='PATH')
+    ap.add_argument('--check-golden', metavar='PATH')
+    a = ap.parse_args()
+    if a.extract:
+        print(json.dumps(extract()))
+    if a.disasm is not None:
+        mod, _ = load_program(a.disasm)
+        path = os.path.join(ROOT, f'workspace/uber/prog{a.disasm}_disasm.txt')
+        open(path, 'w').write('\n'.join(disasm(mod)))
+        print(path)
+    if a.classes:
+        print(json.dumps([{k: v for k, v in c.items() if k != 'members'} for c in classes()],
+                         indent=1))
+    if a.compare:
+        if a.all_programs:
+            idx = json.load(open(os.path.join(SPV_DIR, 'index.json')))
+            progs = tuple(e['program'] for e in idx)
+            r = compare(progs, per_combo=16, max_codes=4, dot=a.dot)
+            summary = {p: {q: v[q]['channel_byte_diff'] for q in ('f32', 'f16')}
+                       for p, v in r['programs'].items()}
+            print(json.dumps({'programs': len(progs),
+                              'any_byte_diff': {p: s for p, s in summary.items()
+                                                if s['f32'] or s['f16']},
+                              'samples_each': 16 * 6 * 4}, indent=1))
+        else:
+            kw = dict(per_combo=256, max_codes=10) if a.quick else {}
+            print(json.dumps(compare(dot=a.dot, **kw), indent=1, default=str))
+    if a.golden:
+        g, _ = golden()
+        os.makedirs(os.path.dirname(os.path.abspath(a.golden)), exist_ok=True)
+        with open(a.golden, 'w') as fh:
+            json.dump(g, fh, separators=(',', ':'))
+        print(json.dumps({'path': a.golden, 'cases': len(g['cases']),
+                          'inputs': len(g['inputs']), 'nonfinite': g['nonfinite_outputs']}))
+    if a.check_golden:
+        print(json.dumps(check_golden(a.check_golden), indent=1))
+
+
+if __name__ == '__main__':
+    main()
