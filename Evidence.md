@@ -9418,3 +9418,64 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Observation**: Config #1 (timer 06:10): normal picture, Simple panel red swatch, HUE 0, TINT 1, SATURATION 50, BRIGHTNESS 50. Config #2 (06:06, four seconds later): red-blotched sky and bright areas, the same Simple panel values. The two codes have identical Simple fields (6–9, `0_0_0_1000`) and differ only in Midtones tint (field 15, 0 vs 1000).
 - **Interpretation**: Simple view shows fields 6–9 only, so a neutral Simple panel alongside a red picture is expected for Config #2's code. The red grade is already on screen four seconds after the slot changed, so this pair shows no delayed code, consistent with the slot-change trigger in E-0416–E-0420.
 - **Relates to**: E-0416 to E-0420, E-0505
+
+### E-0522: Rebuilt shader dumps reproduce E-0494 and E-0500 exactly (448 GLES3 + 448 Vulkan grade programs, 0.4545f, mediump/RelaxedPrecision)
+- **Date**: 2026-12-03
+- **Contributor**: Claude Code (Opus 5.5), subagent
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.4 → path 26, SHA-256 `c2d0d8959a15505d8be8baa8dd57b3b1b17beebe5281591126ab5c5fb972ac68`; rebuilt bundle SHA-256 `0ea6d5a46435878f3fb8b50367ce0fd3195d3c4d5b23b48629c5b98abd308f4c`
+- **Method**: `scripts/assemble_apk.sh --packs` (all splits verified); `scripts/setup_decoders.sh pyooz`; lz4, zstandard and numpy 2.5.5 in the venv. SMOL-V: codeload.github.com returned a proxy 403, so the tarball was rebuilt from a git clone of aras-p/smol-v with `git -c tar.tar.gz.command="gzip -cn" archive --prefix=smol-v-<commit>/ 6303e979…`. That rebuild is byte-identical: `sha256sum -c --strict` passed on the pinned `7cbd6173…`. The rest of `setup_smolv.sh` then ran unchanged. Finally `workspace/tools/venv/bin/python scripts/uber_shader_census.py --dump --vulkan`.
+- **Observation**: GLES3: 448 grade programs, 180 distinct texts, `encode_literal {0.45449999: 448}`, results mediump (224 mediump, 224 lowp+mediump), input lowp 16 / mediump 240 / highp 192. Vulkan: 2,304 type-25 programs, 576 empty, 3,456 snippets decoded, 448 grade fragments, 0 with `1/2.2f`. `0.4545f` FMul is relaxed in 448. Luma Dot is relaxed in 256 and full in 192. Log2 and Exp2 are relaxed in 448. There are 7,200 relaxed uniform members.
+- **Interpretation**: The dumps are restored in `workspace/uber/` and match E-0494/E-0500 number for number.
+- **Relates to**: supports E-0494, E-0500
+
+### E-0523: The 448 Vulkan grade fragments fall into 4 grade-block shapes; the GLES3 uniform order names the stripped SPIR-V block in all 448
+- **Date**: 2026-12-03
+- **Contributor**: Claude Code (Opus 5.5), subagent
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.4 path 26 (as E-0522); program 0 fragment SPIR-V SHA-256 `060a136fbe4440eacba13decd5536fad216c0d00b5cf82dee079f2d4119ae3f2`, program 56 `439b9874bc3fe3eef99ec590075d9f89653e75078c4eaa11c7ce6c891d4984f2`
+- **Method**: `scripts/spirv_grade_oracle.py --extract`, then `--classes`. This is a self-written SPIR-V word reader, with no spirv-cross, glslang or SPIRV-Tools. Each grade block was reduced to the sequence from the luma Dot to the encode Exp2: opcode, RelaxedPrecision flag and float constants.
+- **Observation**: The modules are stripped (no OpMemberName). In all 448, the uniform struct's member types match the GLES3 fragment's uniform declaration order. Program 0's order is _OnePassToggle, _CameraExposure, _ExposueOffsetValue, _aces_pack, _aces_whitePoint_scalar, key0, key1Delta, key2Delta, keyLerpData, then four vignette members. The samplers' bindings do not follow GLES3 order. Four shapes:
+  - 128: mediump input, uniform E, 32 ops, all relaxed
+  - 128: mediump input, E from an explicit-LOD texture sample
+  - 96: highp input, uniform E. Dot, the saturation `x*k.w` FMul and its FAdd are full precision; 29 of 32 ops are relaxed
+  - 96: highp input, texture E
+
+  The block is entered only when `0 >= _OnePassToggle`; otherwise it passes the input through. The vignette follows it and is gated on opacity `> 1e-4`. There is no fused multiply-add and no NoContraction decoration.
+- **Interpretation**: The 192 highp-input variants of E-0500 are exactly the two highp shapes. Uniform-E and texture-E variants do the same arithmetic once E is rounded.
+- **Relates to**: refines E-0500
+
+### E-0524: Shader oracle vs hand port: 100 % exact in f32; in f16 exact for mediump-input variants, but the hand port mis-rounds the highp-input luma constants
+- **Date**: 2026-12-03
+- **Contributor**: Claude Code (Opus 5.5), subagent
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: as E-0523 (programs 0, 1, 56, 57); oracle script SHA-256 `3ba0d179ae8c16caec8eceadd207e7df87d83b7074f3dd18b6a6ace005df5951` (working copy, uncommitted)
+- **Method**: `spirv_grade_oracle.py --compare [--dot unfused|fma|exact]`. The real fragment entry point is interpreted in numpy, with the scene pixel injected at the grade input and other textures set to 0. Every op is correctly rounded. In f16 mode, the operands and results of RelaxedPrecision ops, plus the loads from and stores to relaxed variables, are binary16. Inputs are a log grid from 2^-14 to 60, plus 0, 12 negatives and clip/floor edges, with 1/5 greys. That is crossed with E ∈ {0.5, 0.75, 1, 1.3, 1.5, 2} and 134 keyParity codes, for 1,029,120 pixels per variant and precision. Keys come from the repo builder and match keyParity.json in 536 of 536 vec4s. The hand port is `uber_block(fused=False)`. `--all-programs` runs all 448.
+- **Observation**: as listed:
+  - **f32**: 0 differing bytes and 0 differing floats in all four variants (unfused dot).
+  - **f16, mediump variants (0, 1)**: 0 differing bytes.
+  - **f16, highp variants (56, 57)**: 10,300 of 3,087,360 channels differ (99.67 % agree; 9,019 pixels). All are ±1. By region: interior 6,308, floor 1,834, negative lane 1,090.
+
+    The cause is the hand port rounding the luma constants to binary16 even when the Dot is full precision. With f32 constants there are 0 diffs on 3,087,360 channels.
+  - **NaN**: 90 per variant in f16, in both models. Saturation-2.0 codes with a channel of 41 to 60 at E = 2 overflow binary16 to inf/inf.
+  - **Dot order**: with `fma`, f32 is still byte-exact (77,353 float diffs); f16 has 11,126 byte diffs. With `exact`, f32 has 1 byte diff; f16 has 16,814.
+  - **Other checks**: floor and rint agree everywhere (no exact ties). All 448 programs on a small grid give 0 byte diffs.
+- **Interpretation**: The hand port is a correct f32 emulator of the shader. For f16 it is exact on mediump input; it needs `c709` kept in f32 when `highp_input`. f16 results depend on the device's dot order, so f16 parity is per assumed ALU, not absolute. This is a CPU model, not a GPU measurement; lavapipe and SwiftShader were not run.
+- **Relates to**: supports E-0497; refines E-0496
+
+### E-0525: Golden vectors written: 2,412 numbers-only cases (134 codes × 6 E × {f32, f16, f16-highp-input})
+- **Date**: 2026-12-03
+- **Contributor**: Claude Code (Opus 5.5), subagent
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: n/a (tooling); output `workspace/golden/uber_golden.json`, SHA-256 `5b42d59d3e9e11724d5e22026852171c84718ecfd03e53dcde699def308e84d9`
+- **Method**: `spirv_grade_oracle.py --golden PATH`, then `--check-golden PATH`.
+- **Observation**: The inputs are 128 shared values (41 greys, 21 edge cases, 66 random), plus per-case Range-edge greys. Each case carries `name`, `code`, `keys`, `out`, `exposure`, `precision`, `range_edge_inputs` and `range_edge_out`. The quantisation is `floor(v*255+0.5)` with NaN → 0, and there are 16 non-finite f16 outputs. The hand port reproduces every byte in f32 and f16 (337,572 channels each). In f16-highp-input it differs in 979 channels, and in 0 once it uses f32 luma constants. A leak scan of the file found no "CODM", "Uber", program ids, hex offsets or file names.
+- **Relates to**: E-0497; feeds PARITY_ENDSTATE step 4
