@@ -81,6 +81,13 @@ Two details in the shader constants are worth copying exactly rather than "clean
   (`0.4545` is 3.3e-5 low, which at display 0.05 is 2.3e-4 — under a 1/255 step, but it is free
   to get right).
 
+> **Correction (2026-12-03):** E-0494 (GLES3, 448 programs) and E-0500 (Vulkan, 448 programs) find
+> the shader's encode literal is float32 `0.4545` (`0x3ee8b439`) in every grade program, not `1/2.2`.
+> The `.rodata 0x3bdd38` constant above belongs to Unity's own `LinearToGammaSpaceExact` (E-0485),
+> not to the grade pass. Read every "use `1/2.2`" in this file as "use float32 `0.4545`".
+> `grade_reference.py`, `tools/webapp/grade.mjs` and the Filter Lab patch already follow E-0494.
+
+
 ## 3. Porting it: three traps that decide whether the preview looks right
 
 **Source-grade qualification (E-0337).** The discussion below describes applying the game
