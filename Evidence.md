@@ -9196,3 +9196,112 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Location**: `scripts/exposure_pipeline_and_band_luma.py` `verify_binaries`, `selftest`
 - **Interpretation**: E-0480 reproduces as stated. E-0481's band biases reproduce, but they should be read as band means: as point values at `Y' = 45/128/195` they are wrong. Its (3) has no code. E-0482's qualitative conclusion holds: no single `E` zeroes the `≥170` residual, because `Y' = 195` gives `0` for any `E` up to `~2.77`. Its quoted numbers (`-18.3`, `0.459`, `2.31`, `-59`) and its share code don't match the script. E-0463 fits the same E-0423 data with `E = 1.45` on tinted synthetic ramps, and E-0481 with `E = 1.30` on grey ramps, so the footage doesn't pin `E` to better than about `1.3–1.45`.
 - **Relates to**: E-0480, E-0481, E-0482, E-0463, E-0423, E-0447; T-34, T-99
+
+### E-0510: The CPU exposure path does adapt over time: `SceneSetting.SetExposureParam` eases `_CameraExposure` toward its target by `clamp(speed · Time.smoothDeltaTime, 0, 1)` per call, using the profile's `ExposureSetting` `+0x3c`/`+0x40` speeds, and skips the upload entirely while CSAE is on
+- **Date**: 2026-12-03
+- **Contributor**: Claude Code (owner's session; delegated agent, Opus 5.5)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-6
+- **Artifact**: A-1.2 `libunity.so` (SHA-256 `7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); A-1.1 `global-metadata.dat` (`4392275ddf22686042ca6501d7e190d3175f5d58aad35da93774ec6a567d9ce4`)
+- **Method**: `tools/coi/elf_meta.py --apk-dir workspace/apk/x disasm` (Capstone 5.0.7, E-0061 page rule) over `SetExposureParam` `0x99657c8`–`0x9965bd8`, `IsFixedExposure` `0x99669b4`, `UpdateAutoExposure` `0x9a33a24`. Method names from the metadata method→pointer map. Resolver identity: the managed `UnityEngine.Time.get_smoothDeltaTime` (row 15127, `0xaabac1c`) is `bl 0x3bceb74; br x0`, the same resolver `SetExposureParam` calls. Caller scan: raw-word `b`/`bl` decode over the whole `il2cpp` section, with the ±0x10000/±0x20000/−0x60000/+0x30000 relocation offsets also tried (scratch script, not committed).
+- **Observation**: `SetExposureParam(setting, smooth)` (static; `x1` = `ExposureSetting`, `w2` = smooth):
+  1. `target = CalcExposureParam(setting)` (`0x9965824`).
+  2. Gets `CODPostEffectChain.Instance`; if it is a live object and `[chain+0xd8]` (`isCSAE`) ≠ 0, returns `target` at once (`0x99658b4`→`0x9965a10`): no static store, no `SetGlobalFloat`.
+  3. Otherwise `prev = SceneSetting static +0x28`. If `|target − prev| > 0.001` (`.rodata 0x3beb78`) and `!IsFixedExposure(setting)` and `smooth`: `speed = [setting+0x40]` when `target > prev`, else `[setting+0x3c]`; `t = clamp(speed · smoothDeltaTime, 0, 1)`; `value = prev + (target − prev)·t`. Else `value = target`.
+  4. Stores `value` to static `+0x28` and uploads it with `Shader.SetGlobalFloat(ShaderIDs[+0x54] = _CameraExposure, value)` (`0x99659f8`–`0x9965a0c`).
+  `IsFixedExposure` (`0x99669b4`) returns 1 when `m_UseAutoExposure` (`+0x2c`) is 0; otherwise `SceneSetting.Instance.+0xac == 0` (the runtime scene auto-exposure flag, E-0233), or 0 with no instance. Every caller of `SetExposureParam` passes `smooth = 1` (`UpdateAutoExposure` `0x9a33adc`, `OpenOnePassToneMapping` `0x99652cc` (E-0095), `TriggerTicker.Lerp` `0x9905974`, `EnvSwitch_PostEffect.Lerp` `0x73b1c48`, `BRCampaignAreaEffect.UpdatePostProcess` `0xc0ac410`, `StageSpotlightMgr.UpdatePostProcessParams` `0xc20a9ac`, `ExposureSetting.Lerp` `0x9985aac` read at −0x20000), except `SwithExposureSampleCamera` (`0x9a3b64c`, `w2 = 0`, snaps).
+- **Location**: A-1.2 `0x99657c8`–`0x9965a28`, `0x99669b4`–`0x9966ae0`, `0x9a33a24`–`0x9a33af0`; `.rodata 0x3beb78`
+- **Excerpt**:
+  ```
+  99658b4  ldrb  w8, [x0, #0xd8]     ; chain.isCSAE
+  99658b8  cbnz  w8, #0x9965a10      ; -> return target, no upload
+  99658f4  fabd  s9, s8, s9          ; |target - prev(static+0x28)|
+  9965930  fcmp  s8, s0              ; target vs prev
+  9965934  b.gt  #0x9965a2c          ; target > prev -> setting+0x40
+  996593c  add   x8, x19, #0x3c      ; else setting+0x3c
+  9965944  bl    #0x3bceb74          ; Time.get_smoothDeltaTime resolver
+  996598c  fmul  s9, s9, s0          ; speed * dt
+  99659b0  fcsel s0, s0, s9, gt      ; min(., 1)
+  99659b8  fcsel s0, s2, s0, mi      ; max(., 0)
+  99659c0  fmadd s8, s2, s0, s1      ; prev + (target-prev)*t
+  99659e0  str   s8, [x8, #0x28]     ; static current exposure
+  9965a0c  blr   x8                  ; SetGlobalFloat(_CameraExposure)
+  ```
+- **Interpretation**: This is the time constant E-0226 said was missing. E-0226 was right that `AutoExposureProcessor` never reads its copied speed fields, but the ease happens one level up, on the value `GetExposureScale` returns, using the `ExposureSetting` object's own `+0x3c`/`+0x40` (`lit2darkSpeed`/`dark2litSpeed` by E-0226's field map; labels not re-derived here). For a step in the target the CPU path is a first-order exponential with `τ = −dt / ln(1 − k·dt)` ≈ `1/k` (k = speed in s⁻¹). At 60 fps, τ = 0.60 s needs `k ≈ 1.64` and τ = 0.69 s needs `k ≈ 1.43`. A tunnel exit lowers the gain (`target < prev`), so the `+0x3c` speed applies. The ease only happens when the profile is in auto mode and the scene flag is on. A fixed-EV profile snaps and holds, so it can't produce E-0440's ramp. The speed values are profile data, not code, and were not read here.
+- **Relates to**: Q-2, Q-6; corrects E-0226 ("no speed-based easing"); E-0059, E-0187, E-0233, E-0440, E-0466, E-0480; T-44
+
+### E-0511: `CODPostEffectChain.Update` takes exactly one exposure path per frame: CSAE when `isCSAE`, otherwise `UpdateAutoExposure(profile.Exposure)`. `isCSAE` needs `mDeviceLevel > 4`, so the Low tier is always on the CPU path and MAX is on CSAE only where the bound profile enables it
+- **Date**: 2026-12-03
+- **Contributor**: Claude Code (owner's session; delegated agent, Opus 5.5)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-6
+- **Artifact**: A-1.2 `libunity.so` (SHA-256 `7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); A-1.1 `global-metadata.dat`
+- **Method**: As E-0510, plus `CODPostEffectChain.Update` `0x9a301a0`–`0x9a30b68`, `ShouldUseAutoExposureInCurrentQuality` `0x9a3add0`, `SceneSetting.GetExposureScale` `0x99660c0`–`0x99664d4`, `SetUseFixExposure` `0x9a3b698`, `ConvertEV2Mul` `0x9a3aa48`. `scripts/autoexposure_flag_trace.py --selftest`, `setting_aex_latch.py --selftest`, `ae_scene_writers.py --selftest` and `exposure_offset_trace.py` all re-run OK on this A-1.2.
+- **Observation**: read in the code, by address:
+  - `Update` writes `isCSAE = bit 9 of ([+0x1a8] & [+0x1b0])` to `+0xd8` (`0x9a3042c`). At `0x9a306bc` it branches on `+0xd8`. If set, it calls `UpdateCSAEParam(profile.+0x78)` (`0x9a30a08`) and `UpdateCSAE_Debug` (`0x9a30a1c`), then jumps past the CPU call. If clear, it calls `UpdateAutoExposure(this, profile.+0x28, dirty)` (`0x9a30aa0`, `dirty` = `+0x1a2`). The profile is `get_LerpProfile()` (`0x998bd18`) when a lerp instance (`+0xe0`) has `rate ≠ 1`, else its `TargetProfile`, else `m_Profile` (`+0xd0`).
+  - `UpdateAutoExposure` calls `SetExposureParam(setting, smooth = 1)` only when `setting.m_UseAutoExposure` (`+0x2c`) or `dirty` is set, and stores the result to `chain+0x2c0`.
+  - `ShouldUseAutoExposureInCurrentQuality` = `[chain+0xec] > 4` (`cmp w8,#4; cset gt`, `0x9a3ade4`), after a hotfix check. E-0217 gives the rest of the condition: the profile's `CSAEConfig` byte `+0x10` and `DeviceFitForComputeShader`.
+  - `GetExposureScale` (game copy `0x99660c0`) checks in this order:
+    1. `m_UseAutoExposure` && (no `SceneSetting` instance, or `+0xac` set): `CopyFromSetting` and `PerFrameUpdateAutoEv` (light-probe meter, E-0226).
+    2. Else `CODPostEffectChain` static `+0xb9`: `ConvertEV2Mul(static +0xbc)` = `1/(f(EV)·1.2)` (`.rodata 0x3bdc64`; `f` is a native call at `0xf040980` outside `il2cpp`, read as `2^EV` by E-0466).
+    3. Else `useRealCameraParameter` (`+0x1c`): `CalculateExposureParam(+0x20, +0x24, +0x28)`.
+    4. Else `Exp2(exposureEV +0x14)`.
+  - Static `+0xb9`/`+0xbc` are written only by `SetUseFixExposure` (`0x9a3b698`). Its direct callers are `BRRadiationZoneMgr.TickBRGroupAFixExposure`/`Clear…Lock`, `DMZRBIRadiationZoneMgr.TickRBIGroupAFixExposure`/`Clear…Lock`, `StartAircraft_CutScene.TryEnableCutsceneFixExposure`/`EndCutsceneFixExposureLifecycle`, DMZ evacuation callbacks, timeline `ProcessFrame`/`OnPlayableDestroy`/`OnTimelineStopped`, and `OnExitMatch`. `UpdateCSAEParam` also reads the same static (`0x9a32f0c`–`0x9a32f30`).
+- **Location**: A-1.2 `0x9a3042c`, `0x9a306bc`, `0x9a30a00`–`0x9a30aa4`, `0x9a33a24`, `0x9a3add0`, `0x99660c0`–`0x99664c4`, `0x9a3aa48`, `0x9a3b698`
+- **Excerpt**:
+  ```
+  9a306bc  ldrb  w9, [x19, #0xd8]    ; isCSAE
+  9a306c4  cbz   w9, #0x9a30758      ; 0 -> CPU branch
+  9a30a08  bl    #0x9a3257c          ; UpdateCSAEParam(profile.CSAEConfig)
+  9a30a20  b     #0x9a30aa4          ; skip CPU call
+  9a30a90  ldr   x1, [x0, #0x28]     ; profile.Exposure
+  9a30aa0  bl    #0x9a33a24          ; UpdateAutoExposure
+  9a3ade4  ldr   w8, [x0, #0xec]     ; mDeviceLevel
+  9a3adec  cset  w0, gt              ; > 4
+  ```
+- **Interpretation**: (a) The gate is per frame and has three parts: the quality index (`mDeviceLevel ≥ 5`), the bound profile's `CSAEConfig.enabled` byte (per map, from data, E-0221/E-0223), and device compute support. There is no per-map code table. The CPU path is the fallback whenever any part fails, and `SetExposureParam` re-checks `isCSAE` (E-0510), so the two paths never both write `_CameraExposure` in one frame. On the 1..6 `SystemSetting` scale (E-0097), Low is 2, so Low can never run CSAE. Whether the UI's MAX is index 5 or 6 doesn't matter, because both are > 4. That UI-to-index mapping comes from E-0097/E-0480 and was not re-read here. So on MAX, CSAE runs only on the 10 profiles E-0223 lists (none of them a BR Graphic Style) and only on a compute-capable GPU. Everywhere else MAX uses the same CPU path as Low. Open: on Low, `Update` returns early at `0x9a3039c` if `mUberMat` (`+0x490`) is null, and its writer was not found on plain pages. So it isn't shown here that the per-frame `UpdateAutoExposure` call happens on the one-pass tier. The other per-frame callers in E-0510 (e.g. `TriggerTicker.Lerp`) are possible routes.
+- **Relates to**: Q-2, Q-6; E-0096, E-0097, E-0102, E-0187, E-0217, E-0221, E-0223, E-0226, E-0233, E-0440, E-0466, E-0480; T-44
+
+### E-0512: The only exposure offsets on the CPU path are the auto-mode `neutralGrey` factor, the `max(·, 0.1)` floor and OB/free-view clamp, a scripted fixed-EV override, and the Annihilator's `_ExposueOffsetValue = −0.3`; the CSAE path uploads its own per-profile scalar, plus speeds × `CalcSpeedScaler` × `deltaTime`
+- **Date**: 2026-12-03
+- **Contributor**: Claude Code (owner's session; delegated agent, Opus 5.5)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2
+- **Artifact**: A-1.2 `libunity.so` (SHA-256 `7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`)
+- **Method**: As E-0511; `UpdateCSAEParam` `0x9a3257c`–`0x9a33848` and `CalcSpeedScaler` `0x9a3af1c` disassembled. `scripts/exposure_offset_trace.py` re-run.
+- **Observation**: CPU path:
+  - `exposure_offset_trace.py` re-confirms that `_ExposueOffsetValue` is written only by `WeaponFireComponent_Annihilator` (−0.3 on activate, 0.0 on deactivate).
+  - The `neutralGrey` multiply in auto mode (E-0226) and the `max(scale, 0.1)` floor and `ClampMatchOBAndFreeViewExposure` (E-0187) sit inside `CalcExposureParam`, before the ease in E-0510.
+  - The scripted override is E-0511's `SetUseFixExposure` static.
+  CSAE path:
+  - `CalcSpeedScaler` returns 1.0 unless hotfixed (`0x9a3af30`).
+  - `UpdateCSAEParam` multiplies the `d` pair at `CSAEConfig+0x2c` by that scaler. It loads the float at `+0x28` and `Time.get_deltaTime` (resolver `0x3bceafc`, the same one used by `Time.get_deltaTime` `0xaa7b2fc`). It sends these with one vector upload (`0x9a32fe8`, ID `ShaderIDs[+0x3fc]`).
+  - When the fixed-EV static `+0xb9` is set, it also uploads `+0xbc` (`0x9a32f30`).
+  - It writes the literals `−10.0` and `20.0` (`0x9a32dc0`, `0x9a32e10`), which match E-0480's `[−10, +20]` EV histogram range.
+- **Location**: A-1.2 `0x9a32dc0`, `0x9a32e10`, `0x9a32f0c`–`0x9a32ffc`, `0x9a3af1c`; `exposure_offset_trace.py` sites `0x69b3a94`, `0x69b40a8`
+- **Interpretation**: In ordinary play neither path adds an exposure compensation term between the meter and `_CameraExposure`. The −0.3 offset applies only while the Annihilator is active. `+0x28`/`+0x2c`/`+0x30` are most likely `compensation`/`speedDown`/`speedUp`, by the declaration order E-0221 lists after `minEV`/`maxEV` and the `+0x10` enable byte. That labelling is inferred, not read from the field-offset table, which is why this entry is L2. How the compute shader applies them (its ease and how the compensation enters) was not read.
+- **Relates to**: Q-2; E-0050, E-0187, E-0208, E-0221, E-0226, E-0480; T-52
+
+### E-0513: For the owner's GT50 tunnel exit, the code predicts the same CPU path on Low and, unless the map's profile enables CSAE, on MAX too; with one shared profile speed that fits E-0440's similar τ (0.69 vs 0.60 s), but the code does not fix E or τ numerically
+- **Date**: 2026-12-03
+- **Contributor**: Claude Code (owner's session; delegated agent, Opus 5.5)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: A-1.2 `libunity.so` (SHA-256 `7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`) via E-0510/E-0511; E-0439/E-0440 clips
+- **Method**: Reasoning from E-0510/E-0511 and E-0223 against E-0440's measurements. No profile data were read: the packs were not decoded in this pass.
+- **Observation**: Low (index 2): CSAE is impossible, so `_CameraExposure` comes from `GetExposureScale` with the E-0510 ease. MAX: CSAE runs only if the map's bound profile has `CSAEConfig.enabled = 1`. E-0223 lists 10 such profiles, all with names: BR_City4K `_OUT_Event`/`_OUT_Verdansk`, MP NukeTown BO6, FiringRange BO4 `NEW_OUT`, TrainingGround, Zoo `_OUT` and 3 lobbies. E-0439 doesn't name the map ("WAREHOUSE No. 4", "TRAIL AT CONTAINER", "CLEARING AREA").
+- **Interpretation**: (d) What the code predicts, and what it can't:
+  - **Same path on both tiers.** If the map's profile is not one of E-0223's ten, both tiers run the identical CPU path from one profile. Both then ease with the same `+0x3c` speed, so τ ≈ 1/k on both tiers. E-0440's τ 0.69 s (Low) and 0.60 s (MAX) differ by about 14 %, within what a fit on hand-held footage plausibly moves. That would need `k ≈ 1.4–1.7 s⁻¹` in the profile (unread).
+  - **Probe-meter target.** The CPU auto target comes from a light probe ahead of the camera (E-0226), so the tunnel exit is a stepped target followed by an exponential ease. That matches E-0440's single-exponential fit.
+  - **The 27.5 % vs 31.7 % depth.** The CPU path gives no code reason for this tier difference. The tone shoulder and HDR-versus-one-pass differences (E-0096, E-0102) are candidates, not tested.
+  - **Not determined by code.** Absolute E on either tier needs `m_UseAutoExposure`, `neutralGrey`, `min/maxDynamicEv`, the curve, `exposureEV` and the speeds from the map's profile, plus the probe SH at the observe point. None of these are in code.
+  - **If the map is CSAE-enabled.** Then MAX uses the GPU histogram path with the profile's CSAE speeds, and the similar τ on the two tiers would be a coincidence of data.
+  - **Next steps.**
+    1. Identify the map.
+    2. Read its profile's Exposure words 34–64 and CSAE words 166+ (E-0221 layout).
+    3. Close the open `mUberMat` early-return question for the one-pass tier (E-0511).
+- **Relates to**: Q-6; E-0096, E-0102, E-0221, E-0223, E-0226, E-0439, E-0440, E-0510, E-0511
