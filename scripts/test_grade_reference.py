@@ -400,9 +400,12 @@ class ShaderFormTests(unittest.TestCase):
         self.assertAlmostEqual(G.aces_curve((0.18,))[0], 0.2668989, places=5)
 
     def test_aces_clamps_at_white_point_plus_epsilon(self):
+        # SetACESParam uploads 50 + 0.001f (E-0166); the Uber text adds 0.00100000005 again
+        # before the min() (E-0494), so the clamp sits at float32(50.001f + 0.001f).
         out = G.aces_curve((100.0,))
-        top = G.aces_curve((50.001,))
+        top = G.aces_curve((G.f32(G.f32(50.0 + G.f32(0.001)) + G.f32(0.001)),))
         self.assertEqual(out, top)
+        self.assertNotEqual(out, G.aces_curve((50.001,)))
 
     def test_inverse_aces_round_trips(self):
         for lin in (0.0, 0.001, 0.05, 0.18, 0.5, 1.0, 4.0):
@@ -410,9 +413,19 @@ class ShaderFormTests(unittest.TestCase):
             self.assertAlmostEqual(G.inverse_aces(y), lin, places=4, msg=str(lin))
 
     def test_encode_is_gamma_2_2_not_piecewise_srgb(self):
-        # E-0224: no sRGB surface on GLES3/Vulkan, so the only encode is pow(x, 1/2.2)
+        # E-0224: no sRGB surface on GLES3/Vulkan, so the only encode is the shader's power.
         self.assertAlmostEqual(G.encode((0.5,))[0], 0.5 ** G.PARAMS["inv_gamma"]["value"],
                                places=7)
+
+    def test_encode_exponent_is_the_shader_literal_not_one_over_2_2(self):
+        # E-0494: every Uber grade program writes `* 0.45449999`, which HLSLcc's %.9g makes
+        # float32(0.4545) = 0x3ee8b439; float32(1/2.2) = 0x3ee8ba2f would print 0.454545468.
+        self.assertEqual(G.u32(G.PARAMS["inv_gamma"]["value"]), 0x3EE8B439)
+        self.assertEqual("%.9g" % G.f32(0.4545), "0.45449999")
+        self.assertEqual("%.9g" % G.f32(1.0 / 2.2), "0.454545468")
+        # 16 float32 steps apart, and the shader's constant gives the brighter encode
+        self.assertEqual(G.u32(G.f32(1.0 / 2.2)) - G.u32(G.f32(0.4545)), 0x3EE8BA2F - 0x3EE8B439)
+        self.assertGreater(G.encode((0.11,))[0], G.f32(G.f32(0.11) ** G.f32(1.0 / 2.2)))
         self.assertNotAlmostEqual(G.encode((0.05,))[0], 1.055 * 0.05 ** (1 / 2.4) - 0.055,
                                   places=3)
 

@@ -21,17 +21,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import grade_reference as grade  # noqa: E402
 
 PIXEL = (0.4, 0.4, 0.4)  # synthetic scene-linear mid-grey; default Range selects Midtones
+# Display vectors follow the shader's encode exponent float32(0.4545) (E-0494); with float32(1/2.2)
+# they were (0.5621519089, 0.5991906524, 0.6105127931) and (0.8234657645, 0.8773608804,
+# 0.8827433586). The pre-ACES lanes moved by under 2e-7 with the fmadd-order white balance (E-0495).
 CASES = (
     # A >1 HSV saturation produces a negative red key lane at the 180-degree sector.
     ("tint_1500_hue_500", 500, 1500,
      (-0.5, 1.0, 1.0),
-     (-0.1143251881, 0.2157001942, 0.2247153819),
-     (0.5621519089, 0.5991906524, 0.6105127931)),
+     (-0.1143251881, 0.2157001793, 0.2247153521),
+     (0.5621842742, 0.5992212892, 0.6105428934)),
     # A negative Tint is accepted and extrapolates beyond white in the HSV conversion.
     ("tint_minus500_hue_0", 0, -500,
      (1.0, 1.5, 1.5),
-     (0.5599135756, 0.7923021317, 0.8254163861),
-     (0.8234657645, 0.8773608804, 0.8827433586)),
+     (0.5599135756, 0.7923022509, 0.8254163861),
+     (0.8234817386, 0.8773723245, 0.8827543855)),
 )
 
 

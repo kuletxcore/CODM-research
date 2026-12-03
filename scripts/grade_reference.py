@@ -9,7 +9,7 @@ caller can print it.
 
 The pipeline, in the order the game applies it (see docs/GRADE_REFERENCE.md for the citations):
 
-    display pixel (gamma 2.2)  --^2.2-->  scene-linear rgb
+    display pixel  --^(1/0.4545f), inverse ACES-->  scene-linear rgb
     L      = Rec.709 luma(rgb)
     w1     = saturate(L*keyLerp.x + keyLerp.y)      # dark -> mid
     w2     = saturate(L*keyLerp.z + keyLerp.w)      # mid -> bright
@@ -17,10 +17,14 @@ The pipeline, in the order the game applies it (see docs/GRADE_REFERENCE.md for 
     rgb    = lerp(L, rgb, key.w)                    # saturation first
     rgb    = key.rgb * rgb                          # tint + brightness
     rgb    = max(exposure, 0) * rgb
-    rgb    = min(rgb, whitePoint + 0.001)
+    rgb    = min(rgb, (whitePoint + 0.001) + 0.001) # CPU upload adds one, the shader another
     pack   = stored_aces * 0.14  # CPU upload, E-0056
     rgb    = max(rgb*(pack.x*rgb + pack.y) / (rgb*(pack.z*rgb + pack.w) + 0.14), 1e-4)
-    display = rgb ** 0.45454547                     # float32 1/2.2, E-0166
+    display = exp2(log2(rgb) * 0.4545f)             # the shader literal 0.45449999, E-0494
+
+On a phone GPU the shader runs every one of these lines in mediump (E-0494), i.e. binary16
+on Mali/Adreno; this module is the float32 reading. scripts/uber_precision_model.py measures
+the difference (E-0496).
 
 That is the whole grade. There is no LUT (E-0050) and no second encode (E-0224).
 
@@ -35,6 +39,7 @@ import json
 import math
 import re
 import struct
+from fractions import Fraction
 import sys
 
 # --------------------------------------------------------------------------------------------
@@ -69,20 +74,21 @@ PARAMS: dict[str, dict] = {
     "white_point_epsilon": {
         "value": 0.001,
         "hex": "0x3a83126f",
-        "source": "A-1.10 .rodata 0x003beb78, fadd-ed onto whitePoint in SetACESParam",
+        "source": "A-1.10 .rodata 0x003beb78, fadd-ed onto whitePoint in SetACESParam; the Uber "
+                  "text adds its own 0.00100000005 to _aces_whitePoint_scalar again (E-0494)",
         "level": "L3",
         "cites": "E-0166",
     },
     "inv_gamma": {
-        "value": 0.4545454680919647,
-        "hex": "0x3ee8ba2f",
-        "source": "A-1.10 .rodata 0x003bdd38 (exact float32 1/2.2), used by the Uber encode",
+        "value": 0.45449998974800110,
+        "hex": "0x3ee8b439",
+        "source": "CODM/PostEffect/Uber (A-1.4 path ID 26), all 448 GLES3 grade programs: "
+                  "exp2(log2(y) * 0.45449999). HLSLcc prints float32 immediates with %.9g "
+                  "(0.140000001 = 0.14f in the same block), so the literal is float32(0.4545)",
         "level": "L3",
-        "cites": "E-0166 (address), E-0051 (shader form). The consumer on this path is L2: "
-                 "E-0166 records that the reader was not traced, and E-0224 fixes the transfer "
-                 "as gamma 2.2 by excluding an sRGB surface. A 0.4545f literal "
-                 "(0x3ee8b439) occurs 0 times in A-1, so the shader's 0.45449999 is a "
-                 "6-significant-digit decimal spelling of 1/2.2, not a different constant.",
+        "cites": "E-0494 (shader text; corrects the E-0051/E-0166/E-0168/E-0285 reading that the "
+                 "encode uses .rodata 0x3bdd38 = float32 1/2.2 = 0x3ee8ba2f, which is a CPU-side "
+                 "constant of Unity's LinearToGammaSpaceExact, E-0471 on PR #244)",
     },
     "luma709": {
         "value": (0.212500006, 0.715399981, 0.0720999986),
@@ -125,7 +131,7 @@ PARAMS: dict[str, dict] = {
         "cites": "E-0044, E-0163; the value itself is prefab data, L1 per issue #53",
     },
     "display_transfer": {
-        "value": "gamma 2.2 (x**2.2 in, x**(1/2.2) out)",
+        "value": "pure power (x**(1/0.4545f) in, exp2(log2(x)*0.4545f) out), about gamma 2.2",
         "source": "no EGL_GL_COLORSPACE_KHR / no VK sRGB swapchain format on the SDR path",
         "level": "L2",
         "cites": "E-0213 (linear in), E-0224 (gamma 2.2 out), E-0215 (RT branch cancels)",
@@ -160,6 +166,35 @@ def u32(x: float) -> int:
     return struct.unpack("<I", struct.pack("<f", f32(x)))[0]
 
 
+def _f32_neighbours(y: float):
+    bits = struct.unpack("<I", struct.pack("<f", y))[0]
+    out = [y]
+    for nb in (bits - 1, bits + 1):
+        if 0 <= nb <= 0xFFFFFFFF:
+            v = struct.unpack("<f", struct.pack("<I", nb))[0]
+            if v == v and abs(v) != math.inf:
+                out.append(v)
+    return out
+
+
+def round_f32_exact(q) -> float:
+    """Round an exact rational to the nearest float32, ties to even (no double-rounding)."""
+    y = f32(float(q))
+    best = None
+    for v in _f32_neighbours(y):
+        d = abs(Fraction(v) - q)
+        even = struct.unpack("<I", struct.pack("<f", v))[0] & 1 == 0
+        key = (d, not even)
+        if best is None or key < best[0]:
+            best = (key, v)
+    return best[1]
+
+
+def fma32(a: float, b: float, c: float) -> float:
+    """AArch64 `fmadd s, s, s, s`: a*b + c with a single float32 rounding (E-0495)."""
+    return round_f32_exact(Fraction(a) * Fraction(b) + Fraction(c))
+
+
 def _sat(x: float) -> float:
     return 0.0 if x < 0.0 else 1.0 if x > 1.0 else x
 
@@ -174,11 +209,14 @@ def luma709(rgb) -> float:
 
 
 def luma601(rgb) -> float:
-    """A-1/A-2: multiply green first, then a fused red add and a fused blue add."""
+    """A-1/A-2: multiply green first, then a fused red add and a fused blue add.
+
+    `fmul s1, g, 0.587; fmadd s1, r, 0.299, s1; fmadd s1, b, 0.114, s1` in both
+    GetRuntimeKeyValue (0x9983720) and ApplyMasterOnRuntimeData (0x998337c), E-0495.
+    """
     kr, kg, kb = PARAMS["luma601"]["value"]
     r, g, b = rgb
-    rg = f32(kr * r + f32(kg * g))
-    return f32(kb * b + rg)
+    return fma32(b, kb, fma32(r, kr, f32(g * kg)))
 
 
 def band_tint_rgb(col):
@@ -420,6 +458,21 @@ def white_balance_temperature(t, balance_point=6500.0, max_kelvin=15000.0):
     return f32(f32(f32(f32(k0 - t) / f32(kmax - k0)) * k0) + k0)
 
 
+# The 23 float32 coefficients of CorrelatedColorTemperatureToRGB, with the .rodata address each
+# `ldr s` reads in A-1.10 (E-0209, re-read by disassembly in E-0495). Stored as float32 values.
+_CCT = {k: f32(v) for k, v in {
+    "split": 6.57,                                                    # 0x3be0e0
+    "g0": -399.809, "g1": 414.271, "g2": 111.543,                     # 0x3bdf70 0x3bd7ec 0x3bdd48
+    "gd0": 2779.24, "gd1": 164.143, "gd2": 84.7356,                   # 0x3bd8dc 0x3be3d0 0x3bd740
+    "r0": 1.35651, "r1": 0.216422, "r2": 0.000633715,                 # 0x3bea50 0x3bde08 0x3be3c8
+    "rd0": -3.24223, "rd1": 0.918711,                                 # 0x3bdf6c 0x3be1a8
+    "G0": 1370.38, "G1": 734.616, "G2": 0.689955,                     # 0x3be3cc 0x3be274 0x3bd6a0
+    "Gd0": -4625.69, "Gd1": 1699.87,                                  # 0x3be334 0x3bdd44
+    "b0": 348.963, "b1": -523.53, "b2": 183.62,                       # 0x3bdecc 0x3be1ac 0x3bd7f0
+    "bd0": 2848.82, "bd1": -214.52, "bd2": 78.8614,                   # 0x3bd7f4 0x3be7bc 0x3bec44
+}.items()}
+
+
 def cct_to_rgb(kelvin: float):
     """A-1.10's native CorrelatedColorTemperatureToRGB fit, re-implemented in float32 (E-0209).
 
@@ -431,24 +484,26 @@ def cct_to_rgb(kelvin: float):
     changes the white-balance vector bitwise at 6434 of 15001 temperatures, none published.
     """
     K = f32(kelvin)
+    # 0x348e2b4..0x348e440 (E-0495): fcsel min(K, 40000); t = K/1000 unless K < 1000;
+    # t2 = fmul(t, t); every polynomial is two `fmadd`s on float32 coefficients loaded from
+    # .rodata (one rounding each), numerator and denominator are divided once.
     if K > 40000.0:
         K = f32(40000.0)
-    t = f32(1.0) if K < 1000.0 else f32(K / 1000.0)
-    # Every step is rounded to float32 on its own: the hardware does an `fmadd` per coefficient,
-    # and folding the polynomial in float64 before rounding once moves the last ULP (E-0303).
+    t = f32(1.0) if f32(kelvin) < 1000.0 else f32(K / 1000.0)
     t2 = f32(t * t)
-    if t < f32(6.57):
+    c = _CCT
+    if t < c["split"]:
         r = f32(1.0)
-        g = f32(f32(f32(-399.809 + f32(414.271 * t)) + f32(111.543 * t2)) /
-                f32(f32(2779.24 + f32(164.143 * t)) + f32(84.7356 * t2)))
-        b = f32(f32(f32(348.963 - f32(523.53 * t)) + f32(183.62 * t2)) /
-                f32(f32(2848.82 - f32(214.52 * t)) + f32(78.8614 * t2)))
+        g = f32(fma32(t2, c["g2"], fma32(t, c["g1"], c["g0"])) /
+                fma32(t2, c["gd2"], fma32(t, c["gd1"], c["gd0"])))
     else:
-        r = f32(f32(f32(1.35651 + f32(0.216422 * t)) + f32(0.000633715 * t2)) /
-                f32(-3.24223 + f32(0.918711 * t)))
-        g = f32(f32(f32(1370.38 + f32(734.616 * t)) + f32(0.689955 * t2)) /
-                f32(-4625.69 + f32(1699.87 * t)))
+        r = f32(fma32(t2, c["r2"], fma32(t, c["r1"], c["r0"])) / fma32(t, c["rd1"], c["rd0"]))
+        g = f32(fma32(t2, c["G2"], fma32(t, c["G1"], c["G0"])) / fma32(t, c["Gd1"], c["Gd0"]))
+    if t > c["split"]:
         b = f32(1.0)
+    else:
+        b = f32(fma32(t2, c["b2"], fma32(t, c["b1"], c["b0"])) /
+                fma32(t2, c["bd2"], fma32(t, c["bd1"], c["bd0"])))
     out = []
     for c in (r, g, b):
         if c != c:
@@ -487,15 +542,18 @@ def white_balance(temperature=SHIPPED_TEMPERATURE):
 def apply_master(key, master_key, wb):
     """BCGSColorGradingSetting.ApplyMasterOnRuntimeData: fold Simple + white balance into a zone.
 
-    E-0178: Simple is a frame-wide factor on RGB; its saturation offset cancels in
-    the deltas in real arithmetic (not necessarily bit-for-bit in float32). Each key's own
-    `(1 + brightness)` is applied here, once (E-0046 steps 2-3). The alpha lane is
-    `zone.sat + simple.sat - 1` (saturations add around the neutral 1, E-0046).
+    Operation order as disassembled (E-0495): GetRuntimeKeyValue (0x9983720) first makes the
+    band's runtime colour `(1 + bri) * col`; ApplyMasterOnRuntimeData (0x998337c) then builds
+    `((wb * master.col) * (1 + master.bri))` per channel and multiplies the band colour by it.
+    The alpha lane is `zone.sat + (simple.sat - 1)` (E-0046), with no post-fold clamp (E-0327).
+    Float32 multiplication is not associative, so the order decides the last bit of each key.
     """
     col, bri, sat = key
     m_col, m_bri, m_sat = master_key
-    gain = f32(f32(1.0 + bri) * f32(1.0 + m_bri))
-    out_rgb = tuple(f32(f32(f32(col[i] * gain) * m_col[i]) * wb[i]) for i in range(3))
+    gain = f32(1.0 + bri)                              # fadd s4, bri, #1.0
+    m_gain = f32(m_bri + 1.0)                          # fadd s3, m.bri, #1.0
+    out_rgb = tuple(f32(f32(gain * col[i]) * f32(f32(wb[i] * m_col[i]) * m_gain))
+                    for i in range(3))
     out_sat = f32(sat + f32(m_sat - 1.0))  # no post-fold clamp (E-0327)
     return out_rgb, out_sat
 
@@ -536,14 +594,15 @@ def aces_curve(rgb, aces=None, scale=None, white_point=None, epsilon=None):
     epsilon = epsilon if epsilon is not None else P["white_point_epsilon"]["value"]
     # aces contains stored profile fields, not the uploaded shader uniform (E-0056).
     pack = tuple(f32(f32(v) * f32(scale)) for v in aces)
-    top = f32(white_point + epsilon)
+    # SetACESParam uploads whitePoint + 0.001f; the shader adds 0.00100000005 again (E-0494).
+    top = f32(f32(f32(white_point) + f32(epsilon)) + f32(0.001))
     out = []
     for x in rgb:
         x = f32(x)
         if x > top:
             x = top
         num = f32(x * f32(f32(pack[0] * x) + pack[1]))
-        den = f32(f32(f32(x * f32(f32(pack[2] * x) + pack[3]))) + scale)
+        den = f32(f32(f32(x * f32(f32(pack[2] * x) + pack[3]))) + f32(scale))  # 0.140000001
         y = f32(num / den) if den != 0.0 else 0.0
         if y < f32(1e-4):
             y = f32(1e-4)
@@ -555,7 +614,10 @@ def grade_linear(rgb, uniforms, exposure: float = 1.0):
     """Grade one *scene-linear* pixel. Returns linear light, before the display encode."""
     key0, key1, key2, lerp = uniforms
     r, g, b = (f32(c) for c in rgb)
-    L = f32(luma709((r, g, b)))
+    # dot(rgb, (0.212500006, 0.715399981, 0.0720999986)) with each product and sum rounded to
+    # float32, the same reading as tools/webapp/grade.mjs and Filter Lab (E-0497)
+    k = tuple(f32(v) for v in PARAMS["luma709"]["value"])
+    L = f32(f32(f32(r * k[0]) + f32(g * k[1])) + f32(b * k[2]))
     w1 = _sat(f32(f32(L * lerp[0]) + lerp[1]))
     w2 = _sat(f32(f32(L * lerp[2]) + lerp[3]))
     k = [f32(f32(key0[i] + f32(key1[i] * w1)) + f32(key2[i] * w2)) for i in range(4)]
@@ -571,13 +633,17 @@ def grade_linear(rgb, uniforms, exposure: float = 1.0):
 
 
 def encode(linear):
-    """The display transfer: x ** (1/2.2) with the float32 constant, not piecewise sRGB."""
+    """The display transfer as the shader writes it: exp2(log2(y) * 0.4545f) (E-0494).
+
+    Not piecewise sRGB, and not float32(1/2.2): the exponent is the float32 literal 0.4545.
+    """
     g = PARAMS["inv_gamma"]["value"]
-    return tuple(f32(f32(c) ** g) for c in linear)
+    return tuple(f32(2.0 ** f32(f32(math.log2(f32(c))) * g)) if f32(c) > 0.0 else 0.0
+                 for c in linear)
 
 
 def decode(display):
-    """Display value -> scene-linear light: x ** 2.2 (E-0213 input, E-0224 output)."""
+    """Display value -> tone-mapped linear value: x ** (1 / 0.4545f), encode's inverse."""
     g = PARAMS["inv_gamma"]["value"]
     return tuple(f32(f32(c) ** f32(1.0 / g)) for c in display)
 
