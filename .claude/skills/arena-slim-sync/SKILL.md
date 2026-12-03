@@ -27,7 +27,7 @@ git ls-tree -r -l origin/claude/compassionate-lamport-voqpq1 \
   > drop.txt
 git rm -q --cached --pathspec-from-file=drop.txt
 git checkout-index -a -f && git clean -fdq
-grep -vE '^\| \*\*(Managed Agents cloud sandbox|DietCode|ScaleDown)\*\*' AGENTS.md > AGENTS.md.tmp && mv AGENTS.md.tmp AGENTS.md && git add AGENTS.md
+grep -vE '^\| \*\*(Managed Agents cloud sandbox|DietCode|ScaleDown[^*]*)\*\*' AGENTS.md > AGENTS.md.tmp && mv AGENTS.md.tmp AGENTS.md && git add AGENTS.md
 ```
 
 Then commit with the message "arena-slim: sync with PR #109 head (<sha>), minus asset-pack chunks, large media and Claude-only files" plus the attribution trailer, and push with `git push origin HEAD:arena-slim`.
