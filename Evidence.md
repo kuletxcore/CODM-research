@@ -9844,7 +9844,33 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Interpretation**: An exposure change through ACES scales; it cannot lift darks while dimming mids, and a black or flare offset adds nothing, so the Simple→Advanced neutral gap is a different tone or contrast change tied to the mode or the moment, about 3× the noise floor. E-0544's bin-0 lift (+5 to +11) is the same size and most likely the same cause, not the Midtones ramp. Unexplained; for static-image matching it acts as a per-capture tone offset that Filter Lab cannot know from the code.
 - **Relates to**: E-0541, E-0544, E-0546
 
-### E-0551: Shadows red with no red cast is what the model predicts: at Range 30/300 the red Shadows key acts only below linear luma ~0.03, and bins 40–150 follow the mid key
+### E-0551: The shipped Vulkan Uber grade fragment, run unchanged on Mesa lavapipe, reproduces the float32 model and the T-107 golden vectors to within 2.4e-7 (0 8-bit levels) on all 52 codes × 39 inputs, and its neutral round trip is exact for every source byte ≥ 4
+- **Date**: 2026-12-04
+- **Contributor**: Grok (CODM research bot, owner's request T-114)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2/Q-3; T-114. Does the shader itself, executed by a real Vulkan implementation, compute what `scripts/uber_precision_model.py` says it does?
+- **Artifact**: A-1.4 → `CODM/PostEffect/Uber` path 26 (SHA-256 `c2d0d8959a15505d8be8baa8dd57b3b1b17beebe5281591126ab5c5fb972ac68`, as E-0500), Vulkan program 0 (no keywords) fragment snippet, decoded SPIR-V SHA-256 `060a136fbe4440eacba13decd5536fad216c0d00b5cf82dee079f2d4119ae3f2` (git-ignored `workspace/uber/spirv/prog0000.spv`, never committed). Golden vectors: `workspace/t107/golden.json` from `scripts/make_golden.py` (SHA-256 `701284ba4b505629d03724183db2fa38e8fcf47050181e450f4bc93056c9e682`, identical at `9169f84` and `51ec48f`). Harness: `scripts/t114_vk_harness.c`, `scripts/t114_gpu_check.py` (no game bytes).
+- **Method**: `scripts/assemble_apk.sh --packs`, `scripts/setup_smolv.sh`, `scripts/setup_decoders.sh pyooz`, then `scripts/spirv_grade_oracle.py --extract` (E-0500's SZSK[1] + SMOL-V path; 448 grade fragments). `spirv-val` accepts program 0; `spirv-dis` and `spirv-cross` views read locally only. Tools (Debian 13 packages): glslang-tools 15.1.0+1.4.309.0, spirv-tools 2025.1~rc1, spirv-cross 2021.01.15+1.4.304.1, libvulkan1 1.4.309.0, mesa-vulkan-drivers 25.0.7 (llvmpipe, LLVM 19.1.7, Vulkan 1.4.305), gcc 14.2. The harness draws a full-screen triangle (its own GLSL vertex stage) into an N×1 target, the game fragment module bound unmodified (set 0 binding 0 = scene texture, RGBA32F, nearest, one texel per input; set 1 binding 0 = the 13-member std140 block at the module's own offsets, names from the GLES3 twin as in `spirv_grade_oracle.bind_names`). Uniforms per code: key0/key1Delta/key2Delta/keyLerpData from golden.json (`grade_reference.uniforms_from_code`; `scripts/bcgs_uniforms.py` re-run on A-1, all asserts ok), `_aces_pack` and white point from `uber_precision_model.shader_uniforms`, exposure 1, offset 0, one-pass toggle 0, vignette opacity 0. Each code is rendered to an RGBA32F target and to an R8G8B8A8_UNORM target and compared with golden `display`/`out8` and with `uber_block` f32 (unfused and fused). Neutral identity: per-channel f64 bisection of the neutral model gives the input for each byte 0–255, rendered to UNORM8. Controls: `_OnePassToggle = 1` returns the input exactly; exposure 1.5 moves outputs by up to 0.112; swapping key1Delta/key2Delta on `random-07` moves 8-bit output by up to 37 levels. Two runs gave byte-identical output. Nothing was fitted or tuned.
+- **Observation**: All 2,028 cases × 3 channels: no NaN; max \|GPU − golden display\| 2.38e-7 (in-range outputs 1.79e-7); 4,337 of 6,084 channel values are not bit-identical, all within 2 ulp. 8-bit: 0 levels from golden `out8` on both the UNORM8 target and the rounded float target, for every code. Per-code float maxima 1.86e-9 (`s-bri--1000`) to 2.38e-7 (`random-07`, `random-08`, `random-11`); vs the fused f32 model up to 9.54e-7 (`random-01`). Neutral: \|Δ\| 0 on R, G and B for every source byte ≥ 4; bytes 0/1/2/3 return +4/+3/+2/+1 on all channels. Program 0's instruction sequence is the one `uber_precision_model.py` lines 135–142 and the rest of `uber_block` transcribe: `OpDot` with the Rec.709 constants, `FMul`/`FAdd` by keyLerpData.xz/.yw, `FClamp` 0–1, the two key mixes, then saturation, key multiply, exposure, white-point `FMin`, ACES, `FMax` floor, `Log2`/`FMul`/`Exp2`.
+- **Excerpt** (`scripts/t114_gpu_check.py` summary, run on `51ec48f`):
+  ```
+  "device": "device=llvmpipe (LLVM 19.1.7, 256 bits) driver=llvmpipe info=Mesa 25.0.7-2+deb13u1 (LLVM 19.1.7) api=1.4.305 type=4",
+  "cases": 52,
+  "inputs_per_case": 39,
+  "nan_total": 0,
+  "max_float_vs_golden": 2.384185791015625e-07,
+  "max_float_vs_model_unfused": 2.384185791015625e-07,
+  "max_float_vs_model_fused": 9.5367431640625e-07,
+  "max_8bit_round_vs_golden": 0,
+  "max_8bit_unorm_vs_golden": 0,
+  "max_abs_delta_bytes_ge4_UNORM8": 0,
+  "pass": true
+  ```
+- **Interpretation**: An independent executor (a conformant Vulkan driver compiling the shipped SPIR-V) agrees with the research float32 model to rounding noise, so the model is a faithful transcription of the Uber grade block at float32, and E-0546's floor at bytes 0–3 is a property of the shader. Limits: llvmpipe evaluates everything in float32 and ignores `RelaxedPrecision`, so this says nothing about binary16 evaluation on phone GPUs (E-0496 stays a model); only program 0 was run (not the highp-input or exposure-texture variants); the inputs are synthetic linear colours injected as an RGBA32F texture, not game frames; the neutral inputs come from the model's own inverse.
+- **Relates to**: E-0494, E-0496, E-0500, E-0546, E-0176–E-0179; T-107, T-114; `scripts/uber_precision_model.py`
+
+### E-0552: Shadows red with no red cast is what the model predicts: at Range 30/300 the red Shadows key acts only below linear luma ~0.03, and bins 40–150 follow the mid key
 - **Date**: 2026-12-04
 - **Contributor**: Claude Code (owner's session, Opus 5.5, subagent)
 - **Level**: L2
