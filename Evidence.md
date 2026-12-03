@@ -9723,3 +9723,15 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
   - Not found: Highlights blue (code 8), changed Range (code 9).
 - **Interpretation**: Highlights brightness max and min giving the same picture means one of them had not loaded (owner's warning), not that the field is inert; L1 until retaken. The Shadows stills not showing red against a red tint-100 panel is unexplained (code not loaded, or panel showing another group). The shared 0–40 lift on all Advanced stills may come from switching to Advanced itself or from scene change; needs an Advanced all-neutral still to separate.
 - **Relates to**: E-0529, E-0531, E-0539
+
+### E-0541: Garena 23:45 code-test set: Highlights acts only on near-white pixels; Shadows red darkens 40–150 without a red cast
+- **Date**: 2026-12-03
+- **Contributor**: Claude Code (owner's session, Opus 5.5)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-3
+- **Artifact**: owner Drive folder `1vVG6fSnxfeKmnu9dao4r2mDhS1ui-3BV`, 8 JPEGs `game_Screenshot_20261203-234534..234808.jpg` (2644×1208); copies in git-ignored `workspace/garena_1203b/`. Owner: Garena, MAX, new view, codes from E-0540's retake list; some may be duplicates or not loaded.
+- **Method**: Panels read by eye. Per-channel mean difference in Rec.709 luma bins of the Simple neutral 234534, crop y 150–1050, x 450–1950 (panel and most HUD excluded). Effects below are read against the Advanced neutral 234712 (difference of the two rows), since Advanced and Simple neutrals differ.
+- **Observation**: Bins 0/40/90/150/210/245 (RGB). Simple vs Advanced neutral: 0 band +19/+17/+16, 245 band −66/−56/−55 (|Δ| 16.5). Against Advanced neutral: Highlights brightness 100 (234550): 210 band +6, other bands within 4. Highlights brightness 0 (234558): 210 band −42/−41/−40, 245 band −76; sun and cloud cores render black. Highlights blue tint 100 (234605): 210 band −42/−28/−10, 245 band −74/−24/−6; blue only on sun and cloud cores. Shadows red tint 100 (234542): 40 and 90 bands −26/−37/−28 and −18/−27/−18; no red cast, same as E-0540. Midtones red tint 100 with a changed Range (234801, 234808, duplicates, |Δ| between them noise): 150 band −68/−154/−162, frame strongly red.
+- **Interpretation**: At default Range the Highlights group reaches only pixels at about sRGB 210 and above, so Highlights edits barely show on ordinary scenes; brightness 0 pushing cores to black is a strong pointer that Highlights brightness multiplies the top ramp toward zero. Shadows red tint 100 darkening mids without red repeats on a second view, so it is not a loading fault (E-0540 interpretation superseded on that point). The Simple/Advanced neutral gap (dark lift, highlight drop) fits an exposure change between stills more than a grade change; open. Range test confounded: view also changed.
+- **Relates to**: E-0540, E-0529, E-0531, E-0539
