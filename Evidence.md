@@ -9691,3 +9691,15 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Observation**: Owner: "Nuketown BO6 is downloaded after and is not in the base game files."
 - **Interpretation**: This agrees with E-0536, which found no Nuketown BO6 profile in A-2's install-time packs. The profile that set E for E-0529's stills is in a downloaded resource this repo does not hold, so E-0535's A-1 values for it cannot be confirmed for A-2 from shipped data.
 - **Relates to**: E-0529, E-0535, E-0536, E-0537
+
+### E-0539: Owner: the Garena code-test stills were taken at MAX graphics quality
+- **Date**: 2026-12-03
+- **Contributor**: Claude Code (owner's session, Opus 5.5)
+- **Level**: L0
+- **Status**: open
+- **Question**: Q-3
+- **Artifact**: n/a (external): owner chat message, 2026-12-03, about `evidence/media/owner-screenshots-code-tests-2026-12-03/`
+- **Method**: Owner statement, read as written.
+- **Observation**: Owner: "The garena screenshots are also on Max"
+- **Interpretation**: MAX passes the quality-tier part of the CSAE gate (E-0511: `mDeviceLevel > 4`). Whether CSAE ran for E-0529's stills still depends on the device checks E-0537 could not resolve and on the downloaded Nuketown BO6 profile enabling CSAE (E-0536, E-0538). If it did, E-0535's CSAE reading makes the fitted E = 1.37 reachable, where the A-1 CPU curve floors at 1.667.
+- **Relates to**: E-0511, E-0529, E-0535, E-0536, E-0537, E-0538
