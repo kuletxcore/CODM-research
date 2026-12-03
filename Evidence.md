@@ -9539,3 +9539,15 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Observation**: Owner: "I cannot provide the global build screenshots as I am geographically located in the Garena regions. I think they're the same with very minor differences."
 - **Interpretation**: In-game captures for parity scoring will come from A-2 (Garena). The code evidence supports using them for the grade itself: the Uber shader is byte-identical (E-0206), the BCGS CPU path computes the same thing (E-0205), the shared profiles are bit-identical (E-0214) and the share-code codec matches field for field (E-0352, E-0356). Runtime exposure behaviour and device are not covered by that evidence and stay a possible difference between builds.
 - **Relates to**: E-0205, E-0206, E-0214, E-0352, E-0356, E-0529
+
+### E-0531: Most of the bright-band G/B residual in E-0528 and E-0529 is HUD drawn after the grade; masking it cuts the bright error from −24 to −7 (Nuketown) and from −9 to −3 (E-0504)
+- **Date**: 2026-12-03
+- **Contributor**: Claude Code (owner's session, Opus 5.5)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2, Q-3
+- **Artifact**: the two pairs of E-0528 and E-0529 (`owner-images-E-0504-issue-239/`, `owner-screenshots-code-tests-2026-12-03/` Midtones red); script and output in `workspace/t102/hud_refit.py`, `workspace/t102/hud_refit.json`
+- **Method**: Per-pixel residual maps at the fitted E, viewed beside source and graded frames. Then a HUD mask: pixels whose graded value equals the source within 4 levels in every channel while the model predicts a G or B change above 15 at every E in {1.0, 1.3, 1.6}, dilated 3 px, added to the clip mask; E refitted with `exposure_estimate.estimate` (L1, unclipped, 200 bootstrap draws).
+- **Observation**: In both maps the largest residuals sit on the joystick, buttons, name tags and other HUD, which stay white or unchanged in the graded frame while the model turns them red. Nuketown red: mask 4.99 % of pixels; E_hat 1.363 (CI 1.363–1.365); MAE 13.10 at E = 1, 5.44 at E_hat; at E_hat Y′ < 85 (−0.1, +0.2, −0.5), 85–169 (+0.7, +2.1, +2.8), ≥ 170 (−0.8, −7.4, −6.7) MAE 7.40. E-0504 red: mask 1.33 %; E_hat 1.450 (CI 1.446–1.452); MAE 6.35 → 3.87; at E_hat Y′ < 85 (−0.3, +0.2, +0.3), 85–169 (+3.4, +8.7, +9.2) MAE 9.88, ≥ 170 (+4.9, −3.6, −2.9) MAE 12.49. The remaining ≥ 170 error is in near-grey source pixels (chroma < 15): Nuketown (−3.0, −17.3, −17.1), E-0504 (+4.7, −10.5, −9.7); coloured bright pixels are within about 3 levels.
+- **Interpretation**: The HUD is composited after the Uber grade, so it must be excluded from any screenshot score; E-0528/E-0529's bright-band numbers overstate the model error. The mask is heuristic and partly circular (it selects pixels the model expected to change), so it may also remove some ungraded scene pixels; a fixed HUD layout mask would be cleaner. After masking, Nuketown fits within about 3 levels below Y′ 170. Two terms remain: E-0504's middle-band overshoot of about +9 G/B, and a smaller deficit on near-grey bright pixels (some likely leftover HUD edges and sky). E stays at 1.36 and 1.45.
+- **Relates to**: E-0528, E-0529, E-0504, E-0482, E-0447
