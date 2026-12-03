@@ -129,7 +129,8 @@ def uber_block(x, u, prec='f32', fused=True, highp_input=False, inv_gamma=SHADER
         return rr(a * b + c) if fused else rr(rr(a * b) + c)
 
     U = {k: (R(v) if k not in ('exposure', 'offset', 'wp') else R(v)) for k, v in u.items()}
-    c709 = R(np.array(SHADER_LUMA709))
+    # The luma Dot is full precision in the highp-input variants, so its constants stay float32 there (E-0524).
+    c709 = (r32 if highp_input else R)(np.array(SHADER_LUMA709))
     x = Rin(x)
     # u_xlat16_2.x = dot(rgb, vec3(0.2125, 0.7154, 0.0721))
     rr = r32 if highp_input else R
