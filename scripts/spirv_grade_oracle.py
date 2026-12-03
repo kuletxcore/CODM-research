@@ -288,3 +288,454 @@ def disasm(mod: Module):
     return lines
 
 
+
+
+# ------------------------------------------------------------------------------------------
+# Names: the SPIR-V is stripped (no OpName/OpMemberName for the block). Unity compiled the
+# GLES3 and Vulkan programs from the same source in the same order, so the GLES3 fragment's
+# uniform declarations (same program index, E-0500) give the member names; --classes checks
+# that the member type sequence matches in every one of the 448.
+# ------------------------------------------------------------------------------------------
+import re  # noqa: E402
+
+GLES_DIR = os.path.join(ROOT, 'workspace/uber/gles3')
+_NC = {'float': 1, 'vec2': 2, 'vec3': 3, 'vec4': 4}
+
+
+def bind_names(mod: Module, program: int):
+    g = open(os.path.join(GLES_DIR, f'prog{program:04d}.txt'), 'rb').read().decode('latin1')
+    f = g[g.find('#ifdef FRAGMENT'):]
+    decl = re.findall(r'^uniform\s+(?:\w+\s+)?(float|vec4|vec3|vec2|sampler2D)\s+(\w+)', f, re.M)
+    uni = [(t, n) for t, n in decl if t != 'sampler2D']
+    smp = [n for t, n in decl if t == 'sampler2D']
+    structs = [t for t, (k, _) in mod.types.items() if k == 'TypeStruct']
+    if structs:
+        st = structs[0]
+        mt = [mod.ncomp(x) for x in mod.types[st][1]]
+        if mt != [_NC[t] for t, _ in uni]:
+            raise SystemExit(f'program {program}: uniform layout mismatch')
+        for i, (_, n) in enumerate(uni):
+            mod.member_names[(st, i)] = n
+    sv = [v for v, (pt, sc) in mod.vars.items() if sc == 0]
+    sv.sort(key=lambda v: mod.dec[v].get(33, (0,))[0])
+    if len(sv) != len(smp):
+        raise SystemExit(f'program {program}: sampler count mismatch')
+    for v, n in zip(sv, smp):
+        mod.names[v] = n
+    return mod
+
+
+def grade_anchor(mod: Module):
+    """Ids of the luma OpDot, the variable it reads the pixel from, and the encode OpExtInst."""
+    f = lambda x: struct.unpack('<I', struct.pack('<f', x))[0]  # noqa: E731
+    luma = {c for c, (k, t, v) in mod.consts.items() if k == 'scalar' and v[0] == f(0.2125)}
+    lumav = {c for c, (k, t, v) in mod.consts.items() if k == 'composite' and luma & set(v)}
+    enc = {c for c, (k, t, v) in mod.consts.items() if k == 'scalar' and v[0] == ENC_BITS}
+    encv = {c for c, (k, t, v) in mod.consts.items() if k == 'composite' and enc & set(v)}
+    prod = {o[1]: (op, o) for op, o in mod.ins if op in TYPED and len(o) >= 2}
+    dots = [o for op, o in mod.ins if op == 148 and lumav & set(o[2:4])]
+    assert len(dots) == 1, f'{len(dots)} luma dots'
+    dot = dots[0]
+    src = dot[2] if dot[3] in lumav else dot[3]
+    load = src
+    while prod[load][0] in (79, 81):
+        load = prod[load][1][2]
+    assert prod[load][0] == 61, 'luma operand not from a load'
+    var = prod[load][1][2]
+    # the encode is the first Exp2 after the multiply by {0.4545f x3} (or a scalar 0.4545f)
+    order = [(op, o) for op, o in mod.ins]
+    k = next(i for i, (op, o) in enumerate(order)
+             if op in (133, 142) and (encv | enc) & set(o[2:4]))
+    encode = [next(o[1] for op, o in order[k:] if op == 12 and o[3] == 29)]
+    return {'dot': dot[1], 'load': load, 'var': var, 'encode': encode[0],
+            'input_relaxed': var in mod.relaxed, 'dot_relaxed': dot[1] in mod.relaxed}
+
+
+# ------------------------------------------------------------------------------------------
+# Interpreter
+# ------------------------------------------------------------------------------------------
+
+
+def r32(x):
+    return np.asarray(x, dtype=np.float64).astype(np.float32).astype(np.float64)
+
+
+def r16(x):
+    return np.asarray(x, dtype=np.float64).astype(np.float16).astype(np.float64)
+
+
+class Interp:
+    """Executes the fragment entry point over N pixels, SIMD in numpy.
+
+    A value is a list of float64 arrays, one per component, already rounded to the precision
+    of its result id: binary32, or binary16 in f16 mode when the id (or the variable or block
+    member it is loaded from or stored to) is RelaxedPrecision. Every op is evaluated exactly
+    in float64 on its (rounded) operands and rounded once, i.e. correctly rounded, which is the
+    best case a GPU can do. OpDot has no defined internal order: `dot` picks 'unfused' (each
+    product and partial sum rounded), 'fma' (first product rounded, then fused adds) or
+    'exact' (rounded once).
+    """
+
+    def __init__(self, mod: Module, prec='f32', dot='unfused'):
+        self.m, self.prec, self.dot = mod, prec, dot
+        self.relaxed_member = {k for k, d in mod.mdec.items() if 0 in d}
+        self.ops = collections.Counter()
+        start = next(i for i, (op, o) in enumerate(mod.ins) if op == 54 and o[1] == mod.entry())
+        self.body = []
+        for op, o in mod.ins[start + 1:]:
+            if op == 56:
+                break
+            self.body.append((op, o))
+        self.labels = {o[0]: i for i, (op, o) in enumerate(self.body) if op == 248}
+
+    def R(self, vals, relaxed):
+        if self.prec == 'f16' and relaxed:
+            return [r16(v) for v in vals]
+        return [r32(v) for v in vals]
+
+    def run(self, n, uniforms, samples, inject=None, capture=()):
+        m = self.m
+        self.n = n
+        env, mem = {}, {}
+        self.env, self.mem = env, mem
+        for cid, (kind, t, v) in m.consts.items():
+            if kind == 'scalar':
+                env[cid] = [np.full(n, float(m.scalar_value(cid)))]
+            elif kind == 'composite':
+                env[cid] = [env[c][0] for c in v]
+            else:
+                env[cid] = [np.full(n, bool(v))]
+        for vid, (pt, sc) in m.vars.items():
+            vt = m.types[pt][1][1]
+            if m.types[vt][0] == 'TypeStruct':
+                val = []
+                for i, mt in enumerate(m.types[vt][1]):
+                    nm = m.member_names.get((vt, i))
+                    if nm not in uniforms:
+                        val.append(None)
+                        continue
+                    u = np.atleast_1d(np.asarray(uniforms[nm], dtype=np.float64))
+                    comps = [np.full(n, float(c)) for c in u]
+                    assert len(comps) == m.ncomp(mt), nm
+                    val.append(self.R(comps, (vt, i) in self.relaxed_member))
+                mem[vid] = val
+            elif sc == 1:                                       # varyings: centre of screen
+                mem[vid] = [np.full(n, 0.5)] * m.ncomp(vt)
+            elif sc == 3:                                       # fragment output
+                mem[vid] = [np.zeros(n)] * m.ncomp(vt)
+            else:
+                mem[vid] = None
+        self.samples = samples
+        captured = {}
+        pc, steps, prev, cur = 0, 0, None, None
+        body, labels = self.body, self.labels
+        while pc < len(body):
+            op, o = body[pc]
+            steps += 1
+            if steps > 100000:
+                raise RuntimeError('runaway')
+            self.ops[OPNAMES.get(op, op)] += 1
+            if op == 248:
+                prev, cur = cur, o[0]
+            elif op == 59:
+                mem[o[1]] = None
+            elif op == 61:
+                if inject and o[1] == inject[0]:
+                    mem[inject[1]] = [np.asarray(c, dtype=np.float64) for c in inject[2]]
+                    mem[inject[1]] = self.R(mem[inject[1]], self._relaxed_ptr(inject[1]))
+                    inject = None
+                if o[2] in m.vars and m.vars[o[2]][1] == 0:     # sampler handle
+                    env[o[1]] = ('image', o[2])
+                else:
+                    env[o[1]] = self.R(self._load(o[2]),
+                                       o[1] in m.relaxed or self._relaxed_ptr(o[2]))
+            elif op == 62:
+                self._store(o[0], self.R(env[o[1]], self._relaxed_ptr(o[0])))
+            elif op == 65:
+                env[o[1]] = ('ptr', self._base(o[2]), self._path(o[2]) +
+                             tuple(int(env[i][0][0]) for i in o[3:]))
+            elif op == 249:
+                pc = labels[o[0]]
+                continue
+            elif op == 250:
+                c = env[o[0]][0]
+                if np.all(c):
+                    pc = labels[o[1]]
+                elif not np.any(c):
+                    pc = labels[o[2]]
+                else:
+                    raise RuntimeError('divergent branch')
+                continue
+            elif op in (246, 247):
+                pass
+            elif op == 245:
+                for k in range(2, len(o), 2):
+                    if o[k + 1] == prev:
+                        env[o[1]] = env[o[k]]
+            elif op in (252, 253, 254):
+                break
+            else:
+                env[o[1]] = self.exec(op, o)
+                if o[1] in capture:
+                    captured[o[1]] = env[o[1]]
+            pc += 1
+        return captured
+
+    # memory --------------------------------------------------------------------------------
+    def _base(self, p):
+        v = self.env.get(p)
+        return v[1] if isinstance(v, tuple) else p
+
+    def _path(self, p):
+        v = self.env.get(p)
+        return v[2] if isinstance(v, tuple) else ()
+
+    def _relaxed_ptr(self, p):
+        base, path = self._base(p), self._path(p)
+        if base in self.m.relaxed:
+            return True
+        pt = self.m.vars[base][0]
+        vt = self.m.types[pt][1][1]
+        if path and self.m.types[vt][0] == 'TypeStruct':
+            return (vt, path[0]) in self.relaxed_member
+        return False
+
+    def _load(self, p):
+        base, path = self._base(p), self._path(p)
+        v = self.mem[base]
+        if v is None:
+            raise RuntimeError(f'load of unbound variable %{base} {self.m.names.get(base, "")}')
+        for k in path:
+            v = v[k]
+            if v is None:
+                raise RuntimeError(f'unbound member %{base}{path}')
+        return [v] if isinstance(v, np.ndarray) else list(v)
+
+    def _store(self, p, val):
+        base, path = self._base(p), self._path(p)
+        if not path:
+            self.mem[base] = list(val)
+            return
+        if len(path) != 1 or self.mem[base] is None:
+            if self.mem[base] is None and len(path) == 1:
+                vt = self.m.types[self.m.vars[base][0]][1][1]
+                self.mem[base] = [np.full(self.n, np.nan)] * self.m.ncomp(vt)
+            else:
+                raise RuntimeError('unsupported store')
+        cur = list(self.mem[base])
+        cur[path[0]] = val[0]
+        self.mem[base] = cur
+
+    # arithmetic ----------------------------------------------------------------------------
+    def exec(self, op, o):
+        m, env = self.m, self.env
+        t, rid, a = o[0], o[1], o[2:]
+        rel = rid in m.relaxed
+        g = env.__getitem__
+        R = lambda vals: self.R(vals, rel)  # noqa: E731
+        with np.errstate(all='ignore'):
+            if op == 12:
+                nm = GLSL.get(a[1], a[1])
+                x = [g(i) for i in a[2:]]
+                f1 = {'Exp2': np.exp2, 'Log2': np.log2, 'Exp': np.exp, 'Log': np.log,
+                      'FAbs': np.abs, 'Sqrt': np.sqrt, 'Floor': np.floor,
+                      'InverseSqrt': lambda v: 1 / np.sqrt(v), 'Fract': lambda v: v - np.floor(v)}
+                if nm in f1:
+                    return R([f1[nm](v) for v in x[0]])
+                if nm == 'Pow':
+                    return R([np.power(p, q) for p, q in zip(*x)])
+                if nm == 'FMin':
+                    return R([np.minimum(p, q) for p, q in zip(*x)])
+                if nm == 'FMax':
+                    return R([np.maximum(p, q) for p, q in zip(*x)])
+                if nm == 'FClamp':
+                    return R([np.minimum(np.maximum(v, lo), hi) for v, lo, hi in zip(*x)])
+                if nm == 'FMix':
+                    return R([p + (q - p) * s for p, q, s in zip(*x)])
+                if nm == 'Fma':
+                    return R([p * q + r for p, q, r in zip(*x)])
+                if nm == 'Step':
+                    return R([(v >= e).astype(np.float64) for e, v in zip(*x)])
+                if nm == 'Length':
+                    return R([np.sqrt(sum(v * v for v in x[0]))])
+                if nm == 'Normalize':
+                    ln = np.sqrt(sum(v * v for v in x[0]))
+                    return R([v / ln for v in x[0]])
+                raise RuntimeError(f'unhandled GLSL.std.450 {nm}')
+            if op in (129, 131, 133, 136, 141):
+                f = {129: np.add, 131: np.subtract, 133: np.multiply, 136: np.divide,
+                     141: np.mod}[op]
+                return R([f(p, q) for p, q in zip(g(a[0]), g(a[1]))])
+            if op == 127:
+                return R([-v for v in g(a[0])])
+            if op == 142:
+                s = g(a[1])[0]
+                return R([v * s for v in g(a[0])])
+            if op == 148:
+                x, y = g(a[0]), g(a[1])
+                if self.dot == 'exact':
+                    return R([sum(p * q for p, q in zip(x, y))])
+                acc = R([x[0] * y[0]])[0]
+                for p, q in zip(x[1:], y[1:]):
+                    acc = R([acc + p * q])[0] if self.dot == 'fma' else R([acc + R([p * q])[0]])[0]
+                return [acc]
+            if op == 80:
+                comps = [c for i in a for c in g(i)]
+                return R(comps) if m.is_float(t) else comps
+            if op == 81:
+                v = g(a[0])
+                for idx in a[1:]:
+                    v = [v[idx]]
+                return R(v) if m.is_float(t) else v
+            if op == 82:
+                comp = list(g(a[1]))
+                comp[a[2]] = g(a[0])[0]
+                return R(comp)
+            if op == 79:
+                both = list(g(a[0])) + list(g(a[1]))
+                return R([both[i] if i != 0xffffffff else np.zeros(self.n) for i in a[2:]])
+            if op == 169:
+                c, x, y = g(a[0]), g(a[1]), g(a[2])
+                if len(c) == 1 and len(x) > 1:
+                    c = c * len(x)
+                return R([np.where(cc, p, q) for cc, p, q in zip(c, x, y)]) \
+                    if m.is_float(t) else [np.where(cc, p, q) for cc, p, q in zip(c, x, y)]
+            cmp = {184: np.less, 186: np.greater, 188: np.less_equal, 190: np.greater_equal,
+                   180: np.equal, 182: np.not_equal, 170: np.equal, 171: np.not_equal,
+                   173: np.greater, 175: np.greater_equal, 177: np.less,
+                   166: np.logical_or, 167: np.logical_and, 164: np.equal}
+            if op in cmp:
+                return [cmp[op](p, q) for p, q in zip(g(a[0]), g(a[1]))]
+            if op == 168:
+                return [np.logical_not(p) for p in g(a[0])]
+            if op in (154, 155):
+                f = np.any if op == 154 else np.all
+                return [f(np.array(g(a[0])), axis=0)]
+            if op == 86:
+                return ('sampled', a[0])
+            if op in (87, 88):
+                h = self.env[a[0]]
+                if h[0] == 'sampled':
+                    h = self.env[h[1]]
+                var = h[1]
+                nm = m.names.get(var, str(var))
+                if nm not in self.samples:
+                    raise RuntimeError(f'sample of unbound texture {nm}')
+                return R([np.broadcast_to(np.asarray(c, dtype=np.float64), (self.n,))
+                          for c in self.samples[nm]])
+            if op in (110, 111, 113):
+                return R(g(a[0]))
+            if op in (109,):
+                return [np.trunc(v) for v in g(a[0])]
+            if op in (128, 130, 132):
+                f = {128: np.add, 130: np.subtract, 132: np.multiply}[op]
+                return [f(p, q) for p, q in zip(g(a[0]), g(a[1]))]
+            if op == 126:
+                return [-v for v in g(a[0])]
+        raise RuntimeError(f'unhandled op {OPNAMES.get(op, op)}')
+
+    def _load_src(self, img_id):
+        for op, o in self.body:
+            if op == 61 and o[1] == img_id:
+                return o[2]
+        raise RuntimeError('image not from a load')
+
+
+# ------------------------------------------------------------------------------------------
+# Oracle API
+# ------------------------------------------------------------------------------------------
+
+_MODS = {}
+
+
+def load_program(program: int):
+    if program not in _MODS:
+        mod = Module(open(os.path.join(SPV_DIR, f'prog{program:04d}.spv'), 'rb').read())
+        bind_names(mod, program)
+        _MODS[program] = (mod, grade_anchor(mod))
+    return _MODS[program]
+
+
+def oracle(program, x, u, E, prec='f32', dot='unfused', full_output=False):
+    """Run program's fragment with scene-linear x (N,3) injected as the grade input.
+
+    u: dict with key0, key1, key2, lerp, pack, wp (float32 uploads, as
+    uber_precision_model.shader_uniforms builds them). Every other texture samples 0; the
+    vignette, one-pass toggle and exposure offset are 0. E goes to _CameraExposure, or to the
+    exposure texture in EXPOSURE_WITH_TEXTURE variants. Returns the encoded display value
+    (N,3) captured at the encode exp2, or the fragment output with full_output.
+    """
+    mod, anc = load_program(program)
+    n = x.shape[0]
+    uni = {'_OnePassToggle': 0.0, '_CameraExposure': E, '_ExposueOffsetValue': 0.0,
+           '_aces_pack': u['pack'], '_aces_whitePoint_scalar': u['wp'],
+           'key0': u['key0'], 'key1Delta': u['key1'], 'key2Delta': u['key2'],
+           'keyLerpData': u['lerp'], '_CornerVignetteColor': (0, 0, 0, 0),
+           '_CornerVignetteSize': 0.0, '_CornerVignetteSoftness': 1.0,
+           '_CornerVignetteOpacity': 0.0}
+    for (st, i), nm in list(mod.member_names.items()):
+        if nm not in uni:
+            nc = mod.ncomp(mod.types[st][1][i])
+            uni[nm] = (0.0,) * nc if nc > 1 else 0.0
+    zero = [np.zeros(n)] * 4
+    samples = {nm: zero for v, nm in mod.names.items() if v in mod.vars}
+    samples['_MainTex'] = [x[:, 0], x[:, 1], x[:, 2], np.ones(n)]
+    if '_CameraExposureTexture' in samples:
+        samples['_CameraExposureTexture'] = [np.full(n, E)] * 4
+    it = Interp(mod, prec, dot)
+    inj = (anc['load'], anc['var'], [x[:, 0], x[:, 1], x[:, 2], np.ones(n)])
+    cap = it.run(n, uni, samples, inject=inj, capture={anc['encode']})
+    if full_output:
+        outs = [v for v, (pt, sc) in mod.vars.items() if sc == 3]
+        return np.stack(it.mem[outs[0]][:3], axis=1), it
+    return np.stack(cap[anc['encode']], axis=1), it
+
+
+def to8(v):
+    return np.floor(np.clip(v, 0, 1) * 255 + 0.5).astype(np.int64)
+
+
+def to8_even(v):
+    return np.rint(np.clip(v, 0, 1) * 255).astype(np.int64)
+
+
+def grade_signature(program):
+    """Opcode + RelaxedPrecision sequence of the grade block (luma dot .. encode exp2), with
+    every float constant it uses, normalised so that variants can be grouped."""
+    mod, anc = load_program(program)
+    it = Interp(mod)
+    body = it.body
+    i0 = next(i for i, (op, o) in enumerate(body) if op == 148 and o[1] == anc['dot'])
+    i1 = next(i for i, (op, o) in enumerate(body) if op == 12 and o[1] == anc['encode'])
+    sig = []
+    for op, o in body[i0:i1 + 1]:
+        if op in (61, 62, 65, 79, 80):
+            continue
+        name = OPNAMES.get(op, op) if op != 12 else GLSL.get(o[3], o[3])
+        rp = 'r' if (op in TYPED and o[1] in mod.relaxed) else 'f'
+        ks = []
+        for x in (o[4:] if op == 12 else o[2:]):
+            if x in mod.consts and mod.consts[x][0] == 'scalar' and mod.is_float(mod.consts[x][1]):
+                ks.append(f'{mod.scalar_value(x):.9g}')
+            elif x in mod.consts and mod.consts[x][0] == 'composite':
+                ks.append('(' + ','.join(f'{mod.scalar_value(c):.9g}' for c in mod.consts[x][2]
+                                         if c in mod.consts and mod.consts[c][0] == 'scalar') + ')')
+        sig.append(f'{name}:{rp}' + (f'[{";".join(ks)}]' if ks else ''))
+    return tuple(sig), anc
+
+
+def classes():
+    idx = json.load(open(os.path.join(SPV_DIR, 'index.json')))
+    groups = collections.defaultdict(list)
+    for e in idx:
+        sig, anc = grade_signature(e['program'])
+        exp_tex = 'EXPOSURE_WITH_TEXTURE' in e['keywords']
+        groups[(sig, anc['input_relaxed'], exp_tex)].append(e['program'])
+    out = []
+    for (sig, inrel, exptex), progs in sorted(groups.items(), key=lambda kv: -len(kv[1])):
+        out.append({'programs': len(progs), 'first': progs[0], 'input_relaxed': inrel,
+                    'exposure_texture': exptex, 'block_ops': len(sig),
+                    'relaxed_ops': sum(s.split('[')[0].endswith(':r') for s in sig),
+                    'sig_sha256': hashlib.sha256('|'.join(sig).encode()).hexdigest()[:16],
+                    'members': progs})
+    return out

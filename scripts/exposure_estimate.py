@@ -176,11 +176,24 @@ def scan(pair, grid, loss):
     return np.array(curves), counts          # (len(grid), nblk), (nblk,)
 
 
-def local_minima(grid, y, rel=0.10):
+def local_minima(grid, y, rel=0.10, sep=0.05, keep=5):
+    """Distinct basins (minima more than `sep` apart in ln E) within `rel` of the best loss."""
     best = y.min()
     idx = [i for i in range(1, len(y) - 1) if y[i] <= y[i - 1] and y[i] <= y[i + 1]]
     idx += [i for i in (0, len(y) - 1) if y[i] == best]
-    return sorted({round(float(grid[i]), 4): round(float(y[i]), 4) for i in idx if y[i] <= best * (1 + rel)}.items())
+    idx = sorted((i for i in idx if y[i] <= best * (1 + rel)), key=lambda i: y[i])
+    out = []
+    for i in idx:
+        if all(abs(np.log(grid[i] / grid[j])) > sep for j in out):
+            out.append(i)
+    return [[round(float(grid[i]), 4), round(float(y[i]), 4)] for i in out[:keep]]
+
+
+def identified(grid, y, rel=0.002):
+    """False when the loss varies by less than `rel` (relative) over the prior window: the code
+    does not depend on E there (Simple/Highlights plateaus, E-0481), so E_hat is arbitrary."""
+    w = (grid >= PRIOR_LO) & (grid <= PRIOR_HI)
+    return bool((y[w].max() - y[w].min()) > rel * y[w].min())
 
 
 def log_prior(E):
@@ -280,6 +293,7 @@ def estimate(pair, loss='l1', boot=1000, seed=0, steps=241, fit_mask=True):
     pair.clip = saved
     res.update({
         'loss': loss, 'fit_on': 'unclipped' if fit_mask else 'all',
+        'E_identified': identified(grid, total),
         'E_hat': round(float(grid[best]), 4),
         'E_ci95': [round(float(np.percentile(bmins, 2.5)), 4), round(float(np.percentile(bmins, 97.5)), 4)],
         'loss_at_E_hat': round(float(total[best]), 4),
@@ -312,8 +326,15 @@ def selftest():
         assert abs(r['E_hat'] / E_true - 1) < 0.01, ('grade fit', E_true, r['E_hat'])
         assert r['E_ci95'][0] <= E_true * 1.01 and r['E_ci95'][1] >= E_true * 0.99, r['E_ci95']
         assert r['at_E_hat']['unclipped']['all']['mae'] < 0.2, r['at_E_hat']['unclipped']['all']
+        assert r['E_identified'] and len(r['local_minima_within_10pct']) == 1, r['local_minima_within_10pct']
         lat = lattice_cue(src, base)
         assert abs(lat['E_with_prior'] / E_true - 1) < 0.005, ('lattice', E_true, lat)
+    # a Simple-only code is E-invariant (E-0481): the fit must say E is not identified
+    simple = M.CODES['simple-sat-neg500']
+    dst = M.to8_gpu(M.uber_block(scene, dict(M.shader_uniforms(simple), exposure=1.3), 'f32', fused=False))
+    r = estimate(Pair(src.reshape(h, w, 3).astype(np.uint8), dst.reshape(h, w, 3).astype(np.uint8), base, simple,
+                      block=16), boot=20, steps=61)
+    assert not r['E_identified'], r['loss_curve']
     # an A-A control of identical frames scores zero
     c = Pair(src.reshape(h, w, 3).astype(np.uint8), src.reshape(h, w, 3).astype(np.uint8), base, None)
     assert estimate(c, boot=10)['control']['all_pixels']['all']['mae'] == 0
