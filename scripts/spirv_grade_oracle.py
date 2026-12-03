@@ -414,8 +414,13 @@ class Interp:
                     if nm not in uniforms:
                         val.append(None)
                         continue
-                    u = np.atleast_1d(np.asarray(uniforms[nm], dtype=np.float64))
-                    comps = [np.full(n, float(c)) for c in u]
+                    u = np.asarray(uniforms[nm], dtype=np.float64)
+                    if u.ndim == 2:                             # per-pixel (n, comps)
+                        comps = [u[:, c].copy() for c in range(u.shape[1])]
+                    elif u.ndim == 1 and u.shape[0] == n and m.ncomp(mt) == 1 and n > 4:
+                        comps = [u.copy()]                      # per-pixel scalar
+                    else:
+                        comps = [np.full(n, float(c)) for c in np.atleast_1d(u)]
                     assert len(comps) == m.ncomp(mt), nm
                     val.append(self.R(comps, (vt, i) in self.relaxed_member))
                 mem[vid] = val
@@ -681,7 +686,7 @@ def oracle(program, x, u, E, prec='f32', dot='unfused', full_output=False):
     samples = {nm: zero for v, nm in mod.names.items() if v in mod.vars}
     samples['_MainTex'] = [x[:, 0], x[:, 1], x[:, 2], np.ones(n)]
     if '_CameraExposureTexture' in samples:
-        samples['_CameraExposureTexture'] = [np.full(n, E)] * 4
+        samples['_CameraExposureTexture'] = [np.broadcast_to(np.asarray(E, float), (n,))] * 4
     it = Interp(mod, prec, dot)
     inj = (anc['load'], anc['var'], [x[:, 0], x[:, 1], x[:, 2], np.ones(n)])
     cap = it.run(n, uni, samples, inject=inj, capture={anc['encode']})
@@ -739,3 +744,125 @@ def classes():
                     'sig_sha256': hashlib.sha256('|'.join(sig).encode()).hexdigest()[:16],
                     'members': progs})
     return out
+
+
+# ------------------------------------------------------------------------------------------
+# Comparison against the hand port (scripts/uber_precision_model.py) on a synthetic grid
+# ------------------------------------------------------------------------------------------
+EXPOSURES = (0.5, 0.75, 1.0, 1.3, 1.5, 2.0)
+REPRESENTATIVES = {0: 'plain (mediump input, _CameraExposure uniform)',
+                   1: 'EXPOSURE_WITH_TEXTURE (mediump input)',
+                   56: 'highp composite input, _CameraExposure uniform',
+                   57: 'highp composite input, EXPOSURE_WITH_TEXTURE'}
+KEYPARITY = '/home/user/codm-share-code-generator/src/lib/keyParity.json'
+
+
+def scene_values():
+    """Per-channel scene-linear values: 0, a log grid 2^-14..60, negatives near 0."""
+    pos = np.geomspace(2.0 ** -14, 60.0, 224)
+    neg = -np.geomspace(1e-6, 2e-3, 12)
+    edge = np.array([0.0, 1e-4, 50.0, 50.001, 50.002, 50.003, 60.0])
+    return np.concatenate([neg, [0.0], pos, edge])
+
+
+def grid(n, rng):
+    v = scene_values()
+    x = v[rng.integers(0, len(v), size=(n, 3))]
+    g = n // 5                                         # greys
+    x[:g] = v[rng.integers(0, len(v), size=g)][:, None]
+    return x
+
+
+def codes():
+    data = json.load(open(KEYPARITY))
+    return [row[0] for row in data], data
+
+
+def uniforms_for(code):
+    import uber_precision_model as U
+    return U.shader_uniforms(code)
+
+
+def keyparity_check():
+    import uber_precision_model as U  # noqa: F401
+    cs, data = codes()
+    bad = 0
+    for code, k0, k1, k2, lerp in data:
+        u = uniforms_for(code)
+        for a, b in ((u['key0'], k0), (u['key1'], k1), (u['key2'], k2), (u['lerp'], lerp)):
+            bad += not np.array_equal(r32(np.array(a)), r32(np.array(b)))
+    return {'codes': len(data), 'vec4_mismatches_vs_repo_builder': bad}
+
+
+def compare(programs=tuple(REPRESENTATIVES), per_combo=1280, seed=7, dot='unfused',
+            max_codes=None):
+    import uber_precision_model as U
+    cs, _ = codes()
+    if max_codes:
+        cs = cs[:max_codes]
+    report = {'keyparity': keyparity_check(), 'dot_mode': dot, 'per_combo': per_combo,
+              'exposures': EXPOSURES, 'codes': len(cs), 'programs': {}}
+    for prog in programs:
+        _, anc = load_program(prog)
+        highp = not anc['input_relaxed']
+        rows = {}
+        for prec in ('f32', 'f16'):
+            tot = collections.Counter()
+            classes_ = collections.Counter()
+            examples = []
+            rng = np.random.default_rng(seed)
+            for code in cs:
+                u = uniforms_for(code)
+                xs = [grid(per_combo, rng) for _ in EXPOSURES]
+                X = np.concatenate(xs)
+                Ev = np.repeat(np.array(EXPOSURES), per_combo)
+                y, _ = oracle(prog, X, u, Ev, prec, dot)
+                hand = np.concatenate([U.uber_block(xx, dict(u, exposure=E), prec, fused=False,
+                                                    highp_input=highp)
+                                       for xx, E in zip(xs, EXPOSURES)])
+                if prec == 'f32':
+                    yb, hb = to8(y), to8(hand)
+                else:
+                    yb, hb = to8(y), to8(hand)
+                same_f = (y == hand) | (np.isnan(y) & np.isnan(hand))
+                d = yb != hb
+                tot['samples'] += X.shape[0]
+                tot['channels'] += d.size
+                tot['channel_byte_diff'] += int(d.sum())
+                tot['pixel_byte_diff'] += int(d.any(axis=1).sum())
+                tot['channel_float_diff'] += int((~same_f).sum())
+                tot['nan_oracle'] += int(np.isnan(y).sum())
+                for i, c in zip(*np.nonzero(d)):
+                    cls = classify(X[i], c, u, Ev[i])
+                    classes_[(cls, int(yb[i, c] - hb[i, c]))] += 1
+                    if len(examples) < 12:
+                        examples.append({'x': X[i].tolist(), 'E': float(Ev[i]), 'ch': int(c),
+                                         'oracle': float(y[i, c]), 'hand': float(hand[i, c]),
+                                         'code': code})
+            rows[prec] = {**dict(tot),
+                          'byte_agreement_channels': 1 - tot['channel_byte_diff'] / tot['channels'],
+                          'byte_agreement_pixels': 1 - tot['pixel_byte_diff'] / tot['samples'],
+                          'float_agreement_channels': 1 - tot['channel_float_diff'] / tot['channels'],
+                          'disagreement_classes': {f'{k[0]} {k[1]:+d}': v for k, v in
+                                                   sorted(classes_.items(), key=lambda kv: -kv[1])},
+                          'examples': examples}
+        report['programs'][prog] = {'variant': REPRESENTATIVES.get(prog, ''), 'highp_input': highp,
+                                    **rows}
+    return report
+
+
+def classify(x, c, u, E):
+    """Which part of the input space a disagreeing channel sits in (descriptive only)."""
+    L = 0.2125 * x[0] + 0.7154 * x[1] + 0.0721 * x[2]
+    lerp = u['lerp']
+    w1 = L * lerp[0] + lerp[1]
+    w2 = L * lerp[2] + lerp[3]
+    if (x < 0).any():
+        return 'negative-lane'
+    if x[c] * E >= 50.0 * 0.9:
+        return 'clip'
+    if x[c] * E < 1e-3:
+        return 'floor'
+    if min(abs(w1), abs(w1 - 1), abs(w2), abs(w2 - 1)) < 2e-3:
+        return 'range-edge'
+    return 'interior'
