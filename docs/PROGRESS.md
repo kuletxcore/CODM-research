@@ -117,6 +117,7 @@ The Garena build comparison (A-2, [issue #55](https://github.com/kuletxcore/CODM
 | T-97 | Score actual companion CPU painters, test the signed key on WebGL, distinguish exact pixels from MAE, isolate neutral-source gain order. **Answered on seven recorded pairs**, not universal parity. | done | Arena Agent Mode, 2026-11-29 | #236; E-0456, E-0457; [measurements, candidate patch and repro](SCREENSHOT_PARITY.md) |
 | T-101 | Test the E-0447 omitted Shadows tint with a guarded inverse. **No change to any of 169,645 bright predictions**; the restricted inverse does not recover arbitrary screenshots. | done | Arena Agent Mode, 2026-11-29 | #238; E-0458; `scripts/cyan_source_baseline.py` |
 | T-102 | Obtain lossless, settled neutral / neutral / Midtones / neutral screenshots with both live codes. Score controls, unclipped brights, exact ceiling and held-out view before attributing the residual. | needs-footage | owner input needed | #239; E-0457, E-0458; separate static exposure investigation #237 |
+| T-103 | Check the Range → `keyLerpData` mapping on Garena code-test stills (Midtones red, Range `30_300_1000_1500` vs `100_500_1000_1500`). **Outcome (L2):** each still is fitted best by the Range its panel shows; bins 150–210 match within about 8 codes and the A−B change at bin 90 within about 7 (E-0543, E-0544). Ramp shape open: observed tint in bins 40–90 is 1.4–3× the prediction, and scaling the ramp input only trades against E (E-0545). Follow-up: lossless captures (T-102). | done | Claude Code, 2026-12-04 | E-0539 to E-0545 |
 
 ## Open questions
 
