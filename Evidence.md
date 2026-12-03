@@ -9905,3 +9905,15 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Observation**: L1 code vs neutral: 231240 14.91 vs 84.49, 231517 6.28 vs 75.82, 231604 3.87 vs 16.67. 231517 G/B obs vs pred: bin 40 −60/−49 vs −61/−49; 90 −110/−79 vs −113/−80; 150 −162/−157 vs −176/−170; 210 −212/−217 vs −214/−218; R about 0 in both. 231604: per-bin error 0.2–0.7 except bin 0 (5.2); its blue +38 at bin 90 is predicted (+38.1). Field scans: L1 lowest at tint 1000 (950 15.08, 900 21.95), sat 0, bri 0, hue 0. Fitted E 0.494 (grid floor) on both tint stills, 0.507 on saturation 0.
 - **Interpretation**: The Simple fold (E-0178) matches at the panel values, within about 3 levels outside bin 150, and E-0540's "saturation 0 is not exact grey" is model behaviour (white balance). The bin-150 gap and E at the grid floor say exposure is again the poorly identified term (E-0550, E-0553); scan steps are too coarse to show ±8-code agreement per field.
 - **Relates to**: E-0540, E-0178, E-0550, E-0553
+
+### E-0555: Owner: keep Filter Lab's default exposure for JPG uploads, treat filters as consistent across Simple and Advanced modes, and game-derived tone-map constants are acceptable in the public generator
+- **Date**: 2026-12-04
+- **Contributor**: Claude Code (owner's session, Opus 5.5)
+- **Level**: L0
+- **Status**: open
+- **Question**: Q-3
+- **Artifact**: owner chat message in this session, answering the three decisions raised after E-0553.
+- **Method**: Owner statement, recorded verbatim in substance.
+- **Observation**: (1) "Default exposure": keep the app's default exposure for uploaded JPGs (E = 1.4) rather than 0.65. (2) "Filters should probably be consistent across modes": no Simple/Advanced mode-gap correction in Filter Lab. (3) "Game derived tone maps are acceptable, yes": the derived ACES coefficients in generator `69055f1` stay.
+- **Interpretation**: Filter Lab stays a pure model of the grade: same exposure default, no capture-state correction, shipped tone-map constants. The Simple/Advanced neutral gap (E-0550) and per-shot exposure (E-0553) remain documented error terms, not app features.
+- **Relates to**: E-0553, E-0550, E-0551
