@@ -9747,3 +9747,15 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Observation**: 235744 (Config #2, Simple panel neutral) and 235810, 235817 (Advanced, Midtones red tint 100) are all strongly red. 235810 and 235817 both show Range handles at the default ends; they differ by |Δ| 9.65 (neutral-to-neutral noise in E-0540 was 2.42). Against neutral, bin 40: 235810 −8/−1/−1, 235817 −13/−7/−6; bin 90: −28/−51/−44 vs −37/−67/−55; bins 150 and 210 within 5 of each other. 235824 shows the Range handles moved (about 0.05 and 0.3) with Midtones tint 1, and its picture is neutral-like apart from the 245 band (−90).
 - **Interpretation**: The stronger 40–150 effect in 235817 fits a Midtones ramp reaching darker pixels, as Range 100/500 would, but the panel does not confirm that code was live and exposure changes between stills (E-0541) are the same size. Not enough to fix the Range-to-keyLerp mapping. A test needs both codes applied and the Range panel visible with the handles at the code's values.
 - **Relates to**: E-0540, E-0541
+
+### E-0543: Garena Range pair with panel visible: raising Range 30/300 to 100/500 weakens Midtones red only in the 40–150 band
+- **Date**: 2026-12-04
+- **Contributor**: Claude Code (owner's session, Opus 5.5)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-3
+- **Artifact**: owner Drive folder `1vVG6fSnxfeKmnu9dao4r2mDhS1ui-3BV`, `game_Screenshot_20261204-001116.jpg` (Simple neutral), `-001125.jpg` (Advanced, Midtones red tint 100, Range handles at both ends), `-001200.jpg` (same group, left Range handle moved right, right handle at the end); copies in git-ignored `workspace/garena_1204/`. Codes from the owner's retake list: Range `30_300_1000_1500` then `100_500_1000_1500`.
+- **Method**: Panels read by eye; binned per-channel difference against 001116, crop and bins as E-0541.
+- **Observation**: Against neutral, bins 0/40/90/150/210/245 (RGB). 001125: 40 −25/−26/−18, 90 −55/−95/−71, 150 −72/−170/−186, 210 −40/−91/−94. 001200: 40 −8/0/0, 90 −28/−51/−46, 150 −75/−171/−186, 210 −55/−121/−124. Bands 150 and 245 agree within 3. The two stills differ by |Δ| 16.67 (view near-identical, 10 s apart). The left Range handle moves when the first Range field rises from 30 to 100; the right handle stays at the end.
+- **Interpretation**: Raising the low Range keys moves the start of the Midtones ramp to brighter pixels, so pixels below about sRGB 150 get less Midtones tint while 150+ is unchanged. That is the direction the keyLerp model predicts for Range fields 2–3 / 1000 (E-0526 lineage). It also re-reads E-0542: there, the stronger low-band still (235817) fits the default Range and the weaker (235810) fits 100/500. The 210 band gaining effect under 100/500 fits the ramp shifting up, but sits within exposure noise (E-0541). Not yet a numeric check of the ramp shape.
+- **Relates to**: E-0541, E-0542
