@@ -167,6 +167,21 @@ class Pair:
                 np.bincount(self.blk[keep], np.full(int(keep.sum()), 3.0), minlength=self.nblk))
 
 
+def hud_mask(pair, same=4, change=15, grow=3, Es=(1.0, 1.3, 1.6)):
+    """HUD drawn after the grade (E-0531): unchanged between frames (<= `same` levels in every
+    channel) where the model predicts a G or B change > `change` at every E in `Es`, dilated by
+    `grow` px. Heuristic and partly circular: it can also drop ungraded-looking scene pixels."""
+    if pair.u is None:
+        return np.zeros(len(pair.dst), bool)
+    chg = np.min([np.abs(pair.predict(E) - pair.src)[:, 1:].max(1) for E in Es], axis=0)
+    m = ((np.abs(pair.dst - pair.src).max(1) <= same) & (chg > change)).reshape(pair.h, pair.w)
+    for _ in range(grow):
+        n = m.copy()
+        n[1:] |= m[:-1]; n[:-1] |= m[1:]; n[:, 1:] |= m[:, :-1]; n[:, :-1] |= m[:, 1:]
+        m = n
+    return m.reshape(-1)
+
+
 def scan(pair, grid, loss):
     curves, counts = [], None
     for E in grid:
@@ -367,6 +382,8 @@ def main(argv=None):
     ap.add_argument('--clip-src', type=int, default=232)
     ap.add_argument('--clip-dst', type=int, default=250)
     ap.add_argument('--no-mask', action='store_true', help='fit on all pixels (E-0501 did)')
+    ap.add_argument('--no-hud-mask', action='store_true',
+                    help='keep pixels that look like HUD drawn after the grade (masked by default, E-0531)')
     ap.add_argument('--loss', choices=('l1', 'huber'), default='l1')
     ap.add_argument('--block', type=int, default=32)
     ap.add_argument('--boot', type=int, default=1000)
@@ -395,7 +412,9 @@ def main(argv=None):
         dy, dx = (0, 0) if a.shift == '0' else (int(v) for v in a.shift.split(','))
     src, dst = overlap(src, dst, dy, dx)
     pair = Pair(src, dst, a.base, a.code, a.band_luma, a.clip_src, a.clip_dst, a.block, a.f16)
-    res = {'shift_dy_dx': [dy, dx], 'base': a.base, 'code': a.code, 'band_luma': a.band_luma,
+    hud = np.zeros(len(pair.dst), bool) if a.no_hud_mask else hud_mask(pair)
+    pair.clip = pair.clip | hud
+    res = {'shift_dy_dx': [dy, dx], 'hud_masked_pct': round(100 * float(hud.mean()), 2), 'base': a.base, 'code': a.code, 'band_luma': a.band_luma,
            'device': 'f16-fused' if a.f16 else 'f32'}
     res.update(estimate(pair, a.loss, a.boot, steps=a.steps, fit_mask=not a.no_mask))
     use_lat = a.lattice == 'on' or (a.lattice == 'auto' and lossless)
