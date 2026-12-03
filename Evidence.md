@@ -9643,3 +9643,39 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
   - **For the generator prior.** Shipped MP data bound E to about 0.4–3.1, and the bright outdoor end clusters at 0.8–1.7. A prior centred on 1.4 sits inside every outdoor curve's range; it is grounded for Firing Range at a mid-grey probe, and for Nuketown BO6 only on the CSAE path. The prior should stay a per-scene fit, since every curve moves E by about ×2 across one EV of scene brightness.
   - **Open.** Garena's Nuketown BO6 profile, the device tier in the E-0528/E-0529 stills, the metered luminance in those scenes, and E-0534's texture bake range.
 - **Relates to**: Q-6; E-0214, E-0226, E-0501, E-0513, E-0518, E-0528, E-0529, E-0533, E-0534
+
+### E-0536: A-2's shipped packs do not contain the Nuketown BO6 post-effect profiles; Firing Range `NEW_IN`/`NEW_OUT` and the legacy NukeTown profile are value-identical to A-1, so E-0535's Firing Range rows hold for Garena and its Nuketown BO6 rows remain untested there
+- **Date**: 2026-12-03
+- **Contributor**: Claude Code (owner's session; delegated agent, Opus 5.5)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: A-2.3 `AssetPackMain.apk` (`a2a8637c…6f73`) and A-2.4 `AssetPackPatch1.apk` (`6fcb391d…8798`), each `AssetBundle_base_0.pak`, rebuilt by `scripts/assemble_apk_a2.sh --packs` (hash-checked); A-1.4 Main pack as E-0533; pyooz 0.0.8 per its tool row
+- **Method**: `workspace/tools/venv/bin/python -I scripts/exposure_profile_census.py --pak <pak>` (the E-0533 script, with a new `--pak` option and no other change) on A-2 Main, A-2 Patch1 and A-1 Main; outputs diffed by profile name, field by field. A-2's nodes use E-0220's layout unchanged (Kraken `8c 0c` payloads); every record in both A-2 packs decoded (Main 18,909 files, Patch1 17,750, 0 failures), so nothing is encrypted or transformed. A scratch scan of every rebuilt A-2 file for printable strings containing `nuketown` together with `post`, `profile`, `exposure` or `bo6`.
+- **Observation**: A-1 Main has 46 profiles, A-2 Main 45, A-2 Patch1 0 (it has no file with the ACES anchor). 43 profiles are in both and every parsed Exposure and CSAE field and both curves are identical, including `MP_FiringRange_BO4_PostEffectProfile_NEW_IN`/`NEW_OUT` (file `978d5b68e5e0cc48` in both) and `NukeTown Post-Effect Profile` (`b40cd275061d5c56`). Only in A-1: `MP_NukeTown_BO6_Post-Effect Profile_in`/`_out`. Only in A-2: `ScenesRoot_CXB_Team_Profile`. A-1's `00effb2d7232afe7` is 1,524,790 bytes and holds both BO6 profiles; A-2's file with the same key is 8,741 bytes, has no ACES anchor and no profile name. The string scan finds no `mp_nuketown_bo6_post-effect profile` path or name anywhere in A-2's two packs; it does find `scenes$map$pvp$mp_nuketown_bo6#other.pak` and `mp_nuketown_bo6/tacticalgpsteamgame.asset`.
+- **Location**: A-2.3/A-2.4 `AssetBundle_base_0.pak`; outputs in `workspace/aeprof/census_{a1main,a2main,a2patch1}.txt` and `a2_nuketown_strings.txt`
+- **Interpretation**: Garena 1.6.59 ships the Firing Range and legacy NukeTown exposure data bit-for-bit as A-1 (extending E-0214's list), so E-0535's Firing Range `NEW_OUT` result (CPU curve 1.456 at an 18 % probe) applies to A-2 as it stands. The Nuketown BO6 scene data that binds a profile is not in A-2's install-time packs, so it most likely arrives with a later resource download that this repo does not have; whether that copy equals A-1's is not known. So on A-2 it cannot be decided from shipped data whether 1.37 is reachable on the CPU path: with A-1's BO6 `_out` curve it is not (floor 1.667, E-0535), so it would need CSAE; if the scene bound the legacy NukeTown profile it would be (E = 1.37 at a probe luminance of about 0.51, E-0535), but nothing shows that binding.
+- **Relates to**: Q-6; E-0214, E-0220, E-0221, E-0529, E-0531, E-0533, E-0535; T-44
+
+### E-0537: `DeviceFitForComputeShader` needs `SystemInfo.supportsComputeShaders`, Android API ≥ 29 and a device model outside a two-entry blacklist (`SM-G960U`, `SM-G965F`); nothing in the code or data names the Infinix GT50 Pro, so the owner's phone is not excluded by model, and its CSAE use turns on the chosen quality and the profile
+- **Date**: 2026-12-03
+- **Contributor**: Claude Code (owner's session; delegated agent, Opus 5.5)
+- **Level**: L3
+- **Status**: open
+- **Question**: Q-2, Q-6
+- **Artifact**: A-1.2 `libunity.so` (`7b4a28e5f3f8cbfd5773d8ac9fc514fabf64e9bb36ab63cc094aded6169ff1d9`); A-1.1 `global-metadata.dat`; A-2 `global-metadata.dat` (from A-2.1/A-2.2, `workspace/extracted/a2/`) for the string check
+- **Method**: `scripts/arm64_page_disasm.py` over `DeviceFitForComputeShader` (`0x9a1dabc`), `AndroidCheckForCS` (`0x9a4e644`), `AndroidDeviceCompatibleComputeShader` (`0x9a4e218`), `IniComputeShaderCompatibleList` (`0x9a4e4cc`) and `AddAndroidDeviceCompatibleComputeShaderBlackList` (`0x9a4e058`); `bl` targets named with `tools/coi/elf_meta.py methods --va <va> --window 0x4`; each method's literal list decoded by E-0062's rule (scratch script). `grep -a` for the two model strings and the three method names in both builds' metadata.
+- **Observation**: `DeviceFitForComputeShader` returns 0 unless a static byte is set and an object's `+0x88` int is ≥ 4 (object source, usage `0x3b9b`, not resolved), then requires `get_supportsComputeShaders` (`0xaaafb80`), then tail-calls `AndroidCheckForCS`. That caches `GetAndroidSystemVersion` (`0xa29450c`) and returns 0 when it is < 29 (`cmp w9,#0x1d`), else tail-calls `AndroidDeviceCompatibleComputeShader`, which takes `SystemInfo.deviceModel`, `Trim`, `ToLowerInvariant`, three `Replace` calls (list `0xd333` literals `(tm)`, `-`, a space), and compares it with `Equals(…, 5)` to entries added by `IniComputeShaderCompatibleList`. That method makes exactly two `AddAndroidDeviceCompatibleComputeShaderBlackList` calls, with literals `SM-G960U` and `SM-G965F` (list `0xd3c1`, slots `0x2a281`/`0x2a282`, the addresses the code loads, `0x10575198`/`0x105751a0`). Both strings and all three method names are also in A-2's metadata.
+- **Excerpt**:
+  ```
+  9a1db44  bl   #0xaaafb80        ; SystemInfo.get_supportsComputeShaders
+  9a1db78  b    #0x9a4e644        ; AndroidCheckForCS
+  9a4e740  bl   #0xa29450c        ; GetAndroidSystemVersion (cached at +0x84)
+  9a4e6d4  cmp  w9, #0x1d         ; API < 29 -> return 0
+  9a4e728  b    #0x9a4e218        ; AndroidDeviceCompatibleComputeShader
+  9a4e560  bl   #0x9a4e058        ; AddAndroid...BlackList("SM-G960U")
+  9a4e570  b    #0x9a4e058        ; AddAndroid...BlackList("SM-G965F")
+  ```
+- **Location**: A-1.2 VAs above; metadata lists `0xd3c1`, `0xd333`
+- **Interpretation**: With E-0217 and E-0511, CSAE runs only when all of these hold: the acting quality index is > 4 (Very High or MAX), the bound profile's `CSAEConfig.enabled` byte is set, the unresolved `+0x88 ≥ 4` and static-byte checks pass, the GPU reports compute support, Android is 10 or newer, and the model is not a Galaxy S9 (`SM-G960U`) or S9+ (`SM-G965F`). The blacklist is hard-coded, not a data table, and the Infinix GT50 Pro is not on it. The owner's GT50 offers MAX (E-0393), so the quality condition can hold, but the quality used for the E-0529 stills is not recorded, and the GT50's GPU compute support, Android version and the `+0x88` value were not read from any artifact here. So from code and data alone: the GT50 would use CSAE on Nuketown BO6 if the stills were taken at Very High or MAX, the device passes the runtime checks, and Garena's BO6 profile enables CSAE (unknown for A-2, E-0536); otherwise it is on the CPU path. The branch of A-2's code was not disassembled; only the strings and names were checked there.
+- **Relates to**: Q-2, Q-6; E-0062, E-0097, E-0217, E-0307, E-0393, E-0480, E-0511, E-0529, E-0535, E-0536; T-44

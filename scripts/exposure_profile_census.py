@@ -9,7 +9,8 @@ E-0214). Word layout: E-0188 (BCGS 0-33, Exposure 34.., ACES 65+4(k-2)..; keyfra
 CSAEConfig starts at word 166+4(k-2) (E-0223). Prints numbers only; writes nothing.
 
 Usage (pack unzipped into workspace/packs/main by `unzip split_AssetPackMain.apk 'assets/AssetBundle/base/*'`):
-  workspace/tools/venv/bin/python -I scripts/exposure_profile_census.py [name-regex]
+  workspace/tools/venv/bin/python -I scripts/exposure_profile_census.py [--pak PATH] [name-regex]
+--pak reads another pack of the same layout (E-0536: A-2's Main and Patch1 `AssetBundle_base_0.pak`).
 """
 import re
 import struct
@@ -78,8 +79,12 @@ def profiles(b):
 
 
 def main():
-    pat = re.compile(sys.argv[1] if len(sys.argv) > 1 else ".")
-    d = PAK.read_bytes()
+    args = sys.argv[1:]
+    pak = PAK
+    if args[:1] == ["--pak"]:
+        pak, args = Path(args[1]), args[2:]
+    pat = re.compile(args[0] if args else ".")
+    d = pak.read_bytes()
     seen = 0
     for fk, bl in walk(d).items():
         nb = max(bl) + 1
