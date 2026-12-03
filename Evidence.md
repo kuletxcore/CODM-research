@@ -9479,3 +9479,15 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Method**: `spirv_grade_oracle.py --golden PATH`, then `--check-golden PATH`.
 - **Observation**: The inputs are 128 shared values (41 greys, 21 edge cases, 66 random), plus per-case Range-edge greys. Each case carries `name`, `code`, `keys`, `out`, `exposure`, `precision`, `range_edge_inputs` and `range_edge_out`. The quantisation is `floor(v*255+0.5)` with NaN → 0, and there are 16 non-finite f16 outputs. The hand port reproduces every byte in f32 and f16 (337,572 channels each). In f16-highp-input it differs in 979 channels, and in 0 once it uses f32 luma constants. A leak scan of the file found no "CODM", "Uber", program ids, hex offsets or file names.
 - **Relates to**: E-0497; feeds PARITY_ENDSTATE step 4
+
+### E-0526: Owner: exposure is not a player setting; the game offers no control that changes it
+- **Date**: 2026-12-03
+- **Contributor**: Owner (stated in chat to the owner's Claude Code session)
+- **Level**: L0
+- **Status**: open
+- **Question**: Q-2, Q-6
+- **Artifact**: n/a (external)
+- **Method**: Owner statement in chat, 2026-12-03, replying to the summary of E-0510–E-0517: "The exposure values are not adjustable in game."
+- **Observation**: The owner says no in-game setting lets the player adjust exposure.
+- **Interpretation**: Consistent with E-0510–E-0513: E comes from the auto-exposure path (CPU ease, or CSAE above quality 4) or from scripted fixed-EV overrides, all driven by map profile data and scene light, not by the Graphic Style panel or the share code. A preview's exposure control is therefore a stand-in for the screenshot's unknown auto-exposure state, not a game setting, and must not be presented as one.
+- **Relates to**: E-0440, E-0480, E-0510, E-0511, E-0512, E-0513, E-0514, E-0517
