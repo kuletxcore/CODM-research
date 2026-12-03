@@ -9735,3 +9735,15 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Observation**: Bins 0/40/90/150/210/245 (RGB). Simple vs Advanced neutral: 0 band +19/+17/+16, 245 band −66/−56/−55 (|Δ| 16.5). Against Advanced neutral: Highlights brightness 100 (234550): 210 band +6, other bands within 4. Highlights brightness 0 (234558): 210 band −42/−41/−40, 245 band −76; sun and cloud cores render black. Highlights blue tint 100 (234605): 210 band −42/−28/−10, 245 band −74/−24/−6; blue only on sun and cloud cores. Shadows red tint 100 (234542): 40 and 90 bands −26/−37/−28 and −18/−27/−18; no red cast, same as E-0540. Midtones red tint 100 with a changed Range (234801, 234808, duplicates, |Δ| between them noise): 150 band −68/−154/−162, frame strongly red.
 - **Interpretation**: At default Range the Highlights group reaches only pixels at about sRGB 210 and above, so Highlights edits barely show on ordinary scenes; brightness 0 pushing cores to black is a strong pointer that Highlights brightness multiplies the top ramp toward zero. Shadows red tint 100 darkening mids without red repeats on a second view, so it is not a loading fault (E-0540 interpretation superseded on that point). The Simple/Advanced neutral gap (dark lift, highlight drop) fits an exposure change between stills more than a grade change; open. Range test confounded: view also changed.
 - **Relates to**: E-0540, E-0529, E-0531, E-0539
+
+### E-0542: Garena 23:57 Range retake: two Midtones-red stills differ in the 40–150 band, panels do not show which Range is live
+- **Date**: 2026-12-03
+- **Contributor**: Claude Code (owner's session, Opus 5.5)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-3
+- **Artifact**: owner Drive folder `1vVG6fSnxfeKmnu9dao4r2mDhS1ui-3BV`, 5 JPEGs `game_Screenshot_20261203-235741..235824.jpg`; copies in git-ignored `workspace/garena_1203c/`. Owner asked for Midtones red at default Range, then at Range 100/500; owner warned of duplicates or unloaded codes.
+- **Method**: Panels read by eye; binned per-channel difference against Simple neutral 235741, same crop and bins as E-0541.
+- **Observation**: 235744 (Config #2, Simple panel neutral) and 235810, 235817 (Advanced, Midtones red tint 100) are all strongly red. 235810 and 235817 both show Range handles at the default ends; they differ by |Δ| 9.65 (neutral-to-neutral noise in E-0540 was 2.42). Against neutral, bin 40: 235810 −8/−1/−1, 235817 −13/−7/−6; bin 90: −28/−51/−44 vs −37/−67/−55; bins 150 and 210 within 5 of each other. 235824 shows the Range handles moved (about 0.05 and 0.3) with Midtones tint 1, and its picture is neutral-like apart from the 245 band (−90).
+- **Interpretation**: The stronger 40–150 effect in 235817 fits a Midtones ramp reaching darker pixels, as Range 100/500 would, but the panel does not confirm that code was live and exposure changes between stills (E-0541) are the same size. Not enough to fix the Range-to-keyLerp mapping. A test needs both codes applied and the Range panel visible with the handles at the code's values.
+- **Relates to**: E-0540, E-0541
