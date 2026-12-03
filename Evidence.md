@@ -9527,3 +9527,15 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Observation**: Midtones red (`…_0_1000_0_1000_0_0_0_1000`, 4 s after the default): 2.08 % clipped, E_hat 1.368 (95 % CI 1.367–1.372), single minimum, MAE all 17.14 at E = 1, 8.52 at E_hat. At E = 1 / at E_hat: Y′ < 85 (−1.4, −1.6, −2.2) / (−0.1, +0.2, −0.5); 85–169 (−9.0, −18.0, −19.4) / (+0.3, +1.3, +2.1), MAE 18.7 / 5.4; ≥ 170 (−16.3, −45.7, −48.4) / (−9.0, −24.3, −23.3), MAE 37.9 / 21.1. Highlights tint 100, saturation 0 and saturation 100: `E_identified` false (flat loss), MAE all 5.88, 4.67 and 4.25 at any E; ≥ 170 signed about +1.0 to +1.2 in every channel, MAE 1.6–1.7; Y′ < 85 −1.3 to −4.3. Midtones cyan (02:55, 3 min 15 s after the default): MAE 28.4 at E = 1, 26.9 at its fitted 1.43.
 - **Interpretation**: On A-2, a scalar E brings the darks and the middle band of the Midtones-red pair inside about 2 levels, unlike A-1's Firing Range pair, where the same correction overshoots the middle band by +8 (E-0528). In both, bright pixels stay too dark in G/B in the model (−24 here, −9 there): the Midtones key reaches bright pixels less in the game than in the model, or something brightens them that the model lacks. The Highlights shots predict almost no change on these pixels and their MAE 4.2–5.9 is the scene-drift floor for this match, so they cannot test Highlights (as E-0519). The cyan still is a different view (E-0520 gradient cosine 0.326) and is not usable for a fit. These are A-2 JPEG stills, so they test A-2's runtime; a lossless A-1 capture is still the deciding test.
 - **Relates to**: E-0518, E-0519, E-0520, E-0528, E-0482, E-0447, E-0423; #51
+
+### E-0530: Owner: global-build screenshots cannot be captured from the owner's Garena region; owner expects the two builds to look the same with very minor differences
+- **Date**: 2026-12-03
+- **Contributor**: Claude Code (owner's session, Opus 5.5)
+- **Level**: L0
+- **Status**: open
+- **Question**: Q-2, Q-3
+- **Artifact**: n/a (external): owner chat message, 2026-12-03
+- **Method**: Owner statement, read as written.
+- **Observation**: Owner: "I cannot provide the global build screenshots as I am geographically located in the Garena regions. I think they're the same with very minor differences."
+- **Interpretation**: In-game captures for parity scoring will come from A-2 (Garena). The code evidence supports using them for the grade itself: the Uber shader is byte-identical (E-0206), the BCGS CPU path computes the same thing (E-0205), the shared profiles are bit-identical (E-0214) and the share-code codec matches field for field (E-0352, E-0356). Runtime exposure behaviour and device are not covered by that evidence and stay a possible difference between builds.
+- **Relates to**: E-0205, E-0206, E-0214, E-0352, E-0356, E-0529
