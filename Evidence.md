@@ -9703,3 +9703,23 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Observation**: Owner: "The garena screenshots are also on Max"
 - **Interpretation**: MAX passes the quality-tier part of the CSAE gate (E-0511: `mDeviceLevel > 4`). Whether CSAE ran for E-0529's stills still depends on the device checks E-0537 could not resolve and on the downloaded Nuketown BO6 profile enabling CSAE (E-0536, E-0538). If it did, E-0535's CSAE reading makes the fitted E = 1.37 reachable, where the A-1 CPU curve floors at 1.667.
 - **Relates to**: E-0511, E-0529, E-0535, E-0536, E-0537, E-0538
+
+### E-0540: Garena 2026-12-03 23:12 code-test set: panel-to-shot map and binned differences against a neutral still
+- **Date**: 2026-12-03
+- **Contributor**: Claude Code (owner's session, Opus 5.5)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-3
+- **Artifact**: owner Drive folder `1vVG6fSnxfeKmnu9dao4r2mDhS1ui-3BV`, 12 JPEGs `game_Screenshot_20261203-2312xx..2319xx.jpg` (2644×1208, Garena, MAX per E-0539); copies in git-ignored `workspace/garena_1203/`. Owner warned some may be duplicates or codes not yet loaded.
+- **Method**: Read each Customize Color panel by eye; per-channel mean difference against neutral still 231523 in Rec.709 luma bins of the neutral, x 250–1950 (panel excluded, HUD not masked). Mean |Δ| between stills gives the noise floor (neutral vs neutral 231452/231523: 2.42).
+- **Observation**:
+  - Neutral: 231452, 231523 (Simple, neutral). 231235 is a different view (|Δ| 23.5).
+  - Simple red tint 100: 231240, 231517 (whole frame red).
+  - Simple saturation 0: 231604 (greyscale; binned Δ shows blue up to +35 in 90–150, so not exact grey on luma).
+  - Advanced, Shadows group red tint 100 on panel: 231546, 231853. Picture shows no red cast; 40–150 band darkens about −24 to −33 on all channels. The two stills differ by |Δ| 3.66 (noise).
+  - Advanced, Midtones brightness 100: 231630, 231913 (|Δ| 4.70). 90–210 band +22 to +33.
+  - Advanced, Highlights brightness 100 (231827) and 0 (231842): differ by |Δ| 3.07, noise level; binned differences identical within 2.
+  - Every Advanced still has 0–40 band +19 to +32 against the Simple neutral.
+  - Not found: Highlights blue (code 8), changed Range (code 9).
+- **Interpretation**: Highlights brightness max and min giving the same picture means one of them had not loaded (owner's warning), not that the field is inert; L1 until retaken. The Shadows stills not showing red against a red tint-100 panel is unexplained (code not loaded, or panel showing another group). The shared 0–40 lift on all Advanced stills may come from switching to Advanced itself or from scene change; needs an Advanced all-neutral still to separate.
+- **Relates to**: E-0529, E-0531, E-0539
