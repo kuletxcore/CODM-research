@@ -9922,10 +9922,22 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Date**: 2026-12-04
 - **Contributor**: Claude Code (owner's session, Opus 5.5)
 - **Level**: L0
-- **Status**: open
+- **Status**: refuted by E-0557
 - **Question**: Q-3
 - **Artifact**: owner chat message in this session ("I thought it was MP/BR/DMZ"), replying to the summary of E-0555.
 - **Method**: Owner statement.
 - **Observation**: E-0555 point (2) recorded "Filters should probably be consistent across modes" as being about the Simple/Advanced tabs. The owner meant the game modes MP, BR and DMZ.
 - **Interpretation**: Owner intent: a share code should look the same in MP, BR and DMZ. The colour maths already holds this: custom codes reach every mode through the same `m_OverrideBCGS` path and shader (E-0190 to E-0192). What varies by map and mode is the profile's exposure, tone and bloom context (E-0217, E-0226, E-0227), so brightness can differ while the grade does not. Separately, no Simple/Advanced correction is needed either: a code carries both groups and the game applies both whichever tab is open (E-0178); E-0550's gap is capture drift. E-0555 (2) is superseded by this entry.
 - **Relates to**: E-0555, E-0550, E-0178, E-0190, E-0192, E-0217, E-0227
+
+### E-0557: Owner: E-0555 stands as written; E-0556's correction is withdrawn
+- **Date**: 2026-12-04
+- **Contributor**: Claude Code (owner's session, Opus 5.5)
+- **Level**: L0
+- **Status**: open
+- **Question**: Q-3
+- **Artifact**: owner chat message in this session ("reverse that, e-0555 is *still* correct").
+- **Method**: Owner statement.
+- **Observation**: The owner withdrew the reading recorded in E-0556 and confirmed E-0555, including point (2) about Simple/Advanced consistency.
+- **Interpretation**: E-0555 is the owner's decision: default exposure kept, no Simple/Advanced mode correction, derived tone-map constants accepted. E-0556 is refuted.
+- **Relates to**: E-0555, E-0556
