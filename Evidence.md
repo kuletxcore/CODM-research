@@ -9679,3 +9679,15 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Location**: A-1.2 VAs above; metadata lists `0xd3c1`, `0xd333`
 - **Interpretation**: With E-0217 and E-0511, CSAE runs only when all of these hold: the acting quality index is > 4 (Very High or MAX), the bound profile's `CSAEConfig.enabled` byte is set, the unresolved `+0x88 ≥ 4` and static-byte checks pass, the GPU reports compute support, Android is 10 or newer, and the model is not a Galaxy S9 (`SM-G960U`) or S9+ (`SM-G965F`). The blacklist is hard-coded, not a data table, and the Infinix GT50 Pro is not on it. The owner's GT50 offers MAX (E-0393), so the quality condition can hold, but the quality used for the E-0529 stills is not recorded, and the GT50's GPU compute support, Android version and the `+0x88` value were not read from any artifact here. So from code and data alone: the GT50 would use CSAE on Nuketown BO6 if the stills were taken at Very High or MAX, the device passes the runtime checks, and Garena's BO6 profile enables CSAE (unknown for A-2, E-0536); otherwise it is on the CPU path. The branch of A-2's code was not disassembled; only the strings and names were checked there.
 - **Relates to**: Q-2, Q-6; E-0062, E-0097, E-0217, E-0307, E-0393, E-0480, E-0511, E-0529, E-0535, E-0536; T-44
+
+### E-0538: Owner: Nuketown BO6 is a post-install download, not in the base game files
+- **Date**: 2026-12-03
+- **Contributor**: Claude Code (owner's session, Opus 5.5)
+- **Level**: L0
+- **Status**: open
+- **Question**: Q-3
+- **Artifact**: n/a (external): owner chat message, 2026-12-03
+- **Method**: Owner statement, read as written.
+- **Observation**: Owner: "Nuketown BO6 is downloaded after and is not in the base game files."
+- **Interpretation**: This agrees with E-0536, which found no Nuketown BO6 profile in A-2's install-time packs. The profile that set E for E-0529's stills is in a downloaded resource this repo does not hold, so E-0535's A-1 values for it cannot be confirmed for A-2 from shipped data.
+- **Relates to**: E-0529, E-0535, E-0536, E-0537
