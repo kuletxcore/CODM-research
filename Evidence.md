@@ -9491,3 +9491,15 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Observation**: The owner says no in-game setting lets the player adjust exposure.
 - **Interpretation**: Consistent with E-0510–E-0513: E comes from the auto-exposure path (CPU ease, or CSAE above quality 4) or from scripted fixed-EV overrides, all driven by map profile data and scene light, not by the Graphic Style panel or the share code. A preview's exposure control is therefore a stand-in for the screenshot's unknown auto-exposure state, not a game setting, and must not be presented as one.
 - **Relates to**: E-0440, E-0480, E-0510, E-0511, E-0512, E-0513, E-0514, E-0517
+
+### E-0527: On a resized WebP copy of E-0504's corrected pair, fitted exposure E = 1.451 cuts MAE from 7.55 to 5.07 and the bright-band G/B error from about −27 to −9, but the middle band then overshoots by about +10 in G/B
+- **Date**: 2026-12-03
+- **Contributor**: Claude Code (owner's session, Opus 5.5)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-2, Q-3
+- **Artifact**: owner re-upload in chat, 2026-12-03: two 2000×914 WebP images, normal (HUD 14:11) SHA-256 `8dd22e6f3b8b3461fdbee1c681961b44105ef02a8b0bb7833cae5d57894d9f0c`, red (HUD 13:52) SHA-256 `f8e9c603a7e70acba97cc4f15f453f33f421025dfbd8b3bceb5fea2eb8f93773`. Not the original 2644×1208 JPEGs of E-0504 (`a62866ea…`, `3d3c5be3…`): resized and re-encoded before reaching the session.
+- **Method**: Converted to PNG in `workspace/t102/e0504/`; `python3 scripts/exposure_estimate.py --normal normal.png --graded red.png --base 0_1_50_300_1000_1500_0_23_0_1000_0_0_0_1000_0_0_0_1000_0_0_0_1000 --code 0_1_50_300_1000_1500_0_24_0_1000_0_0_0_1000_0_1000_0_1000_0_0_0_1000 --crop 301,251,970,292 --shift 0` (E-0504's crop 398,332,1282,386 scaled by 2000/2644; 283,240 px; L1 fit on unclipped pixels, exact float32 Uber model, block bootstrap). Bands by Rec.709 Y′ of the normal frame. `--shift auto` found (0, 0). Normal vs normal control: MAE 0.
+- **Observation**: E_hat 1.451 (95 % CI 1.439–1.456), single minimum. MAE all 7.55 at E = 1, 5.07 at E_hat. Signed RGB (prediction − actual) at E = 1 / at E_hat: Y′ < 85 (−0.9, −0.4, −0.3) / (−0.4, +0.3, +0.5); 85–169 (−8.1, −8.5, −8.2) / (+3.0, +9.8, +10.4), MAE 18.4 / 11.6; ≥ 170 (−3.2, −26.5, −29.1) / (+4.2, −9.7, −9.2), MAE 34.9 / 18.9. The lattice cue is not meaningful on this lossy input and was not used.
+- **Interpretation**: The E = 1 row reproduces E-0504's shape on the degraded copy (7.55 vs 7.33 MAE; ≥ 170 G/B −26.5/−29.1 vs −26.0/−28.6), so the copy is usable as a rough check. A scalar E ≈ 1.45, the same as the door pair (E-0514–E-0517) and #239 set 1 (E-0501), removes most of the bright G/B deficit but overshoots the 85–169 band by about +10 in G/B. A single E therefore does not fit both bands on this pair, as on the cyan pair (E-0482). The residual is not exposure alone. Resizing blurs edges, so this needs repeating on the original JPEGs or a lossless capture before any ramp change.
+- **Relates to**: E-0504, E-0501, E-0482, E-0514, E-0515, E-0516, E-0517, E-0526; #239
