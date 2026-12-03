@@ -399,7 +399,7 @@ def range_keys(r0: int, r1: int, r2: int, r3: int):
     m1 = constrain(f32(f32(r2) / 1000.0), lo, hi)
     b0 = constrain(f32(f32(r3) / 1000.0), lo, hi)
     # E-0212: nothing is clamped after the repair, so a repaired bound may exceed 5.0
-    step = PARAMS["range_repair"]["value"]
+    step = f32(PARAMS["range_repair"]["value"])   # 0.01f, added in float32 (E-0548)
     if not (d < m0):
         m0 = f32(d + step)
     if not (m0 < m1):
