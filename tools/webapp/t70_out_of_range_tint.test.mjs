@@ -27,9 +27,12 @@ function run(hue, tint) {
   return { values, linear, display: encode(linear.map(acesUploaded)) };
 }
 
+// Display values use the shader's encode exponent float32(0.4545) (E-0494) and the white
+// balance from the disassembled fmadd order (E-0495). With float32(1/2.2) they were
+// (0.5621519089, 0.5991906524, 0.6105127931) and (0.8234657645, 0.8773608804, 0.8827433586).
 const cases = [
-  { hue: 500, tint: 1500, expected: [0.5621519089, 0.5991906524, 0.6105127931] },
-  { hue: 0, tint: -500, expected: [0.8234657645, 0.8773608804, 0.8827433586] },
+  { hue: 500, tint: 1500, expected: [0.5621842742, 0.5992212892, 0.6105428934] },
+  { hue: 0, tint: -500, expected: [0.8234817386, 0.8773723245, 0.8827543855] },
 ];
 for (const c of cases) {
   const { values, linear, display } = run(c.hue, c.tint);

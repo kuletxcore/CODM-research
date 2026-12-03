@@ -20,6 +20,30 @@ export const f = Math.fround;
 /** C-style float -> int, truncating toward zero (AArch64 fcvtzs). */
 export const truncI32 = (x) => (x < 0 ? Math.ceil(x) : Math.floor(x));
 
+/**
+ * AArch64 `fmadd s, s, s, s` on float32 inputs: a*b + c with ONE float32 rounding (E-0495).
+ * The product of two float32s is exact in a double; TwoSum keeps the addition's error, and the
+ * final rounding looks at that error only when the double lands exactly halfway between two
+ * float32s, so the result is the correctly rounded float32 of the exact a*b + c.
+ */
+export function fma32(a, b, c) {
+  a = f(a); b = f(b); c = f(c);
+  const p = a * b;                       // exact: 24 + 24 significant bits
+  const s = p + c;
+  const bb = s - p;
+  const err = (p - (s - bb)) + (c - bb); // s + err == p + c exactly (TwoSum)
+  const r = f(s);
+  if (err === 0 || r === s || !Number.isFinite(s)) return r;
+  // s itself is a double between two float32 neighbours; only an exact midpoint needs err
+  F32.setFloat32(0, r);
+  const bits = F32.getUint32(0);
+  F32.setUint32(0, r > s ? bits - (r > 0 ? 1 : -1) : bits + (r > 0 ? 1 : -1));
+  const other = F32.getFloat32(0);
+  const lo = Math.min(r, other), hi = Math.max(r, other);
+  return s - lo === hi - s ? (err > 0 ? hi : lo) : r;
+}
+const F32 = new DataView(new ArrayBuffer(4));
+
 // ---------------------------------------------------------------------------------------------
 // Provenance. Keep in sync with PARAMS in scripts/grade_reference.py.
 // ---------------------------------------------------------------------------------------------
@@ -30,7 +54,9 @@ export const PARAMS = {
   acesScale: f(0.14),            // .rodata 0x003bdd84, multiplied into the stored pack in SetACESParam (E-0056)
   whitePoint: f(50.0),           // mov w9,#0x42480000 in RuntimeData.Default()     (E-0189)
   whitePointEps: f(0.001),       // .rodata 0x003beb78, fadd-ed in SetACESParam     (E-0166)
-  invGamma: f(0.4545454680919647), // .rodata 0x003bdd38 = exact float32 1/2.2      (E-0166, E-0294)
+  // The Uber shader's encode literal 0.45449999 = float32(0.4545) = 0x3ee8b439, in all 448
+  // grade programs (E-0494). Not .rodata 0x003bdd38 (float32 1/2.2), which is CPU-side only.
+  invGamma: f(0.4545),
   luma709: [f(0.212500006), f(0.715399981), f(0.0720999986)],   // Uber fragment  (E-0050)
   luma601: [f(0.299), f(0.587), f(0.114)],                      // Color.grayscale (E-0046)
   constrainUpper: [1.0, 2.0, 5.0, 5.0],   // .rodata 0x00314af0                     (E-0158, E-0212)
@@ -151,9 +177,9 @@ export function saveLoadedHueTint(hueRaw, tintRaw) {
 
 export const luma709 = (c) => f(f(f(PARAMS.luma709[0] * c[0]) + f(PARAMS.luma709[1] * c[1]))
   + f(PARAMS.luma709[2] * c[2]));
-// Round the green product, then the two multiply-adds, not each of the three products.
-export const luma601 = ([r, g, b]) => f(PARAMS.luma601[2] * b +
-  f(PARAMS.luma601[0] * r + f(PARAMS.luma601[1] * g)));
+// fmul g*0.587, then fmadd r*0.299 and fmadd b*0.114, one rounding each (E-0333, E-0495).
+export const luma601 = ([r, g, b]) => fma32(b, PARAMS.luma601[2],
+  fma32(r, PARAMS.luma601[0], f(g * PARAMS.luma601[1])));
 
 /** ARM fcmgt/fcmgt + bit: NaN is false both ways, so a NaN lane survives the clamp. */
 export function clampArm(x, lo, hi) {
@@ -227,26 +253,40 @@ export function whiteBalanceTemperature(t, balancePoint = 6500, maxKelvin = 1500
   return f(f(f(f(k0 - t) / f(kmax - k0)) * k0) + k0);
 }
 
-/** The native CorrelatedColorTemperatureToRGB fit, in float32 (E-0209, corrected by E-0303). */
+/** The 23 float32 coefficients of the native fit, with the .rodata address each `ldr s` reads. */
+const CCT = Object.fromEntries(Object.entries({
+  split: 6.57,                                            // 0x3be0e0
+  g0: -399.809, g1: 414.271, g2: 111.543,                 // 0x3bdf70 0x3bd7ec 0x3bdd48
+  gd0: 2779.24, gd1: 164.143, gd2: 84.7356,               // 0x3bd8dc 0x3be3d0 0x3bd740
+  r0: 1.35651, r1: 0.216422, r2: 0.000633715,             // 0x3bea50 0x3bde08 0x3be3c8
+  rd0: -3.24223, rd1: 0.918711,                           // 0x3bdf6c 0x3be1a8
+  G0: 1370.38, G1: 734.616, G2: 0.689955,                 // 0x3be3cc 0x3be274 0x3bd6a0
+  Gd0: -4625.69, Gd1: 1699.87,                            // 0x3be334 0x3bdd44
+  b0: 348.963, b1: -523.53, b2: 183.62,                   // 0x3bdecc 0x3be1ac 0x3bd7f0
+  bd0: 2848.82, bd1: -214.52, bd2: 78.8614,               // 0x3bd7f4 0x3be7bc 0x3bec44
+}).map(([k, v]) => [k, f(v)]));
+
+/**
+ * The native CorrelatedColorTemperatureToRGB fit (A-1.10 0x348e2b4, E-0209), as disassembled in
+ * E-0495: every polynomial is two `fmadd`s on float32 coefficients (one rounding each), then one
+ * `fdiv`. Rounding each product and sum separately, or using double coefficients, moves the
+ * last bit of the white balance and so of every key.
+ */
 export function cctToRgb(kelvin) {
   let K = f(kelvin);
   if (K > 40000) K = f(40000);
-  const t = K < 1000 ? f(1) : f(K / 1000);
+  const t = f(kelvin) < 1000 ? f(1) : f(K / 1000);
+  const t2 = f(t * t);
   let r, g, b;
-  const t2 = f(t * t);            // one rounding per fmadd, never the folded polynomial
-  if (t < f(6.57)) {
+  if (t < CCT.split) {
     r = f(1);
-    g = f(f(f(-399.809 + f(414.271 * t)) + f(111.543 * t2))
-      / f(f(2779.24 + f(164.143 * t)) + f(84.7356 * t2)));
-    b = f(f(f(348.963 - f(523.53 * t)) + f(183.62 * t2))
-      / f(f(2848.82 - f(214.52 * t)) + f(78.8614 * t2)));
+    g = f(fma32(t2, CCT.g2, fma32(t, CCT.g1, CCT.g0)) / fma32(t2, CCT.gd2, fma32(t, CCT.gd1, CCT.gd0)));
   } else {
-    r = f(f(f(1.35651 + f(0.216422 * t)) + f(0.000633715 * t2))
-      / f(-3.24223 + f(0.918711 * t)));
-    g = f(f(f(1370.38 + f(734.616 * t)) + f(0.689955 * t2))
-      / f(-4625.69 + f(1699.87 * t)));
-    b = f(1);
+    r = f(fma32(t2, CCT.r2, fma32(t, CCT.r1, CCT.r0)) / fma32(t, CCT.rd1, CCT.rd0));
+    g = f(fma32(t2, CCT.G2, fma32(t, CCT.G1, CCT.G0)) / fma32(t, CCT.Gd1, CCT.Gd0));
   }
+  if (t > CCT.split) b = f(1);
+  else b = f(fma32(t2, CCT.b2, fma32(t, CCT.b1, CCT.b0)) / fma32(t2, CCT.bd2, fma32(t, CCT.bd1, CCT.bd0)));
   return [r, g, b].map((c) => (Number.isNaN(c) ? 0 : Math.min(1, Math.max(0, c))));
 }
 
@@ -262,11 +302,16 @@ export function whiteBalance(temperature = PARAMS.temperature) {
 // 4. The four uniforms (E-0176 to E-0178)
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * ApplyMasterOnRuntimeData in the disassembled order (E-0495): GetRuntimeKeyValue makes the band's
+ * runtime colour (1 + bri) * col, then each channel is multiplied by ((wb * master.col) * (1 +
+ * master.bri)). float32 products are not associative, so the order fixes the last bit.
+ */
 function applyMaster(key, master, wb) {
   const [col, bri, sat] = key;
   const [mCol, mBri, mSat] = master;
-  const gain = f(f(1 + bri) * f(1 + mBri));     // band and Simple brightness multiply
-  const rgb = col.map((c, i) => f(f(f(c * gain) * mCol[i]) * wb[i]));
+  const gain = f(1 + bri), mGain = f(mBri + 1);
+  const rgb = col.map((c, i) => f(f(gain * c) * f(f(wb[i] * mCol[i]) * mGain)));
   return [rgb, f(sat + f(mSat - 1))];       // input clamp is not a clamp on this sum
 }
 
@@ -295,7 +340,8 @@ const sat = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
 /** The Uber tone map on one channel: clamp to whitePoint + 0.001, rational fit, floor 1e-4. */
 export function acesChannel(x) {
   const P = PARAMS;
-  const top = f(P.whitePoint + P.whitePointEps);
+  // SetACESParam uploads whitePoint + 0.001f; the Uber text adds 0.00100000005 again (E-0494).
+  const top = f(f(P.whitePoint + P.whitePointEps) + f(0.001));
   x = f(x);
   if (x > top) x = top;
   const pack = P.acesPack.map((v) => f(v * P.acesScale)); // stored -> uploaded (E-0056)
@@ -320,9 +366,10 @@ export function gradeLinear(rgb, u, exposure = 1.0) {
   return gr.map((c) => f(e * c));
 }
 
-/** The display encode: x ** (1/2.2) with the float32 constant (E-0224). */
-export const encode = (lin) => lin.map((c) => f(Math.pow(f(c), PARAMS.invGamma)));
-/** Its inverse: x ** 2.2, for an input that is already a display picture (E-0213). */
+/** The display encode as the shader writes it: exp2(log2(y) * 0.4545f) (E-0224, E-0494). */
+export const encode = (lin) => lin.map((c) => (f(c) > 0
+  ? f(Math.pow(2, f(f(Math.log2(f(c))) * PARAMS.invGamma))) : 0));
+/** Its inverse: x ** (1 / 0.4545f), for an input that is already a display picture (E-0213). */
 export const decode = (disp) => disp.map((c) => f(Math.pow(f(c), f(1 / PARAMS.invGamma))));
 
 /** Bisection on the exact forward curve; raises above the asymptote (docs/HOW_IT_WORKS.md §5). */
@@ -407,8 +454,8 @@ export const PARITY_CASES = (
 "uniforms": [
 [
 1.0364930629730225,
-0.9777886867523193,
-1.0186553001403809,
+0.9777886271476746,
+1.0186551809310913,
 1.0
 ],
 [
@@ -440,9 +487,9 @@ export const PARITY_CASES = (
 0.0
 ],
 "out": [
-0.015199,
-0.015199,
-0.015199
+0.015205,
+0.015205,
+0.015205
 ]
 },
 {
@@ -454,9 +501,9 @@ export const PARITY_CASES = (
 0.25
 ],
 "out": [
-0.25645,
+0.256449,
 0.246033,
-0.253308
+0.253307
 ]
 },
 {
@@ -468,8 +515,8 @@ export const PARITY_CASES = (
 0.35
 ],
 "out": [
-0.629783,
-0.434037,
+0.629782,
+0.434038,
 0.354331
 ]
 },
@@ -482,7 +529,7 @@ export const PARITY_CASES = (
 0.85
 ],
 "out": [
-0.358433,
+0.358432,
 0.543692,
 0.852878
 ]
@@ -512,7 +559,7 @@ export const PARITY_CASES = (
 "out": [
 0.015764,
 0.015337,
-0.015636
+0.015635
 ]
 },
 {
@@ -520,14 +567,14 @@ export const PARITY_CASES = (
 "code": "apex",
 "uniforms": [
 [
-1.178200364112854,
+1.1782002449035645,
 1.1403756141662598,
-0.899225652217865,
+0.8992255330085754,
 0.9800000190734863
 ],
 [
-0.2627652883529663,
-0.13810527324676514,
+0.26276540756225586,
+0.13810515403747559,
 -0.042866289615631104,
 0.039999961853027344
 ],
@@ -554,9 +601,9 @@ export const PARITY_CASES = (
 0.0
 ],
 "out": [
-0.015199,
-0.015199,
-0.015199
+0.015205,
+0.015205,
+0.015205
 ]
 },
 {
@@ -568,9 +615,9 @@ export const PARITY_CASES = (
 0.25
 ],
 "out": [
-0.284315,
-0.276278,
-0.231092
+0.284311,
+0.276274,
+0.231094
 ]
 },
 {
@@ -582,9 +629,9 @@ export const PARITY_CASES = (
 0.35
 ],
 "out": [
-0.686724,
-0.489235,
-0.321907
+0.686719,
+0.48923,
+0.32191
 ]
 },
 {
@@ -596,8 +643,8 @@ export const PARITY_CASES = (
 0.85
 ],
 "out": [
-0.420801,
-0.606501,
+0.420793,
+0.606496,
 0.828052
 ]
 },
@@ -610,8 +657,8 @@ export const PARITY_CASES = (
 0.95
 ],
 "out": [
-0.964163,
-0.961478,
+0.964162,
+0.961477,
 0.955897
 ]
 },
@@ -626,16 +673,16 @@ export const PARITY_CASES = (
 "out": [
 0.016748,
 0.016491,
-0.015199
+0.015205
 ]
 },
 {
 "kind": "wb",
 "temperature": 0,
 "wb": [
-0.7486957907676697,
+0.7486957311630249,
 0.9993108510971069,
-1.6626710891723633
+1.6626709699630737
 ]
 },
 {
@@ -643,7 +690,7 @@ export const PARITY_CASES = (
 "temperature": 5800,
 "wb": [
 0.9654138684272766,
-0.9884055852890015,
+0.9884056448936462,
 1.1504137516021729
 ]
 },
@@ -670,8 +717,8 @@ export const PARITY_CASES = (
 "temperature": 6500,
 "wb": [
 1.0364930629730225,
-0.9777886867523193,
-1.0186553001403809
+0.9777886271476746,
+1.0186551809310913
 ]
 },
 {
@@ -679,15 +726,15 @@ export const PARITY_CASES = (
 "temperature": 7000,
 "wb": [
 1.071142554283142,
-0.9717133641242981,
-0.9590573906898499
+0.9717134237289429,
+0.9590573310852051
 ]
 },
 {
 "kind": "wb",
 "temperature": 12662,
 "wb": [
-2.3728299140930176,
+2.3728296756744385,
 0.4949299693107605,
 0.0
 ]
@@ -697,8 +744,8 @@ export const PARITY_CASES = (
 "temperature": 13692,
 "wb": [
 3.088008403778076,
-0.12864674627780914,
-0.010261940769851208
+0.12864673137664795,
+0.010261914692819118
 ]
 },
 {
@@ -707,7 +754,7 @@ export const PARITY_CASES = (
 "wb": [
 3.0882647037506104,
 0.12850777804851532,
-0.010304564610123634
+0.010304582305252552
 ]
 },
 {
@@ -716,7 +763,7 @@ export const PARITY_CASES = (
 "wb": [
 3.0882647037506104,
 0.12850777804851532,
-0.010304564610123634
+0.010304582305252552
 ]
 }
 ]
