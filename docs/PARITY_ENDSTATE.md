@@ -42,8 +42,8 @@ The professional here is a colour scientist or graphics reverse-engineer who bui
 
 - **Shader as oracle:**
   1. `scripts/setup_smolv.sh` decodes the SMOL-V blobs to SPIR-V.
-  2. `spirv-cross` turns them into GLSL/C.
-  3. The block runs on the CPU twice: once in float32, and once with every `RelaxedPrecision` value rounded to binary16 (E-0496: two binary16 implementations already disagree on up to 2.4 %).
+  2. A SPIR-V reader and interpreter written in this repo (`scripts/spirv_grade_oracle.py`) evaluates the grade block. It runs in float32, and again with every `RelaxedPrecision` result rounded to binary16 (E-0496: two binary16 implementations already disagree on up to 2.4 %).
+  3. `spirv-cross`, glslang, lavapipe and SwiftShader are not on the AGENTS.md tool list (rule 7), so they need the owner's approval before use on game shaders.
   4. `scripts/uber_precision_model.py --emit-golden` becomes the golden-vector source for the generator's tests. It joins `keyParity.json`, which covers only the keys today.
 - **Inverse problem:**
   1. Exposure gets a maximum-likelihood fit per still, over the R11G11B10F lattice (E-0498: identifiable modulo ×2), with a scene prior from the measured range (E 1.05–1.52, E-0501).
@@ -119,7 +119,7 @@ No phases and no v1. This is the target system and the work to build it directly
 | # | Work | Inputs | Done when | Who and tools |
 | --- | --- | --- | --- | --- |
 | 1 | Rebuild the shader dumps (gone from `workspace/`) | A-1 packs: `assemble_apk.sh --packs`, `uber_shader_census.py --dump --vulkan`, `setup_smolv.sh` | 448 + 448 programs, census matches E-0494/E-0500 | Claude branch; SMOL-V exception |
-| 2 | Shader oracle: SPIR-V → `spirv-cross` → C, in f32 and in two f16 modes. Also run the unmodified SPIR-V on the container's lavapipe and SwiftShader (both in `/opt`; both run at f32 and ignore `RelaxedPrecision`), as a second, independent f32 view. `spirv-cross` and `glslangValidator` are not installed yet | Step 1 | The C port and both Vulkan drivers agree byte for byte in f32, and the f16 modes reproduce E-0496's 0.18–4.86 % deltas | `workspace/`; output never committed |
+| 2 | Shader oracle: own SPIR-V interpreter (`scripts/spirv_grade_oracle.py`), f32 and binary16 modes, checked against the hand port on a dense grid. A third-party SPIR-V tool (spirv-cross, glslang, lavapipe, SwiftShader in `/opt`) would need owner approval under rule 7 | Step 1 | Interpreter and hand port agree byte for byte in f32; f16 mode reproduces E-0496's 0.18–4.86 % deltas | `workspace/`; output never committed |
 | 3 | Golden vectors: grid of scene-linear × E × codes (the 134 codes in `keyParity.json`, extended) | Step 2 | Numbers-only JSON, no shader text | Goes to the generator as maths data |
 | 4 | Generator: `uberGrade` with E after the key, `precision` switch, ramps on `c_raw` | Step 3 | `npm test` passes the golden vectors on CPU and WebGL | Generator `research` branch; never `npm run deploy` |
 | 5 | Exposure estimator plus clip mask | E-0498 method, `uber_precision_model.py --exposure-scan` | On the existing #239 stills it recovers E-0501's E within ±0.03 | Private harness first, then the maths port |
