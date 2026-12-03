@@ -9712,7 +9712,7 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Question**: Q-3
 - **Artifact**: owner Drive folder `1vVG6fSnxfeKmnu9dao4r2mDhS1ui-3BV`, 12 JPEGs `game_Screenshot_20261203-2312xx..2319xx.jpg` (2644×1208, Garena, MAX per E-0539); copies in git-ignored `workspace/garena_1203/`. Owner warned some may be duplicates or codes not yet loaded.
 - **Method**: Read each Customize Color panel by eye; per-channel mean difference against neutral still 231523 in Rec.709 luma bins of the neutral, x 250–1950 (panel excluded, HUD not masked). Mean |Δ| between stills gives the noise floor (neutral vs neutral 231452/231523: 2.42).
-- **Observation**:
+- **Observation**: 12 stills, mapped by panel reading:
   - Neutral: 231452, 231523 (Simple, neutral). 231235 is a different view (|Δ| 23.5).
   - Simple red tint 100: 231240, 231517 (whole frame red).
   - Simple saturation 0: 231604 (greyscale; binned Δ shows blue up to +35 in 90–150, so not exact grey on luma).
