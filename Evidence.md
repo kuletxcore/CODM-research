@@ -9917,3 +9917,15 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Observation**: (1) "Default exposure": keep the app's default exposure for uploaded JPGs (E = 1.4) rather than 0.65. (2) "Filters should probably be consistent across modes": no Simple/Advanced mode-gap correction in Filter Lab. (3) "Game derived tone maps are acceptable, yes": the derived ACES coefficients in generator `69055f1` stay.
 - **Interpretation**: Filter Lab stays a pure model of the grade: same exposure default, no capture-state correction, shipped tone-map constants. The Simple/Advanced neutral gap (E-0550) and per-shot exposure (E-0553) remain documented error terms, not app features.
 - **Relates to**: E-0553, E-0550, E-0551
+
+### E-0556: Correction to E-0555 (2): the owner's "consistent across modes" means game modes MP/BR/DMZ, not the Simple/Advanced panel tabs
+- **Date**: 2026-12-04
+- **Contributor**: Claude Code (owner's session, Opus 5.5)
+- **Level**: L0
+- **Status**: open
+- **Question**: Q-3
+- **Artifact**: owner chat message in this session ("I thought it was MP/BR/DMZ"), replying to the summary of E-0555.
+- **Method**: Owner statement.
+- **Observation**: E-0555 point (2) recorded "Filters should probably be consistent across modes" as being about the Simple/Advanced tabs. The owner meant the game modes MP, BR and DMZ.
+- **Interpretation**: Owner intent: a share code should look the same in MP, BR and DMZ. The colour maths already holds this: custom codes reach every mode through the same `m_OverrideBCGS` path and shader (E-0190 to E-0192). What varies by map and mode is the profile's exposure, tone and bloom context (E-0217, E-0226, E-0227), so brightness can differ while the grade does not. Separately, no Simple/Advanced correction is needed either: a code carries both groups and the game applies both whichever tab is open (E-0178); E-0550's gap is capture drift. E-0555 (2) is superseded by this entry.
+- **Relates to**: E-0555, E-0550, E-0178, E-0190, E-0192, E-0217, E-0227
