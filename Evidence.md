@@ -10097,3 +10097,15 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Observation**: No scope or optic sight picture in the scanned spans. Under red and cyan grades the 1P weapon model is recoloured; hip-fire crosshair, HUD and panel keep their own colours. Not scanned: GT50 Low, night clips, code-testing Part 1/2, VyoKQwZLPV0.
 - **Interpretation**: Agrees with E-0170 for the viewmodel and E-0067/E-0138/E-0560 for the HUD; the optic lens and reticle stay untested on footage. Needed shot: ADS with a red-dot and a sniper scope under Simple red tint 100, 2 s each, then a neutral code.
 - **Relates to**: E-0170, E-0067, E-0138, E-0560; T-50; #54
+
+### E-0571: Owner: Filter Lab works on static images only, so #54's and #59's remaining footage items do not block it; T-102's lossless set is the one capture that still tests it
+- **Date**: 2026-12-04
+- **Contributor**: Claude Code (owner's session, Opus 5.5)
+- **Level**: L0
+- **Status**: open
+- **Question**: Q-4, Q-6
+- **Artifact**: owner chat message in this session ("Do we *really* need those? The webapp only works with static images").
+- **Method**: Owner statement, checked against what each open item would change in a still-image preview.
+- **Observation**: Open #54 items (ADS through an optic, Bloom-off, spectate) and the #59 strong-code Low/MAX re-capture describe where the grade sits in the game's frame. A screenshot already contains bloom, optics and HUD as the game drew them; bloom before the grade and an ungraded HUD are covered (E-0071, E-0569, E-0067, E-0560), and E-0566 shows Low and MAX give near-identical output.
+- **Interpretation**: For Filter Lab parity, #54 and #59 can close with their remaining items noted as game-side questions. The capture that still bears on preview accuracy is T-102's lossless set (#239), which separates JPEG chroma from model error in E-0562's 90–150 shortfall.
+- **Relates to**: E-0562, E-0566, E-0568, E-0569, E-0570; #54, #59, #239
