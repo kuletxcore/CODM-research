@@ -10001,3 +10001,15 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Observation**: No PNG or native-lossless capture exists; the A0/A1/B/A2 originals are not reachable. Fit E 1.452, L1 6.50. Mean residual (obs−pred) by bin: +0.9 / −0.2 / −13.7 / −1.1 / +8.5. Bin 90: observed −19/−34/−33, predicted −11/−17/−16.
 - **Interpretation**: T-102's criteria (lossless, A-A controls, exact ceiling, held-out view) remain unmet. At Range 50/300 the darker-reach shortfall shows at 90–150, not 40–90 as in E-0544. That fits a lower ramp start than modelled but does not separate JPEG chroma or exposure. No model change.
 - **Relates to**: E-0487, E-0501, E-0504, E-0544, E-0545, E-0546; #239
+
+### E-0563: Owner: the lobby is not affected by share codes
+- **Date**: 2026-12-04
+- **Contributor**: Claude Code (owner's session, Opus 5.5)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-4
+- **Artifact**: owner chat message in this session ("Lobby is NOT affected by the share codes").
+- **Method**: Owner statement from play.
+- **Observation**: The owner reports the lobby 3D view does not change with the Graphic Style share code.
+- **Interpretation**: The colour grade is applied in matches only, not to the lobby render. Settles the lobby item of #54's menus/lobby criterion; killcam, spectate and replays are still to be checked.
+- **Relates to**: E-0560, E-0067; #54
