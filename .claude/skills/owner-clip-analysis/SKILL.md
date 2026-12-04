@@ -12,6 +12,7 @@ Colour filter only (AGENTS.md rule 1). If a lead turns towards gameplay advantag
 ## Get the clip
 
 1. Read the clip folder's README.md for the join command, device, quality tier and stated code.
+   Clips are stored as 90 MiB `.part*` chunks under a descriptive folder name (to stay under GitHub's 100 MB file limit), not under their original filenames and not in LFS. To find a clip by its original name (e.g. `Screen_Recording_...`), grep the READMEs: `grep -l "<name>" evidence/media/*/README.md`.
 2. Join the parts into your own subfolder of the scratchpad, never inside the repo, and verify with `sha256sum -c SHA256SUMS`. Other agents may be using the same clip, so never delete their folders.
 3. Never commit the joined file, frames or crops (AGENTS.md rule 2). Crop out gamer tags.
 4. Delete the joined file and crops when done. Disk is a fixed allowance, so do one clip at a time.
