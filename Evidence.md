@@ -9989,3 +9989,15 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Observation**: Neither clip is present. The earlier comment found its best pair (MAX 0.60 s vs LOW 0.40 s, 106/183 inliers, median 0.586 px) differs in viewpoint and overlays.
 - **Interpretation**: No visual confirmation either way of the Low-tier vs HDR Uber tone-map difference (E-0095 to E-0103, E-0149, E-0154). Needs the clips uploaded or a controlled re-capture (same device and spot, filter fixed, only quality tier switched).
 - **Relates to**: E-0095, E-0149, E-0154; #59
+
+### E-0562: T-102 lossless gate unmet: no PNG or native captures exist; on the E-0504 JPEG pair the Midtones shortfall sits in sRGB 90–150 (−13.7) while 40–90 fits (−0.2)
+- **Date**: 2026-12-04
+- **Contributor**: Claude Code (owner's session, Opus 5.5, subagent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-3
+- **Artifact**: evidence/media/owner-images-E-0504-issue-239/ (normal 00:08:16, red 00:08:35, JPEG); script and output in git-ignored workspace/t121/ (e0504_bins.py, out1.txt, out2.txt, identical).
+- **Method**: Searched #239 comments, evidence/media, workspace and the owner's Drive folder for lossless stills (GitHub attachments return 403). scripts/exposure_estimate.py: crop 450,150,1500,900, HUD mask, source bytes <4 excluded, L1 fit of E, bins 0/40/90/150/210 by neutral sRGB luma. Run twice.
+- **Observation**: No PNG or native-lossless capture exists; the A0/A1/B/A2 originals are not reachable. Fit E 1.452, L1 6.50. Mean residual (obs−pred) by bin: +0.9 / −0.2 / −13.7 / −1.1 / +8.5. Bin 90: observed −19/−34/−33, predicted −11/−17/−16.
+- **Interpretation**: T-102's criteria (lossless, A-A controls, exact ceiling, held-out view) remain unmet. At Range 50/300 the darker-reach shortfall shows at 90–150, not 40–90 as in E-0544. That fits a lower ramp start than modelled but does not separate JPEG chroma or exposure. No model change.
+- **Relates to**: E-0487, E-0501, E-0504, E-0544, E-0545, E-0546; #239
