@@ -10061,3 +10061,39 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Observation**: Saturation MAX 0.145–0.162 vs LOW 0.157–0.172; MAX/LOW by band 0.88–0.89/0.96–0.98/0.90–0.95. R−G MAX +0.4 to +3.4 vs LOW 0.0 to +3.4; B−G MAX −3.8 to −6.1 vs LOW −4.0 to −6.8.
 - **Interpretation**: Casts match within 0.7 codes, so nothing shows the grade missing on Low; if the active style is near neutral the test is uninformative. E-0394's gap came from different maps and states (E-0436), not the tier. Settling whether Low applies BCGS needs the same hold on both tiers with a strongly non-neutral imported style, then neutral.
 - **Relates to**: T-19; #59; E-0099, E-0101, E-0384, E-0385, E-0393, E-0394, E-0436, E-0566
+
+### E-0568: In the GT50 MAX clip, killcams and the MVP replay keep the active code's saturation boost (≈0.85–0.9× live, against ≈0.6× if ungraded)
+- **Date**: 2026-12-04
+- **Contributor**: Claude Code (owner's session, Opus 5.5, subagent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: evidence/media/owner-video-gt50-max-quality-7t6NfqNcLSw-3152x1440p59.94/ (joined SHA-256 `38bd700011db7303de67e68264bfc6488520b7be3cc888b5ad8cd0cb4f353054`); scripts/grade_reference.py.
+- **Method**: 5 fps scan at 480 px; KILLCAM banner found by template correlation > 0.6; native 59.94 fps over 78–96 s and 158–174 s. Active code read from the in-match panel at 104–114 s: Simple orange hue 2, tint 9, bri 50, sat 79; a second group (likely Shadows) blue hue 0, tint 17, bri 58, sat 68; Midtones/Highlights neutral; Range assumed default. Median HSV saturation of sandstone pixels (hue 10–50°) in luma-matched bins, live vs killcam; `grade_code` prediction for this code vs neutral.
+- **Observation**: Killcams at 88.8–94.6, 147.4–153.0, 167.0–172.4 s; MVP "IMPACT PLAY" replay ≈348–366 s. Saturation, bins 40–70/70–100/100–130/130–160: live 0.684/0.669/0.592/0.514; killcam 1 0.581/0.573/0.544/0.452; killcam 3 0.631/0.543/0.488/0.439. Model gives ×1.6–1.75 for this code, so ungraded ≈0.40 in the 70–100 bin. Centre-box warm saturation (bin 80–120): live 0.36–0.54, killcams 0.37–0.55, Impact Play 0.495. Killcam frames look hazier, with a thin white arc line.
+- **Interpretation**: Killcams and the MVP replay go through the graded chain, supporting E-0229 on footage and agreeing with E-0244/E-0245. The ≈10 % lower saturation is unexplained (killcam overlay or viewpoint). Spectate and full match replay are not in the footage; the code was read from the panel, not exported.
+- **Relates to**: supports E-0229, E-0244, E-0245, E-0246; E-0437; #54
+
+### E-0569: Under Highlights tint 100 with Bloom on, the sun core and its ≥235 ring take the full swatch colour with no white on top, while the soft glow below 235 does not change
+- **Date**: 2026-12-04
+- **Contributor**: Claude Code (owner's session, Opus 5.5, subagent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-3
+- **Artifact**: evidence/media/owner-video-gt50-highlights-sat-tint-3152x1440p60/ (joined SHA-256 `441a077596c4a2aa582574dc7649d803383041912d550b70c17e3b985232c03f`).
+- **Method**: 6-frame full-resolution means at 24 s (neutral), 31.5 s (red tint 100), 45.5 s (blue), 47.5 s (purple); pixels within 300 px of the sun core (≈1026,126) classed by neutral-frame luma.
+- **Observation**: ≥245 class (248,248,250) → red (226,56,57), blue (57,156,225), purple (199,56,225). 235–245 class (240,239,243) → (201,52,58), (53,127,202), (172,52,204). Classes 220–235, 200–220, 170–200 change ≤4 levels; pixels away from the sun do not change.
+- **Interpretation**: Untinted bloom added after the grade would lift the core's off-channels; they stay at ≈52–57, supporting bloom before the grade. The soft halo is below the bright key's onset (E-0449). No bloom-off recording, so not L3.
+- **Relates to**: supports E-0071, E-0315; E-0448, E-0449, E-0450; #51, #54
+
+### E-0570: The owner footage holds no ADS through an optic; the 1P weapon takes the grade while crosshair and HUD do not
+- **Date**: 2026-12-04
+- **Contributor**: Claude Code (owner's session, Opus 5.5, subagent)
+- **Level**: L1
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: GT50 MAX clip (E-0568); evidence/media/owner-video-extended-S0LBDqFiWmM-3152x1440p54.583/ (joined SHA-256 `9b26b0ac91aac9a3805e8df84c031349a8662fa73cd552e1446c461685793451`); evidence/media/owner-video-new-code-testing-N-lKP61yytc-3152x1440p59.94/ (joined SHA-256 `51cdbd7481a24086e17c8c4839d5f0bea97cb3c80bb54253e9a573d2ef50a50c`).
+- **Method**: 5 fps contact-sheet scans; full-resolution stills at extended 513 s (Simple red tint 100) and 590 s (Midtones cyan tint 96).
+- **Observation**: No scope or optic sight picture in the scanned spans. Under red and cyan grades the 1P weapon model is recoloured; hip-fire crosshair, HUD and panel keep their own colours. Not scanned: GT50 Low, night clips, code-testing Part 1/2, VyoKQwZLPV0.
+- **Interpretation**: Agrees with E-0170 for the viewmodel and E-0067/E-0138/E-0560 for the HUD; the optic lens and reticle stay untested on footage. Needed shot: ADS with a red-dot and a sniper scope under Simple red tint 100, 2 s each, then a neutral code.
+- **Relates to**: E-0170, E-0067, E-0138, E-0560; T-50; #54
