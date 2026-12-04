@@ -10037,3 +10037,27 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Observation**: The READMEs give the original filenames Screen_Recording_20261129_092124.mp4 (MAX) and Screen_Recording_20261129_092310.mp4 (LOW). Both are stored as renamed 90 MiB split chunks, not LFS, so E-0561's filename search missed them.
 - **Interpretation**: E-0561's "not in the repo" is wrong; the clips are available, and the #59 visual check can run on them together with the GT50 gameplay clips (E-0384, E-0393).
 - **Relates to**: refutes E-0561; E-0384, E-0393, E-0436, E-0437; #59
+
+### E-0566: On the GT50 tunnel-exit pair, the settled Low→MAX transfer is a near-identity gain (r ≈ 1.00–1.02), not the crushed-toe/compressed-shoulder shape that "Low = pow(0.4545), MAX = ACES" predicts
+- **Date**: 2026-12-04
+- **Contributor**: Claude Code (owner's session, Opus 5.5, subagent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: evidence/media/owner-video-gt50-settling-max-tunnel-exit-3152x1440p60/ (joined SHA-256 `09111e50b626518203c54eaad3c11ab613848e9c22f1ea0eacdba416508f84f6`) and evidence/media/owner-video-gt50-settling-low-tunnel-exit-3152x1440p60/ (joined SHA-256 `0a62a758ca1083f0ba822cb21ca372d802f79ed18f4b2057c06d20640e8c6742`); frames MAX 17.20–17.95 s, LOW 15.6–17.45 s.
+- **Method**: Every frame decoded (`-fps_mode passthrough`) for luma and motion, plus 5 fps contact sheets, to find the held-still windows. SIFT (CLAHE) + RANSAC homography on a scene mask without HUD, weapon or right column (65–85 inliers, 0.7–0.85 px median error at 1576 px). 7–14 frames per tier registered to one MAX frame and averaged; σ 2 blur, ×4 downsample, 2.5-MAD outlier cut, pixels ≥ 250 excluded (12–14 k kept). Fitted MAX on LOW with one exposure ratio r for: gain only; LOW pow(1/2.2) → MAX Narkowicz ACES (E-0189, white point 50); LOW `91s` → MAX ACES; both `91s`. Three window pairs.
+- **Observation**: Luma RMSE (codes): gain only 6.8–8.3 (r 1.00–1.015); pow→ACES 12.9–14.0 (r 0.79–0.82; per-channel 0.75/0.80/0.90); `91s`→ACES 6.7–7.9 (r 1.04–1.06); both `91s` 6.9–8.3. Log-log slopes over LOW codes 20–60/60–140/140–230: observed 0.35–0.41/0.89–0.93/1.10–1.17; pow→ACES predicts 1.42/1.42/0.69; `91s`→ACES 0.81/0.96/1.00. From 40 codes up MAX is within ~2 codes of LOW (58→58, 87→86, 185→186, 213→215) except 6–11 codes darker at 118–152; the two darkest bins are 7–17 codes brighter on MAX.
+- **Interpretation**: The "Low = one-pass pow only, MAX = ACES" difference is not visible; that model fits worst and needs different gains per channel. Consistent with both tiers giving the same display transfer, and with E-0099's Low forward path (BCGS + `91s`), which lands within ~2 codes of ACES above 40 codes; its 0.2–0.4-code RMSE edge over gain-only is not a detection. Dark-bin lift is likely content (Real-Time Shadows off on Low). Limits: 8-bit H.264 screen recordings, MAX auto-exposure drifting ~3 %, homography-only registration, one scene, unknown Graphic Style. With E-0440, whether this Low runs LOD 100/120 on GT50 stays open.
+- **Relates to**: T-19; #59; E-0070, E-0095, E-0096, E-0099, E-0100, E-0101, E-0168, E-0189, E-0217, E-0439, E-0440, E-0565
+
+### E-0567: On the same registered tunnel-exit pair, colour casts match and MAX is only 6–8 % less saturated than Low; E-0394's warmer, more saturated MAX does not reproduce on one map and viewpoint
+- **Date**: 2026-12-04
+- **Contributor**: Claude Code (owner's session, Opus 5.5, subagent)
+- **Level**: L2
+- **Status**: open
+- **Question**: Q-6
+- **Artifact**: as E-0566 (same registered, averaged pixels).
+- **Method**: Median (max−min)/max saturation overall and in LOW-luma bands 0–80/80–160/160–250, and mean R−G and B−G, over the 12–14 k matched pixels of E-0566's three runs.
+- **Observation**: Saturation MAX 0.145–0.162 vs LOW 0.157–0.172; MAX/LOW by band 0.88–0.89/0.96–0.98/0.90–0.95. R−G MAX +0.4 to +3.4 vs LOW 0.0 to +3.4; B−G MAX −3.8 to −6.1 vs LOW −4.0 to −6.8.
+- **Interpretation**: Casts match within 0.7 codes, so nothing shows the grade missing on Low; if the active style is near neutral the test is uninformative. E-0394's gap came from different maps and states (E-0436), not the tier. Settling whether Low applies BCGS needs the same hold on both tiers with a strongly non-neutral imported style, then neutral.
+- **Relates to**: T-19; #59; E-0099, E-0101, E-0384, E-0385, E-0393, E-0394, E-0436, E-0566
