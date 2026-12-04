@@ -9982,7 +9982,7 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Date**: 2026-12-04
 - **Contributor**: Claude Code (owner's session, Opus 5.5, subagent)
 - **Level**: L0
-- **Status**: open
+- **Status**: refuted by E-0565
 - **Question**: Q-4
 - **Artifact**: owner clips Screen_Recording_20261129_092124 (MAX) and Screen_Recording_20261129_092310 (LOW), named in issue #59's 2026-11-29 comment.
 - **Method**: Searched evidence/media, git LFS, all git refs and the owner's Drive folder by filename.
@@ -10025,3 +10025,15 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Observation**: E-0563 (lobby not graded) repeats the owner statement already in E-0229, which also says killcams, spectate and match replay are graded; E-0171 and E-0210 give the code side. E-0560's HUD finding repeats E-0067 and E-0138 and adds patch measurements only. Static coverage of #54's other criteria already exists: bloom before the grade (E-0071, L3), SGSR sharpening and SMAA after Uber (E-0168, E-0169, L3), 1P optics graded and HUD not (E-0170, L3), killcam/spectate/MVP replay keep the BCGS override (E-0244 to E-0246).
 - **Interpretation**: Read E-0560 and E-0563 as confirmations, not new results. What #54 still lacks is footage confirming E-0170 (optics), E-0229/E-0244 (killcam) and E-0071 (bloom halos tinted), now being checked in the owner gameplay clips.
 - **Relates to**: E-0560, E-0563, E-0229, E-0067, E-0138, E-0170, E-0071, E-0168, E-0169, E-0244; #54
+
+### E-0565: Correction to E-0561: the T-19 Low/Max clips are in the repo as the GT50 settling tunnel-exit folders
+- **Date**: 2026-12-04
+- **Contributor**: Claude Code (owner's session, Opus 5.5)
+- **Level**: L1
+- **Status**: supported
+- **Question**: Q-4
+- **Artifact**: evidence/media/owner-video-gt50-settling-max-tunnel-exit-3152x1440p60/README.md and owner-video-gt50-settling-low-tunnel-exit-3152x1440p60/README.md.
+- **Method**: Read both READMEs after the owner pointed to the GT50 Low/Max videos.
+- **Observation**: The READMEs give the original filenames Screen_Recording_20261129_092124.mp4 (MAX) and Screen_Recording_20261129_092310.mp4 (LOW). Both are stored as renamed 90 MiB split chunks, not LFS, so E-0561's filename search missed them.
+- **Interpretation**: E-0561's "not in the repo" is wrong; the clips are available, and the #59 visual check can run on them together with the GT50 gameplay clips (E-0384, E-0393).
+- **Relates to**: refutes E-0561; E-0384, E-0393, E-0436, E-0437; #59
