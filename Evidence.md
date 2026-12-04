@@ -10013,3 +10013,15 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Observation**: The owner reports the lobby 3D view does not change with the Graphic Style share code.
 - **Interpretation**: The colour grade is applied in matches only, not to the lobby render. Settles the lobby item of #54's menus/lobby criterion; killcam, spectate and replays are still to be checked.
 - **Relates to**: E-0560, E-0067; #54
+
+### E-0564: E-0560 and E-0563 repeat earlier findings; #54 is largely answered by existing entries
+- **Date**: 2026-12-04
+- **Contributor**: Claude Code (owner's session, Opus 5.5)
+- **Level**: L0
+- **Status**: open
+- **Question**: Q-4
+- **Artifact**: Evidence.md entries E-0067, E-0071, E-0138, E-0168, E-0169, E-0170, E-0171, E-0210, E-0229, E-0244 to E-0246, E-0560, E-0563.
+- **Method**: Scan of entry titles for HUD, lobby, killcam, spectate, replay, optics, bloom, sharpen and pass order, at the owner's request.
+- **Observation**: E-0563 (lobby not graded) repeats the owner statement already in E-0229, which also says killcams, spectate and match replay are graded; E-0171 and E-0210 give the code side. E-0560's HUD finding repeats E-0067 and E-0138 and adds patch measurements only. Static coverage of #54's other criteria already exists: bloom before the grade (E-0071, L3), SGSR sharpening and SMAA after Uber (E-0168, E-0169, L3), 1P optics graded and HUD not (E-0170, L3), killcam/spectate/MVP replay keep the BCGS override (E-0244 to E-0246).
+- **Interpretation**: Read E-0560 and E-0563 as confirmations, not new results. What #54 still lacks is footage confirming E-0170 (optics), E-0229/E-0244 (killcam) and E-0071 (bloom halos tinted), now being checked in the owner gameplay clips.
+- **Relates to**: E-0560, E-0563, E-0229, E-0067, E-0138, E-0170, E-0071, E-0168, E-0169, E-0244; #54
