@@ -9953,3 +9953,39 @@ w1=saturate(L*x+y), w2=saturate(L*z+w), mid=w1-w2
 - **Observation**: The owner gives sleep deprivation (just woke up) as the reason for the "I thought it was MP/BR/DMZ" remark that E-0556 recorded.
 - **Interpretation**: E-0556 rested on a misstatement, not on new information; E-0555 stands (E-0557). There is one share code regardless of the panel tab it was made in.
 - **Relates to**: E-0556, E-0557, E-0555
+
+### E-0559: E-0548 FAIL (1) and E-0549 repeat E-0409; the Filter Lab slider rebuild contradicted E-0415/E-0431 and was fixed
+- **Date**: 2026-12-04
+- **Contributor**: Claude Code (owner's session, Opus 5.5)
+- **Level**: L0
+- **Status**: open
+- **Question**: Q-3, Q-4
+- **Artifact**: Evidence.md entries E-0409, E-0454, E-0469, E-0415, E-0431, E-0548, E-0549; Filter Lab `research` branch, commit 8cc4d78.
+- **Method**: Reread of the entries side by side; review of the generator slider code.
+- **Observation**: E-0548 FAIL (1) (negative pre-ACES channels bounce positive) and E-0549 (no lower clamp in the shader) report the finding already recorded in E-0409, with the prototype clamp removed per E-0454/E-0469. E-0549 adds only the 448-program scan and the prog0000 SHA-256. Separately, the generator's slider rebuild (commit b72e2f4) stepped sliders in whole integers, against E-0415 (continuous position is exported) and E-0431 (labels round to nearest); commit 8cc4d78 makes the handle continuous with a rounded readout. Tests 83/83 pass; the t107 golden compare stays at maxUniform 0, max8bit 0.
+- **Interpretation**: No finding changes. E-0548/E-0549 should be read as confirmations of E-0409, not as new results.
+- **Relates to**: E-0409, E-0454, E-0469, E-0548, E-0549, E-0415, E-0431
+
+### E-0560: HUD pixels stay the same across six share codes while the 3D scene shifts; translucent HUD panels show the graded scene through them
+- **Date**: 2026-12-04
+- **Contributor**: Claude Code (owner's session, Opus 5.5, subagent)
+- **Level**: L1
+- **Status**: supported
+- **Question**: Q-2, Q-4
+- **Artifact**: evidence/media/owner-screenshots-code-tests-2026-12-03/ (6 stills, 2644x1208); output workspace/t119/hud_vs_scene.txt (git-ignored).
+- **Method**: Python/PIL mean RGB over fixed full-resolution patches in each still.
+- **Observation**: HP bar 255,255,255 in all 6 stills; joystick ring 186,185,183 within ±2. Sky patch 94,129,179 (neutral), 79,103,155 (Midtones red tint 100), 67,115,171 (Midtones hue 500). Semi-transparent score panel moves from 88,136,156 to 72,107,126 under Midtones red.
+- **Interpretation**: The grade is applied to the scene before UI is drawn; opaque HUD is ungraded, translucent HUD shows the graded scene behind it. Consistent with the World-then-UI order in #77. #54 stays open: sharpen/AA/DoF order (#80), menus/killcam/spectate, scope overlay and bloom-with-Highlights still need footage.
+- **Relates to**: supports E-0067; E-0071; #54
+
+### E-0561: T-19 Low vs Max clips are not in the repo or the Drive folder; visual check of the tone-map difference stays open
+- **Date**: 2026-12-04
+- **Contributor**: Claude Code (owner's session, Opus 5.5, subagent)
+- **Level**: L0
+- **Status**: open
+- **Question**: Q-4
+- **Artifact**: owner clips Screen_Recording_20261129_092124 (MAX) and Screen_Recording_20261129_092310 (LOW), named in issue #59's 2026-11-29 comment.
+- **Method**: Searched evidence/media, git LFS, all git refs and the owner's Drive folder by filename.
+- **Observation**: Neither clip is present. The earlier comment found its best pair (MAX 0.60 s vs LOW 0.40 s, 106/183 inliers, median 0.586 px) differs in viewpoint and overlays.
+- **Interpretation**: No visual confirmation either way of the Low-tier vs HDR Uber tone-map difference (E-0095 to E-0103, E-0149, E-0154). Needs the clips uploaded or a controlled re-capture (same device and spot, filter fixed, only quality tier switched).
+- **Relates to**: E-0095, E-0149, E-0154; #59
