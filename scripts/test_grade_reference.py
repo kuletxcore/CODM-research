@@ -440,8 +440,13 @@ class EndToEndTests(unittest.TestCase):
         for name in ("midtone_grey", "bright_grey", "skin", "sky", "foliage"):
             px = G.COLORS[name]
             out = G.grade_code(px, NEUTRAL)
+            # A copy of the pixel satisfies |delta| < 4 and hides a dropped white balance.
+            self.assertGreater(out[0], px[0], msg=f"{name} red")
+            self.assertLess(out[1], px[1], msg=f"{name} green")
             for i in range(3):
                 self.assertLess(abs(out[i] - px[i]) * 255, 4.0, msg=f"{name} channel {i}")
+        black = G.grade_code((0.0, 0.0, 0.0), NEUTRAL)
+        self.assertEqual([int(c * 255 + 0.5) for c in black], [4, 4, 4])
 
     def test_skipping_the_screenshot_inverse_changes_the_output(self):
         """The trap: a preview that feeds display values in as if they were linear light."""

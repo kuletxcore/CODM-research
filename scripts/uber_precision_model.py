@@ -324,8 +324,8 @@ def golden(n_random_codes=40, n_pixels=1024, seed=11):
     """Share codes, 8-bit inputs and the bytes the exact screenshot preview must produce.
 
     The preview: 8-bit -> exact inverse transfer -> divide by the neutral white balance ->
-    float32 -> uber_block(f32, unfused) -> Uint8ClampedArray rounding. A code whose three
-    band keys equal the neutral source returns the input unchanged (the preview's bypass).
+    float32 -> uber_block(f32, unfused) -> Uint8ClampedArray rounding. Every code, including
+    the neutral one, takes that path. Bytes 0-3 come back as 4; bytes >= 4 stay (E-0546).
     """
     import base64
     rng = np.random.default_rng(seed)
@@ -348,12 +348,7 @@ def golden(n_random_codes=40, n_pixels=1024, seed=11):
     for name, code in codes.items():
         key0, key1, key2, lerp = G.uniforms_from_code(G.parse_code(code))
         u = shader_uniforms(code)
-        bands = (np.array(key0), np.array(key0) + np.array(key1),
-                 np.array(key0) + np.array(key1) + np.array(key2))
-        if all(np.array_equal(r32(k), r32(np.append(wb, 1.0))) for k in bands):
-            out = px.copy()
-        else:
-            out = to8_canvas(uber_block(x, u, 'f32', fused=False)).astype(np.uint8)
+        out = to8_canvas(uber_block(x, u, 'f32', fused=False)).astype(np.uint8)
         cases.append({'name': name, 'code': code,
                       'keys': [list(map(float, key0)), list(map(float, key1)),
                                list(map(float, key2)), list(map(float, lerp))],

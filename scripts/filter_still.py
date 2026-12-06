@@ -87,11 +87,6 @@ def transform(image, values, transfer='srgb', baseline='neutral', source_exposur
     if not all(math.isfinite(v) and v > 0 for v in (source_exposure, target_exposure)):
         raise ValueError('exposures must be positive finite numbers')
     image = image.convert('RGBA')
-    # For a known unchanged baseline the exact replacement is the source, including
-    # clipped pixels. This also avoids inventing values where inversion is ambiguous.
-    if (baseline == 'neutral' and values[2:] == g.parse_code(g.NEUTRAL_CODE)[2:]
-            and source_exposure == target_exposure):
-        return image.copy()
     decode = srgb_decode if transfer == 'srgb' else lambda v: v ** (1/g.PARAMS['inv_gamma']['value'])
     encode = srgb_encode if transfer == 'srgb' else lambda v: max(v, 0.0) ** g.PARAMS['inv_gamma']['value']
     # 256-entry channel inverse LUT: only this separable inverse is cached. The
