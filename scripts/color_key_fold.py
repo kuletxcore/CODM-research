@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Closed form of the BCGS colour key, and what the Simple group really controls (E-0238 to E-0244).
 
-No game bytes are read: every constant and formula here is transcribed from an Evidence.md entry, so
-this script is a model, not a measurement (AGENTS.md rule 8). It exists to make the consequences of
+No game bytes are read. The shader luma and the Range repair come from
+grade_reference.PARAMS; the rest of the formulas are transcribed from Evidence.md entries.
+This script is a model, not a measurement (AGENTS.md rule 8). It exists to make the consequences of
 the published code reproducible and to give Filter Lab's worksheet numbers to test:
 
   * key = W(dark) + [W(mid) - W(dark)]*w1 + [W(bright) - W(mid)]*w2, with W(x) = WB * M * x and M the
@@ -25,6 +26,15 @@ hue_tint_brightness_saturation groups (Simple, Shadows, Midtones, Highlights) in
 
 import colorsys
 import sys
+
+import grade_reference as G
+
+# Uber fragment luma (E-0050). 0.2126 is the usual Rec.709 rounding, not this shader.
+LUMA709 = G.PARAMS["luma709"]["value"]
+
+
+def luma709(rgb):
+    return LUMA709[0] * rgb[0] + LUMA709[1] * rgb[1] + LUMA709[2] * rgb[2]
 
 # --- E-0044: panel raw values -> ColorKey fields ---------------------------------------------------
 # hue H = raw/1000 turn, tint S = raw/1000, brightness = raw/1000 (0.5 neutral), saturation = raw/1000
@@ -73,16 +83,8 @@ def uniforms(code, wb=WB_6500):
     key1d = [mi[i] - d[i] for i in range(4)]
     key2d = [b[i] - mi[i] for i in range(4)]
 
-    # E-0212: R0..R3 -> dark.max, mid.min, mid.max, bright.min, then keyLerp = (x, y, z, w).
-    R = [min(max(x / 1000.0, 0.0), 5.0) for x in v[2:6]]
-    dmax, m0, m1, b0 = R
-    if not dmax < m0:
-        m0 = dmax + 0.01
-    if not m0 < m1:
-        m1 = m0 + 0.01
-    if not m1 < b0:
-        b0 = m1 + 0.01
-    lerp = (1.0 / (m0 - dmax), -dmax / (m0 - dmax), 1.0 / (b0 - m1), -m1 / (b0 - m1))
+    # E-0212, in the reference's float32: clamp, then +0.01f, then the two slopes.
+    lerp = G.key_lerp(v[2], v[3], v[4], v[5])
     return key0, key1d, key2d, lerp, keys
 
 
@@ -99,7 +101,7 @@ def key_at(uni, L):
 
 def grade(rgb, uni, exposure=1.0):
     """E-0050/E-0168: the Uber grade block on a scene-linear pixel, before ACES and the gamma encode."""
-    L = 0.2126 * rgb[0] + 0.7154 * rgb[1] + 0.0721 * rgb[2]
+    L = luma709(rgb)
     k = key_at(uni, L)
     z = k[3]
     return [max(exposure * k[i] * ((1.0 - z) * L + z * rgb[i]), 1e-4) for i in range(3)]
@@ -144,7 +146,7 @@ def show():
     code = with_fields(NEUTRAL, simple_sat=0)
     for px in ((0.60, 0.30, 0.10), (0.3494, 0.3494, 0.3494), (0.05, 0.30, 0.10)):
         out = grade(px, uniforms(code))
-        L = 0.2126 * px[0] + 0.7154 * px[1] + 0.0721 * px[2]
+        L = luma709(px)
         print('   %s (L=%.3f) -> %s' % (px, L, [round(x, 4) for x in out]))
 
     print('\nE-0242  a band tint is a per-channel multiply: it tints greys and crushes the complement')
@@ -158,7 +160,7 @@ def show():
     print('\nE-0243  the workhorse identity: out = z*(k*px) + (1-z)*(k*L), and out = k*px at z = 1')
     uni = uniforms(RUST)
     for px in ((0.8, 0.3, 0.2), (0.2, 0.5, 0.9)):
-        L = 0.2126 * px[0] + 0.7154 * px[1] + 0.0721 * px[2]
+        L = luma709(px)
         k = key_at(uni, L)
         z = k[3]
         a = [k[i] * ((1 - z) * L + z * px[i]) for i in range(3)]
@@ -207,8 +209,7 @@ def selftest():
     chk('Simple.sat=0, neutral bands: key.w == 0 at every luma',
         all(key_at(uni, L)[3] == 0.0 for L in (0.0, 0.5, 1.0)))
     a = (0.60, 0.30, 0.10)
-    w = (0.2126, 0.7154, 0.0721)                           # the shader's own luma weights
-    L = sum(w[i] * a[i] for i in range(3))
+    L = luma709(a)
     b = (L, L, L)                                          # same luma, no chroma
     chk('key.w = 0: iso-luma colours collapse to one colour (%s vs %s)'
         % ([round(x, 4) for x in grade(a, uni)], [round(x, 4) for x in grade(b, uni)]),
@@ -246,7 +247,7 @@ def selftest():
     # 8. out = z*(k*px) + (1-z)*(k*L) for arbitrary pixels
     uni = uniforms(RUST)
     for px in ((0.8, 0.3, 0.2), (0.2, 0.5, 0.9), (0.5, 0.5, 0.5)):
-        L = 0.2126 * px[0] + 0.7154 * px[1] + 0.0721 * px[2]
+        L = luma709(px)
         k = key_at(uni, L)
         z = k[3]
         chk('blend identity on %s' % (px,),
@@ -263,10 +264,11 @@ def selftest():
     chk('6500 K moves a grey: %s' % [round(x, 4) for x in on],
         on[0] / on[1] > 1.04 and on[2] / on[1] > 1.03)
 
-    # 11. the Range repair: equal neighbours get a 0.01 gap, so keyLerp is finite
+    # 11. equal neighbours are repaired in float32, so the slope is not the float64 100
     uni = uniforms(NEUTRAL.replace('30_300_1000_1500', '300_300_1000_1500'))
-    chk('R0 == R1 repaired to a 0.01 gap: keyLerp = %s' % [round(x, 2) for x in uni[3]],
-        abs(uni[3][0] - 100.0) < 1e-6)
+    want = G.key_lerp(300, 300, 1000, 1500)
+    chk('R0 == R1 repair matches grade_reference.key_lerp: %s' % [round(x, 4) for x in uni[3]],
+        uni[3] == want and abs(uni[3][0] - 100.0) > 1e-6)
 
     bad = [n for n, v in ok if not v]
     for n, v in ok:
