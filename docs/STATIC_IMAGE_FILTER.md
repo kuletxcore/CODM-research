@@ -40,12 +40,12 @@ colour conversion. Untagged images are assumed to have the selected transfer/pri
    An arbitrary photograph has **not** necessarily been through this curve: this step is a
    creative approximation, not a reliable photo de-tonemapper. Values at or below the floor
    select zero as a representative. White clipping and quantization destroy information.
-3. `--baseline neutral` (default) treats the source as if it already had the game's 6500 K
-   neutral white balance, and divides by it. `--baseline none` assumes it did not. Neither
-   detects the actual source grade. `--source-exposure` and `--target-exposure` default to 1;
-   both must be positive. A neutral target and identical source/target exposures with neutral
-   baseline is an exact byte identity, including clipped pixels: this is a deliberate
-   replacement-grade shortcut, not proof that the underlying game neutral grade is identity.
+3. `--baseline neutral` (default) divides by the game's 6500 K neutral white balance.
+   `--baseline none` does not. Neither detects the actual source grade.
+   `--source-exposure` and `--target-exposure` default to 1 and must be positive.
+   With `--transfer game-gamma`, that neutral pair is identity for source bytes 4–255
+   and lifts bytes 0, 1, 2 and 3 to 4, because the tone curve floors at `1e-4` (E-0546).
+   `scripts/test_neutral_byte_floor.py` and `scripts/test_filter_still.py` pin those bytes.
 4. Build the code's BCGS uniforms, evaluate Rec.709 luma and both zone ramps **per pixel**,
    apply saturation, colour and target exposure, run the common ACES curve, encode with the
    selected output transfer and clamp/round to 8-bit. Like the documented Uber path, the
@@ -71,6 +71,6 @@ unvalidated (not L4). Pure Python is intended for experiments, not real-time or 
 workspace/tools/still-venv/bin/python -m unittest discover -s scripts -p 'test_filter_still.py' -v
 ```
 
-The fixtures are generated in temporary directories; tests check neutral identity, alpha,
+The fixtures are generated in temporary directories; tests check the game-gamma neutral floor (bytes 0–3 become 4, bytes at or above 4 stay), alpha,
 validation, inverse/forward numerics, file overwrite protection, PNG/JPEG/WebP round trips,
 and JPEG XL where the plugin is installed. JPEG XL availability varies by platform.

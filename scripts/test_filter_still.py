@@ -15,10 +15,16 @@ N = f.g.NEUTRAL_CODE if f else ''
 
 @unittest.skipIf(f is None, 'Pillow is not installed')
 class StillTests(unittest.TestCase):
-    def test_neutral_identity_even_clipped_and_alpha(self):
-        im = Image.new('RGBA', (3, 1)); im.putdata([(0,0,0,0), (255,255,255,99), (100,70,30,255)])
-        out = f.transform(im, f.code_values(N))
-        self.assertEqual(list(im.getdata()), list(out.getdata()))
+    def test_game_gamma_neutral_lifts_bytes_0_to_3(self):
+        im = Image.new('RGBA', (8, 1))
+        im.putdata([(i, i, i, 10 + i) for i in range(8)])
+        out = f.transform(im, f.code_values(N), transfer='game-gamma')
+        self.assertEqual([px[0] for px in out.getdata()], [4, 4, 4, 4, 4, 5, 6, 7])
+        self.assertEqual([px[3] for px in out.getdata()], list(range(10, 18)))
+        colour = Image.new('RGBA', (2, 1))
+        colour.putdata([(100, 70, 30, 255), (255, 255, 255, 99)])
+        kept = f.transform(colour, f.code_values(N), transfer='game-gamma')
+        self.assertEqual(list(kept.getdata()), [(100, 70, 30, 255), (255, 255, 255, 99)])
 
     def test_target_changes_colour_and_preserves_alpha(self):
         im = Image.new('RGBA', (1,1), (125,90,50,42))
