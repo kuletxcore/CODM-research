@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """The code-derived CODM Graphic Style grade, as one runnable float32 reference model.
 
+Legacy baseline, superseded by grade_reference.
+
 This is the T-42 companion to docs/FILTERLAB_MODEL.md. It is written from Evidence.md only (no
 game bytes are read, produced or required), and it is the thing a web preview should port:
 

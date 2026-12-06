@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """T-9: compare the code-derived CODM colour model (A) with Filter Lab's calibrated fit (B).
 
+Legacy baseline, superseded by grade_reference.
+
 Models A and B are re-implemented here from the two documents alone - no game bytes are read,
 produced or needed. A comes from docs/HOW_IT_WORKS.md sections 2-4 (E-0044..E-0047, E-0050,
 E-0051, E-0056); B from docs/FILTERLAB_MODEL.md section 2 (Filter Lab @ 076aa1b / e8291aa).

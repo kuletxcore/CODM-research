@@ -199,11 +199,17 @@ def band_key(hue, tint, bri, sat, *, zone: bool):
 
 
 def apply_master(band, master, wb):
-    """ApplyMasterOnRuntimeData: k.rgb *= m.colour * (1+m.bri) * wb ; k.w += m.sat - 1."""
+    """ApplyMasterOnRuntimeData: k.rgb *= (wb * m.colour) * (1+m.bri) ; k.w += m.sat - 1.
+
+    Same operation order as grade_reference.apply_master (E-0495): the band colour is already
+    `(1 + bri) * col`, and it is multiplied by `((wb * m.colour) * (1 + m.bri))`. float32
+    multiplication is not associative; the order `((k * m.colour) * (1 + m.bri)) * wb` moved
+    keys by up to 4.8e-7. Guarded by scripts/test_master_wb_math.py.
+    """
     rgb, sat = band
     mg = f32(1.0 + master[1])          # master = (colour, brightness, saturation)
     msat = master[2]
-    out = tuple(f32(f32(f32(rgb[i] * master[0][i]) * mg) * wb[i]) for i in range(3))
+    out = tuple(f32(rgb[i] * f32(f32(wb[i] * master[0][i]) * mg)) for i in range(3))
     return out, f32(sat + f32(msat - 1.0))
 
 
