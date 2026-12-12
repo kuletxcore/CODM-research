@@ -1,0 +1,30 @@
+# Game files and anything derived from them never enter git (AGENTS.md rule 2).
+workspace/*
+!workspace/README.md
+*.apk
+*.apkm
+*.apks
+*.xapk
+*.obb
+*.dex
+*.so
+*.unity3d
+*.bundle
+*.assets
+*.resS
+global-metadata.dat
+
+# Secrets
+.env
+.env.*
+*cookies*.txt
+*cookies*.json
+*.pem
+*.key
+
+# Tool output
+.DS_Store
+__pycache__/
+node_modules/
+*.gpr
+*.rep/
